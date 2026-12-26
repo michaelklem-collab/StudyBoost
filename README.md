@@ -1,7 +1,7 @@
-# Tensile
+# SPORT+
 
 Training, food and recovery in one app that works offline, with a coach that explains its reasoning.
-"Tensile" is a working name. It is set in one place, `packages/core/src/brand.ts`.
+The name is set in one place, `packages/core/src/brand.ts`. The packages keep the older internal name `@tensile`.
 
 ## Run it
 
@@ -27,11 +27,13 @@ Copy `.env.example` to `.env`. Each group is optional, and the app says plainly 
 | --- | --- |
 | AI coach, meal photos, label reading | `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart` (with a sign-in, also set `AI_ENABLED=true`) |
 | Password reset emails | `SMTP_URL`, `MAIL_FROM`, `APP_URL` |
-| Paid plans | the four `STRIPE_` settings and `APP_URL`; webhook address `/api/billing/webhook` |
+| Paid plans | `STRIPE_SECRET_KEY`, `PRICE_MONTHLY` and/or `PRICE_YEARLY`, `CURRENCY`, `APP_URL`. See [docs/website.md](docs/website.md) |
 | USDA branded foods in search | `USDA_API_KEY` |
 | Anything public | `DATABASE_URL` (Postgres), `APP_URL` with https, `TRUST_PROXY` |
 
 Camera, location, Bluetooth and notifications need https, except on localhost.
+
+To put it on the internet, see [docs/website.md](docs/website.md).
 
 ## The iPhone and Android apps
 

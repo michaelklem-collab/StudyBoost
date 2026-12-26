@@ -5,6 +5,7 @@
 | Area | Working | Needs setup | Planned |
 | --- | --- | --- | --- |
 | **Design** | Dark and light themes, phone, tablet and desktop layouts, arrange or hide Today's cards, installable, keyboard and screen-reader use, reduced motion | | |
+| **Website** | Front page with a live demonstration, prices, questions and policies. It is what visitors see before they start | | |
 | **Coach** | Rule-based coach with reasons, clearly labelled as not AI | Claude coach that reads what you allow and proposes workouts, meals and habits you accept or ignore | |
 | **Workouts** | 326 exercises with filters, your own exercises, templates, supersets, circuits, drop sets, warm-ups, rest timers, last-time figures, records, volume, calendar, history, plate and warm-up help, mid-workout changes, everything offline | | |
 | **Running and riding** | GPS recording with route, splits and pace, manual entry | | Background recording with the screen locked |
@@ -20,7 +21,7 @@
 | **Integrations** | Bluetooth heart rate (Chrome and Edge, and the phone apps), Apple Health export file, GPX, TCX and FIT files, Strong and Hevy history, calendar file and feed, playlist links | | Live Apple Health, Health Connect, Garmin Connect, Fitbit, watch apps |
 | **iPhone and Android apps** | Same features as the website, with native reminders, rest-timer alerts, haptics, sharing, secure sign-in storage and a second copy of the logs. Works with or without a server | Store accounts, signing keys and a few decisions: see [release.md](release.md) | Watch apps, in-app purchases |
 | **Accounts** | Sign-up, devices, live sync, export, deletion | Password reset (SMTP) | Email verification, passkeys, two-step sign-in |
-| **Premium** | Everything unlocked until payments are set up | Stripe plans: larger AI allowance, 6-month and 1-year trends, Claude's weekly report | |
+| **Premium** | Everything unlocked until payments are set up | Monthly and yearly plans through Stripe, from one key ([website.md](website.md)): larger AI allowance, 6-month and 1-year trends, Claude's weekly report | |
 
 ## Not tested against the live service
 

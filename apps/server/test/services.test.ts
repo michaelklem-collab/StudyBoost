@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultProfile, generateProgram, settingsSchema } from '@tensile/core';
-import { resetStripe } from '../src/routes/billing.ts';
 import { fromFdc, fromOff } from '@tensile/core/foods/lookup.ts';
 import { fake, json, start, type Fake, type Running } from './helpers.ts';
+import { fakeStripe } from './stripe.ts';
 
 const nutella = { code: '3017620422003', product_name: 'Nutella', brands: 'Nutella,Ferrero', serving_size: '15 g', serving_quantity: '15', categories_tags: ['en:breakfasts', 'en:spreads', 'en:sweet-spreads', 'en:chocolate-spreads'], allergens_tags: ['en:milk', 'en:nuts', 'en:soybeans'], nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9, sugars_100g: 56.3, 'saturated-fat_100g': 10.6, sodium_100g: 0.0428, 'vitamin-c_100g': 9999 } };
 const bar = { fdcId: 123, description: 'PEANUT BUTTER PROTEIN BAR', brandName: 'ACME', gtinUpc: '00012345678905', servingSize: 60, servingSizeUnit: 'g', householdServingFullText: '1 BAR', foodNutrients: [{ nutrientId: 1008, value: 383 }, { nutrientId: 1003, value: 33.3 }, { nutrientId: 1093, value: 400 }, { nutrientId: 1110, value: 100 }] };
@@ -128,56 +128,114 @@ describe('payments', () => {
   it('is free and unlocked until payments are set up', async () => {
     const s = await start();
     const c = await s.person();
-    expect((await c.get('/api/billing')).body).toEqual({ enabled: false, premium: true, plans: [], renews: null, manage: false });
+    expect((await c.get('/api/billing')).body).toEqual({ enabled: false, premium: true, plans: [], renews: null, ends: false, manage: false });
+    expect((await s.guest().get('/api/billing/plans')).body).toEqual({ enabled: false, plans: [], ai: null });
     expect((await c.post('/api/billing/checkout', { plan: 'monthly' })).body.error).toBe('billing-off');
     await s.close();
   });
 
-  it('unlocks from a signed webhook, and cancels when the account goes', async () => {
-    resetStripe();
-    let sub = { id: 'sub_1', object: 'subscription', customer: 'cus_1', status: 'active', items: { data: [{ current_period_end: 0 }] } };
-    let cancelled = 0;
-    const api = await fake((req, res) => {
-      if (req.url.startsWith('/v1/prices/')) return json(res, { id: 'price_m', unit_amount: 799, currency: 'usd', recurring: { interval: 'month' } });
-      if (req.url === '/v1/customers') return json(res, { id: 'cus_1' });
-      if (req.url === '/v1/checkout/sessions') return json(res, { id: 'cs', url: 'https://checkout.stripe.com/x' });
-      if (req.url === '/v1/billing_portal/sessions') return json(res, { url: 'https://billing.stripe.com/x' });
-      if (req.url.startsWith('/v1/subscriptions/') && req.method === 'DELETE') { cancelled++; return json(res, { ...sub, status: 'canceled' }); }
-      if (req.url.startsWith('/v1/subscriptions/')) return json(res, sub);
-      return json(res, { error: { message: 'x' } }, 404);
-    });
-    const secret = 'whsec_test';
-    const s = await start({ STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: secret, STRIPE_PRICE_MONTHLY: 'price_m', STRIPE_API: api.url, APP_URL: 'http://localhost' });
-    const c = await s.person();
+  /** A server with payments on, against the stand-in. */
+  const shop = async (env: Record<string, string> = {}) => {
+    let clock = () => Date.now();
+    const bank = fakeStripe({ now: () => clock() });
+    const api = await fake((req, res) => { if (!bank.handle(req, res)) json(res, { error: { message: 'x' } }, 404); });
+    const s = await start({ STRIPE_SECRET_KEY: 'sk_test_x', PRICE_MONTHLY: '7.99', PRICE_YEARLY: '59.9', STRIPE_API: api.url, APP_URL: 'https://fit.example/', ...env });
+    clock = () => s.clock.t;
     const { default: Stripe } = await import('stripe');
-    const hook = async (id: string, type: string, object: object, sign = secret) => {
+    const hook = async (id: string, type: string, object: object, secret: string) => {
       const payload = JSON.stringify({ id, object: 'event', type, data: { object } });
-      return s.guest().send('POST', '/api/billing/webhook', payload, { 'content-type': 'application/json', origin: '', 'stripe-signature': Stripe.webhooks.generateTestHeaderString({ payload, secret: sign }) });
+      return s.guest().send('POST', '/api/billing/webhook', payload, { 'content-type': 'application/json', origin: '', 'stripe-signature': Stripe.webhooks.generateTestHeaderString({ payload, secret }) });
     };
-    sub = { ...sub, items: { data: [{ current_period_end: Math.floor(s.clock.t / 1000) + 30 * 86_400 }] } };
-    expect((await c.get('/api/billing')).body).toMatchObject({ enabled: true, premium: false, plans: [{ id: 'monthly', amount: 799, currency: 'usd', interval: 'month' }], manage: false });
+    return { ...s, s, bank, api, hook, end: async () => { await s.close(); await api.close(); } };
+  };
+  const premium = async (c: { get: (u: string) => Promise<{ body: any }> }) => (await c.get('/api/auth/me')).body.me.premium as boolean;
+
+  it('makes the prices and the webhook from one key, once', async () => {
+    const x = await shop();
+    const plans = [{ id: 'monthly', amount: 799, currency: 'usd', interval: 'month' }, { id: 'yearly', amount: 5990, currency: 'usd', interval: 'year' }];
+    // Visitors see the prices before they have an account.
+    expect((await x.s.guest().get('/api/billing/plans')).body).toEqual({ enabled: true, plans, ai: null });
+    const c = await x.s.person();
+    expect((await c.get('/api/billing')).body).toMatchObject({ enabled: true, premium: false, plans, renews: null, manage: false });
+    expect(x.bank.store.products).toHaveLength(1);
+    expect(x.bank.store.prices).toHaveLength(2);
+    expect(x.bank.store.webhook_endpoints!.map((h) => h.url)).toEqual(['https://fit.example/api/billing/webhook']);
+    await x.end();
+  });
+
+  it('replaces a price when the amount changes, and never guesses at the smallest unit', async () => {
+    const x = await shop({ PRICE_MONTHLY: '900', PRICE_YEARLY: '', CURRENCY: 'JPY' });
+    x.bank.store.prices!.push({ id: 'old', lookup_key: 'premium_monthly', unit_amount: 700, currency: 'jpy', recurring: { interval: 'month' } });
+    expect((await x.s.guest().get('/api/billing/plans')).body.plans).toEqual([{ id: 'monthly', amount: 900, currency: 'jpy', interval: 'month' }]);
+    const c = await x.s.person();
     expect((await c.post('/api/billing/checkout', { plan: 'yearly' })).status).toBe(422);
+    await x.end();
+  });
+
+  it('unlocks on return from paying, and from a signed message', async () => {
+    const x = await shop({ STRIPE_WEBHOOK_SECRET: 'whsec_test' });
+    const c = await x.s.person();
     expect((await c.post('/api/billing/checkout', { plan: 'monthly' })).body.url).toMatch(/checkout/);
-    expect(api.requests.find((r) => r.url === '/v1/checkout/sessions')!.body).toContain('mode=subscription');
-    expect((await hook('evt_0', 'customer.subscription.created', sub, 'whsec_wrong')).status).toBe(400);
-    expect((await c.get('/api/auth/me')).body.me.premium).toBe(false);
-    expect((await hook('evt_1', 'customer.subscription.created', { ...sub, status: 'incomplete' })).status).toBe(200);
-    expect((await c.get('/api/auth/me')).body.me.premium).toBe(true);
-    expect((await hook('evt_1', 'customer.subscription.created', sub)).body.repeat).toBe(true);
+    // A second tab closes the first checkout, so nobody pays twice.
+    expect((await c.post('/api/billing/checkout', { plan: 'yearly' })).body.url).toMatch(/checkout/);
+    const [first, second] = x.bank.store['checkout/sessions']!;
+    expect([first!.status, second!.status, second!.mode]).toEqual(['expired', 'open', 'subscription']);
+    expect(second!.success_url).toBe('https://fit.example/you/premium?paid=1');
+    expect((await c.post('/api/billing/check')).body).toEqual({ premium: false });
+    x.bank.pay(second!.id);
+    expect((await c.post('/api/billing/check')).body).toEqual({ premium: true });
+    expect((await c.get('/api/billing')).body).toMatchObject({ premium: true, ends: false, manage: true });
     expect((await c.post('/api/billing/checkout', { plan: 'monthly' })).body.error).toBe('already-premium');
     expect((await c.post('/api/billing/portal')).body.url).toMatch(/billing/);
-    s.clock.t += 33 * 86_400_000;
-    expect((await c.get('/api/auth/me')).body.me.premium).toBe(false);
-    s.clock.t -= 33 * 86_400_000;
-    expect((await c.post('/api/auth/delete', { password: 'correct horse battery' })).status).toBe(200);
-    expect(cancelled).toBe(1);
-    const d = await s.person();
+    expect(x.bank.store['billing_portal/configurations']).toHaveLength(1);
+
+    const d = await x.s.person();
     await d.post('/api/billing/checkout', { plan: 'monthly' });
-    await hook('evt_2', 'customer.subscription.updated', sub);
-    expect((await d.get('/api/auth/me')).body.me.premium).toBe(true);
-    await hook('evt_3', 'customer.subscription.deleted', sub);
-    expect((await d.get('/api/auth/me')).body.me.premium).toBe(false);
-    await s.close(); await api.close(); resetStripe();
+    x.bank.pay(x.bank.store['checkout/sessions']!.at(-1)!.id);
+    const sub = x.bank.store.subscriptions!.at(-1)!;
+    expect((await x.hook('evt_0', 'customer.subscription.created', sub, 'whsec_wrong')).status).toBe(400);
+    expect(await premium(d)).toBe(false);
+    // The copy in the message is out of date. What Stripe says now is what counts.
+    expect((await x.hook('evt_1', 'customer.subscription.created', { ...sub, status: 'incomplete' }, 'whsec_test')).status).toBe(200);
+    expect(await premium(d)).toBe(true);
+    expect((await x.hook('evt_1', 'customer.subscription.created', sub, 'whsec_test')).body.repeat).toBe(true);
+    x.s.clock.t += 33 * 86_400_000; expect(await premium(d)).toBe(false); x.s.clock.t -= 33 * 86_400_000;
+    sub.cancel_at_period_end = true;
+    await x.hook('evt_2', 'customer.subscription.updated', sub, 'whsec_test');
+    expect((await d.get('/api/billing')).body).toMatchObject({ premium: true, ends: true });
+    sub.status = 'canceled';
+    await x.hook('evt_3', 'customer.subscription.deleted', sub, 'whsec_test');
+    expect(await premium(d)).toBe(false);
+    expect((await d.post('/api/billing/checkout', { plan: 'monthly' })).status).toBe(200);
+    await x.end();
+  });
+
+  it('stops charging when the account is deleted', async () => {
+    const x = await shop();
+    const c = await x.s.person();
+    await c.post('/api/billing/checkout', { plan: 'yearly' });
+    x.bank.pay(x.bank.store['checkout/sessions']![0]!.id);
+    await c.post('/api/billing/check');
+    expect((await c.post('/api/auth/delete', { password: 'correct horse battery' })).status).toBe(200);
+    expect(x.bank.store.subscriptions![0]!.status).toBe('canceled');
+    await x.end();
+  });
+
+  it('forgets a test-mode customer, and says so plainly when Stripe is down', async () => {
+    const x = await shop();
+    const c = await x.s.person();
+    await c.post('/api/billing/checkout', { plan: 'monthly' });
+    x.bank.pay(x.bank.store['checkout/sessions']![0]!.id);
+    await c.post('/api/billing/check');
+    for (const k of ['customers', 'subscriptions', 'checkout/sessions']) x.bank.store[k]!.length = 0;
+    expect((await c.post('/api/billing/checkout', { plan: 'monthly' })).status).toBe(200);
+    expect(await premium(c)).toBe(false);
+    await x.end();
+    const y = await shop({ STRIPE_API: 'http://127.0.0.1:9' });
+    const r = await y.s.guest().get('/api/billing/plans');
+    expect([r.status, r.body.error]).toEqual([502, 'payments-down']);
+    expect((await y.s.guest().get('/api/health')).body.ok).toBe(true);
+    await y.end();
   });
 });
 

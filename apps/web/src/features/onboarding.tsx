@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { ArrowRight, BatteryCharging, ChevronLeft, Dumbbell, Footprints, Gauge, HeartPulse, Salad, StretchHorizontal, Trophy, type LucideIcon } from 'lucide-react';
 import { ALLERGENS, ALLERGEN_LABEL, BRAND, DIETS, DIET_LABEL, EQUIPMENT, EQUIPMENT_LABEL, EQUIPMENT_PRESETS, EXPERIENCE, GOALS, GOAL_INFO, goalPlan, JOINTS, JOINT_LABEL, planHabits, WEEKDAYS, WEEKDAYS_SHORT, type Goal, type Profile } from '@tensile/core';
 import { sampleData } from '@tensile/core/model/sample.ts';
 import { Button, Card, Chips, cx, Field, IconButton, Input, Note, NumInput, Pick, Segmented, Slider, Unit, Why } from '../ui/kit.tsx';
-import { Logo } from '../ui/logo.tsx';
+import { Wordmark } from '../ui/logo.tsx';
 import { Thumb } from '../figure/demo.tsx';
 import { addSample, profile, setProfile, setSettings, useSettings } from '../lib/store.ts';
 import { session } from '../lib/session.ts';
@@ -24,8 +25,11 @@ export const HeightWeight = ({ p, set }: { p: Partial<Profile>; set: (d: Partial
 /** Drops half-typed or implausible numbers rather than refusing to continue. */
 export const sane = (p: Partial<Profile>): Partial<Profile> => ({ ...p, heightCm: p.heightCm && p.heightCm >= 90 && p.heightCm <= 250 ? Math.round(p.heightCm * 10) / 10 : undefined, weightKg: p.weightKg && p.weightKg >= 25 && p.weightKg <= 400 ? Math.round(p.weightKg * 100) / 100 : undefined });
 
+/** Visitors to the website get a front page. The phone apps open straight into a short welcome. */
+const Home = __NATIVE__ ? null : lazy(() => import('./home.tsx').then((m) => ({ default: m.Home })));
+
 export function Onboarding() {
-  const [step, setStep] = useState(0); const [p, setP] = useState<Profile>(() => ({ ...profile(), goals: [], equipment: [] })); const set = (d: Partial<Profile>) => setP((x) => ({ ...x, ...d }));
+  const [q] = useSearchParams(); const [step, setStep] = useState(q.has('start') ? 1 : 0); const [p, setP] = useState<Profile>(() => ({ ...profile(), goals: [], equipment: [] })); const set = (d: Partial<Profile>) => setP((x) => ({ ...x, ...d }));
   const [kit, setKit] = useState<string>(''); const [seed, setSeed] = useState(1); const [skip, setSkip] = useState<string[]>([]); const u = useSettings().units; const minAge = session.use().config?.minAge ?? 13; const [busy, setBusy] = useState(false);
   const old = p.birthYear === undefined ? undefined : year() - p.birthYear; const young = old !== undefined && old < minAge;
   const goal = p.goals[0] ?? 'active'; const ready = [true, p.goals.length > 0, old !== undefined && !young && old < 110, kit !== '', p.days.length > 0, true, true][step]!;
@@ -38,18 +42,20 @@ export function Onboarding() {
     habits.filter((h) => !skip.includes(h.name)).forEach(habitFrom);
     startGoal(goal, goal === 'recovery' ? { type: 'sleep', minutes: p.sleepMinutes, nights: 5, weeks: 4 } : { type: 'sessions', perWeek: Math.max(1, p.days.length), weeks }, GOAL_INFO[goal].label);
   };
+  const explore = () => { setBusy(true); void addSample(sampleData(today(), Date.now())); }; const start = () => { setStep(1); scrollTo(0, 0); };
+  if (step === 0 && Home) return <Suspense fallback={<div className="boot" role="status" aria-label="Loading" />}><Home start={start} explore={explore} busy={busy} /></Suspense>;
   if (step === 0) return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between px-6 pt-[max(3rem,var(--sat))] pb-[max(2rem,var(--sab))]">
-      <div className="flex items-center gap-2.5"><Logo size={34} /><span className="text-2xl font-bold" style={{ fontStretch: '118%' }}>{BRAND.name}</span></div>
+      <Wordmark className="text-2xl" />
       <div className="grid animate-rise gap-5 py-10">
         <div className="flex gap-2 overflow-hidden" aria-hidden>{['back-squat', 'pull-up', 'kettlebell-swing'].map((id) => <Thumb key={id} e={find(id)} size={112} className="rounded-3xl" />)}</div>
         <h1 className="text-[2.6rem]">Train, eat and rest with a plan that <span className="heat-text">explains itself</span></h1>
         <p className="text-lg text-ink2">Answer a few questions and get a programme you can start today. Change anything, any time.</p>
       </div>
-      <div className="grid gap-2.5"><Button look="main" size="lg" onClick={() => setStep(1)}>Get started <ArrowRight size={18} aria-hidden /></Button>
-        <Button size="lg" busy={busy} onClick={() => { setBusy(true); void addSample(sampleData(today(), Date.now())); }}>Explore with sample data</Button>
+      <div className="grid gap-2.5"><Button look="main" size="lg" onClick={start}>Get started <ArrowRight size={18} aria-hidden /></Button>
+        <Button size="lg" busy={busy} onClick={explore}>Explore with sample data</Button>
         {SERVER && <Button look="ghost" to="/you/account">I already have an account</Button>}
-        <p className="mt-1 text-center text-xs text-ink3">No account needed. {__PAGE__ ? 'What you enter stays in this browser.' : SERVER ? 'Your data stays on this device unless you sign up to sync it.' : 'Your data stays on this phone.'}</p></div>
+        <p className="mt-1 text-center text-xs text-ink3">No account needed. {SERVER ? 'Your data stays on this device unless you sign up to sync it.' : 'Your data stays on this phone.'}</p></div>
     </main>
   );
   const titles = ['', 'What are you here for?', 'A little about you', 'What can you train with?', 'When do you want to train?', 'How do you eat?', 'Here’s your plan'];

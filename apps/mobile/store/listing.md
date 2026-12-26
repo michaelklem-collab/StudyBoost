@@ -4,7 +4,7 @@ Written for the version **without a server**. If yours has one, use the extra li
 
 ## Text
 
-**Name** (30 characters): Tensile: Workout and Food Log
+**Name** (30 characters): SPORT+: Workout and Food Log
 
 **Subtitle, App Store** (30): Train, eat and recover better
 

@@ -1,3 +1,4 @@
+import { BRAND } from '../brand.ts';
 import type { Program } from '../model/records.ts';
 import { addDays, type Day } from '../model/dates.ts';
 import { phaseOn, sessionsOn } from '../training/program.ts';
@@ -17,7 +18,7 @@ const plus = (time: string, minutes: number) => { const [h, m] = time.split(':')
 /** Times are left without a zone, so a 6 pm session stays at 6 pm wherever the calendar is opened. */
 export function toIcs(events: readonly CalendarEvent[], opts: { name: string; now: Date }): string {
   const stamp = opts.now.toISOString().replace(/[-:]|\.\d{3}/g, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tensile//Training plan//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${BRAND.name}//Training plan//EN`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${esc(opts.name)}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
   for (const e of events) {
     const d = e.day.replace(/-/g, '');
     lines.push('BEGIN:VEVENT', `UID:${e.uid}@tensile`, `DTSTAMP:${stamp}`);

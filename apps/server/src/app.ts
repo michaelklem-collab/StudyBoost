@@ -112,7 +112,7 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
   for (const routes of [authRoutes, syncRoutes, foodRoutes, aiRoutes, socialRoutes, pushRoutes, calendarRoutes, billingRoutes]) await routes(app, ctx);
 
   // Plain pages the app stores link to. They are built here so they work without the web app.
-  for (const id of LEGAL_PAGES) app.get(`/${id}`, async (_req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'public, max-age=3600').send(legalHtml(legalPage(id, { server: true, minAge: config.MIN_AGE }))));
+  for (const id of LEGAL_PAGES) app.get(`/${id}`, async (_req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'public, max-age=3600').send(legalHtml(legalPage(id, { server: true, billing: config.billing, minAge: config.MIN_AGE }))));
 
   const web = findWeb(config);
   if (web) {

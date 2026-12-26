@@ -18,6 +18,11 @@ export interface Features {
   /** What this server has been set up to do. The app hides or labels anything that is off. */
   ai: boolean; push: string | null; billing: boolean; email: boolean; usda: boolean; offs: boolean;
 }
+/** A paid plan as Stripe has it. Amounts are in the currency's smallest unit. */
+export interface Plan { id: 'monthly' | 'yearly'; amount: number; currency: string; interval: string }
+/** What a visitor sees before signing up. */
+export interface Shop { enabled: boolean; plans: Plan[]; /** AI requests a day, free and paid. */ ai: { free: number; premium: number } | null }
+export interface Billing { enabled: boolean; premium: boolean; plans: Plan[]; /** When the paid time runs out or renews. */ renews: number | null; ends: boolean; manage: boolean }
 export interface Config { features: Features; minAge: number; version: string }
 export interface SessionInfo { id: string; device: string; createdAt: number; lastSeen: number; current: boolean }
 export interface ApiError { error: string; message: string; fields?: Record<string, string> }

@@ -5,7 +5,7 @@ export const LEGAL_PAGES = ['privacy', 'terms', 'delete-account', 'support'] as 
 export type LegalId = (typeof LEGAL_PAGES)[number];
 export interface LegalPage { id: LegalId; title: string; updated: string; sections: { title: string; body: string[]; list?: string[] }[] }
 /** Whether this copy of the app has a server behind it. Without one there are no accounts, sync, community or AI. */
-export interface LegalOptions { server: boolean; publisher?: string; contact?: string; minAge?: number }
+export interface LegalOptions { server: boolean; /** Whether it sells a subscription. */ billing?: boolean; publisher?: string; contact?: string; minAge?: number }
 const UPDATED = '2026-12-26';
 
 export function legalPage(id: LegalId, o: LegalOptions): LegalPage {
@@ -21,6 +21,7 @@ export function legalPage(id: LegalId, o: LegalOptions): LegalPage {
     ...(o.server ? [
       { title: 'What our server keeps, if you make an account', body: ['We use this only to run the app for you. Our legal basis is your agreement, given when you create the account, and you can withdraw it by deleting the account.'], list: ['Your email address, name, year of birth and a scrambled form of your password.', 'What you log: workouts, activities and their routes, food, sleep, check-ins, measurements, habits, goals and settings. Some of this is health information.', 'Community posts, comments, groups and friends, if you choose to use them.', 'The kind of device you signed in with and when it was last used.', 'How many AI requests you made each day.'] },
       { title: 'AI', body: ['AI is off until you agree to it. When you ask the coach something, or press the button to identify a food photo or read a label, your message or picture is sent to Anthropic, whose Claude models write the answer. It goes with a short summary of your recent logs, and you choose which topics that summary may include. Your name, email, progress photos, notes and location are not included. You can withdraw permission in the app under Privacy and data.'] },
+      ...(o.billing ? [{ title: 'Payments', body: ['If you subscribe, you pay on a page run by Stripe. Stripe receives your email address and what you enter there. We never see your card number. We keep a customer number and the date your subscription is paid until.'] }] : []),
       { title: 'Food lookups', body: ['When you scan a barcode or search packaged foods, our server asks Open Food Facts or the US Department of Agriculture’s food database. They receive the barcode or search words from our server, and nothing about you.'] },
     ] : [
       { title: 'Food lookups', body: ['When you scan a barcode or search packaged foods online, your phone asks Open Food Facts, a public food database. It receives the barcode or your search words and, as with any internet request, your IP address. Nothing else about you is sent. The built-in food list works without any of this.'] },
@@ -39,6 +40,7 @@ export function legalPage(id: LegalId, o: LegalOptions): LegalPage {
       { title: 'Reporting and blocking', body: ['You can report any post or comment and block any person from its menu. We review reports within 24 hours, remove content that breaks these rules and close the accounts of people who post it.'] },
       { title: 'Your account', body: ['Keep your password to yourself. What you post stays yours. You allow us to store it and show it to the people you share it with. You can delete your account at any time in the app.'] },
     ] : []),
+    ...(o.billing ? [{ title: 'Premium', body: [`${BRAND.name} Premium is an optional subscription. It renews by itself at the price shown when you subscribed, every month or every year, until you cancel. You can cancel at any time under You, then Premium, and you keep it until the end of the time you have paid for. Deleting your account also cancels it straight away.`, 'If you are under 18, ask a parent or guardian before you subscribe. If a payment looks wrong, get in touch. Any right you have by law to a refund or to change your mind still applies.'] }] : []),
     { title: 'Responsibility', body: ['The app is provided as it is. We do our best to keep it working, but cannot promise it will always be available or free of errors. Nothing here limits rights you have by law.'] },
     { title: 'Contact', body: [write] },
   ]);

@@ -1,3 +1,4 @@
+import { BRAND } from '../brand.ts';
 import type { ActivityType } from '../model/enums.ts';
 import type { Activity } from '../model/records.ts';
 import { toDay } from '../model/dates.ts';
@@ -73,5 +74,5 @@ export function importTrack(bytes: Uint8Array): Activity {
 export function toGpx(a: Activity, pts: readonly { lat: number; lon: number }[]): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const body = pts.map((p, i) => `<trkpt lat="${p.lat}" lon="${p.lon}">${a.alt?.[i] !== undefined ? `<ele>${a.alt[i]}</ele>` : ''}<time>${new Date(a.startedAt + (a.at?.[i] ?? 0) * 1000).toISOString()}</time>${a.hr?.[i] ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${a.hr[i]}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : ''}</trkpt>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Tensile" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><name>${esc(a.name ?? a.type)}</name><type>${a.type}</type><trkseg>${body}</trkseg></trk></gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="${BRAND.name}" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><name>${esc(a.name ?? a.type)}</name><type>${a.type}</type><trkseg>${body}</trkseg></trk></gpx>`;
 }

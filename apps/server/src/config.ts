@@ -10,7 +10,7 @@ const envSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.string().default('info'),
   /** The address people open, for links in emails, calendar feeds and payments. */
-  APP_URL: z.url().optional(),
+  APP_URL: z.url().transform((v) => v.replace(/\/+$/, '')).optional(),
   /** Extra origins allowed to send signed-in requests, for example a dev server. */
   ALLOWED_ORIGINS: list.default([]),
   /** Where the iPhone and Android apps load from. They sign in with a token instead of a cookie. */
@@ -50,6 +50,10 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_PRICE_MONTHLY: z.string().optional(),
   STRIPE_PRICE_YEARLY: z.string().optional(),
+  /** Or give the amounts, such as 7.99, and the server makes the prices in Stripe. */
+  PRICE_MONTHLY: z.coerce.number().positive().optional(),
+  PRICE_YEARLY: z.coerce.number().positive().optional(),
+  CURRENCY: z.string().trim().toLowerCase().regex(/^[a-z]{3}$/, 'Use a three-letter code such as usd, eur or gbp.').default('usd'),
   STRIPE_API: z.string().optional(),
 
   SMTP_URL: z.string().optional(),
@@ -68,7 +72,7 @@ export function readConfig(env: Record<string, string | undefined> = process.env
   const parsed = envSchema.safeParse(filled);
   if (!parsed.success) throw new Error(`These settings need fixing:\n${parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')}`);
   const c = parsed.data;
-  const billing = Boolean(c.STRIPE_SECRET_KEY && c.STRIPE_WEBHOOK_SECRET && (c.STRIPE_PRICE_MONTHLY || c.STRIPE_PRICE_YEARLY) && c.APP_URL);
+  const billing = Boolean(c.STRIPE_SECRET_KEY && c.APP_URL && (c.STRIPE_PRICE_MONTHLY || c.STRIPE_PRICE_YEARLY || c.PRICE_MONTHLY || c.PRICE_YEARLY));
   return {
     ...c, production: c.NODE_ENV === 'production', billing,
     ai: c.AI_ENABLED ?? Boolean(c.ANTHROPIC_API_KEY || c.ANTHROPIC_AUTH_TOKEN),

@@ -1,11 +1,11 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { createBrowserRouter, createMemoryRouter, Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useRouteError, type RouteObject } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useRouteError, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Activity, Apple, CircleUserRound, Dumbbell, Moon, Pause, Sparkles, Sun, Timer, TrendingUp, type LucideIcon } from 'lucide-react';
 import { BADGES, BRAND, formatDuration, LEGAL_PAGES } from '@tensile/core';
 import { Button, cx, Empty } from './ui/kit.tsx';
 import { Confirm, toast, Toasts } from './ui/sheet.tsx';
-import { Logo } from './ui/logo.tsx';
+import { Wordmark } from './ui/logo.tsx';
 import { live, show } from './lib/live.ts';
 import { native } from './lib/native.ts';
 import { elapsed, track } from './lib/gps.ts';
@@ -32,12 +32,12 @@ function NowBar() {
 }
 function Shell() {
   const p = useProfile(); const l = live.use(); const path = useLocation().pathname;
-  if (!p.onboardedAt && !path.startsWith('/reset') && !path.startsWith('/you/account') && !(LEGAL_PAGES as readonly string[]).includes(path.slice(1))) return <Onboarding />;
+  if (!p.onboardedAt && !path.startsWith('/reset') && !path.startsWith('/you/account') && path !== '/you/premium' && !(LEGAL_PAGES as readonly string[]).includes(path.slice(1))) return <Onboarding />;
   return (
     <div className="lg:pl-56">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-ink focus:px-4 focus:py-2 focus:text-bg">Skip to content</a>
       <nav aria-label="Main" className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-line bg-bg/80 px-3 py-5 lg:flex">
-        <Link to="/" className="mb-7 flex items-center gap-2.5 px-3"><Logo size={28} /><span className="text-xl font-bold tracking-tight" style={{ fontStretch: '118%' }}>{BRAND.name}</span></Link>
+        <Link to="/" aria-label={BRAND.name} className="mb-7 flex min-h-9 items-center px-3"><Wordmark className="text-2xl" /></Link>
         <div className="grid gap-1">{[...NAV, ...SIDE.map((s) => ({ ...s, on: 'text-ink' }))].map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('press flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium', isActive ? 'bg-well text-ink' : 'text-ink2 hov:text-ink')}>{({ isActive }) => <><n.icon size={20} className={isActive ? n.on : ''} aria-hidden />{n.label}</>}</NavLink>)}</div>
         <div className="mt-auto"><NowBar /></div>
       </nav>
@@ -91,7 +91,7 @@ const routes: RouteObject[] = [{ element: <Shell />, errorElement: <Broken />, c
   page('/recover', rec, 'Recover'), page('/recover/routine/:id', rec, 'RoutinePage'), page('/recover/breathe/:id', rec, 'Breathe'), page('/learn', rec, 'Learn'), page('/learn/:id', rec, 'ArticlePage'),
   page('/progress', prog, 'Progress'), page('/progress/report', prog, 'Report'), page('/progress/photos', prog, 'Photos'), page('/progress/badges', prog, 'Badges'),
   page('/goals', goals, 'Goals'), page('/habits', goals, 'Habits'),
-  page('/you', you, 'You'), page('/you/profile', you, 'ProfilePage'), page('/you/settings', you, 'SettingsPage'), page('/you/notifications', you, 'Notifications'), page('/you/privacy', you, 'Privacy'), page('/you/integrations', integ, 'Integrations'), page('/you/account', acct, 'Account'), page('/you/premium', acct, 'Premium'), page('/reset', acct, 'Reset'),
+  page('/you', you, 'You'), page('/you/profile', you, 'ProfilePage'), page('/you/settings', you, 'SettingsPage'), page('/you/notifications', you, 'Notifications'), page('/you/privacy', you, 'Privacy'), page('/you/integrations', integ, 'Integrations'), page('/you/account', acct, 'Account'), page('/you/premium', acct, 'Premium'), page('/reset', acct, 'Reset'), ...(__NATIVE__ ? [] : [{ path: '/pricing', element: <Navigate to="/you/premium" replace /> }]),
   ...LEGAL_PAGES.map((id) => page(`/${id}`, () => import('./features/legal.tsx'), 'Legal')), page('/community', soc, 'Community'), page('/community/friends', soc, 'Friends'), page('/community/groups/:id', soc, 'GroupPage'),
   { path: '*', element: <Empty title="Nothing here" action={<Button to="/" look="main">Go to Today</Button>}>That page doesn’t exist, or it has moved.</Empty> },
 ] }];

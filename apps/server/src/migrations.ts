@@ -87,4 +87,6 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     'create table stripe_events (id text primary key, at bigint not null)',
     'create table app_secrets (name text primary key, value text not null)',
   ],
+  // Whether a subscription stops at the end of the paid period instead of renewing.
+  ['alter table users add column premium_ends boolean not null default false'],
 ];

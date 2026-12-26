@@ -1,9 +1,10 @@
 // Starts the real server with a throwaway database, plus local stand-ins for Claude and Open Food Facts.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { fakeStripe } from '../apps/server/test/stripe.ts';
 
 const port = Number(process.env.PORT ?? 8099);
 const outside = createServer((req, res) => {
@@ -49,5 +50,12 @@ for (const [name, at, api] of [['online', port + 1, `http://localhost:${port}`],
   });
   await new Promise((ok) => web.listen(at, '127.0.0.1', ok));
 }
+// A second copy with payments switched on, against a stand-in for Stripe whose checkout page is one button.
+const bank = fakeStripe({ origin: () => bankUrl });
+const till = createServer((req, res) => { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => { if (!bank.handle({ method: req.method, url: req.url, body: Buffer.concat(parts).toString() }, res)) res.writeHead(404).end('{}'); }); });
+await new Promise((ok) => till.listen(0, '127.0.0.1', ok));
+const bankUrl = `http://127.0.0.1:${till.address().port}`;
+const shop = spawn(process.execPath, [join(root, 'apps/server/dist/server.mjs')], { stdio: 'inherit', env: { ...process.env, PORT: String(port + 3), APP_URL: `http://localhost:${port + 3}`, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_API: bankUrl, PRICE_MONTHLY: '7.99', PRICE_YEARLY: '59.99' } });
+process.on('exit', () => shop.kill());
 process.env.NATIVE_ORIGINS = `http://localhost:${port + 1},http://localhost:${port + 2}`;
 await import('../apps/server/dist/server.mjs');

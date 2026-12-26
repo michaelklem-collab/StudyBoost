@@ -6,7 +6,7 @@ The iPhone and Android apps live in `apps/mobile`. Both run the same code as the
 
 | Decision | Where | Why |
 | --- | --- | --- |
-| **The name.** "Tensile" is a working name. Search both stores and a trademark register before keeping it. | `packages/core/src/brand.ts` | A name in use can get the app refused or taken down |
+| **The name.** It is SPORT+. Search both stores and a trademark register before keeping it. | `packages/core/src/brand.ts` | A name in use can get the app refused or taken down |
 | **The app id**, such as `com.yourname.app` | `id` in `apps/mobile/app.json` | It can never change after the first upload. To keep the current one, add `"confirmed": true` |
 | **Who publishes it, and a support address** | `publisher` and `contact` in `packages/core/src/brand.ts` | The privacy policy has to name them. Both become public |
 | **With or without a server** | `VITE_API_URL` | See below |

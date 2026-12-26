@@ -18,7 +18,7 @@ const brand = (page: boolean, native: boolean, api: string): Plugin => ({
   transformIndexHtml: {
     order: 'pre',
     handler: (html) => html
-      .replaceAll('%BASE%', page ? './' : '/').replaceAll('%NAME%', BRAND.name).replaceAll('%TAGLINE%', BRAND.tagline).replaceAll('%DESCRIPTION%', BRAND.description)
+      .replaceAll('%BASE%', page ? './' : '/').replaceAll('%TITLE%', page || native ? BRAND.name : `${BRAND.name} workout, food and recovery planner`).replaceAll('%NAME%', BRAND.name).replaceAll('%TAGLINE%', BRAND.tagline).replaceAll('%DESCRIPTION%', BRAND.description)
       .replace(/<!-- app -->([\s\S]*?)<!-- \/app -->/g, page || native ? '' : '$1').replace(/<!-- page -->([\s\S]*?)<!-- \/page -->/g, page ? '$1' : '')
       // The website gets its policy as a header. Inside the phone apps there is no server to send one.
       .replace(/<!-- native -->([\s\S]*?)<!-- \/native -->/g, native ? '$1' : '').replace('%CONNECT%', ["'self' capacitor://localhost data:", api].filter(Boolean).join(' ')),
