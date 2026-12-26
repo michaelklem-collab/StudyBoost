@@ -1,0 +1,326 @@
+# Everyday foods, each mapped to one USDA FoodData Central row.
+# id | name | USDA name | group | portions (label=grams) | aliases | flags
+# groups: veg fruit grain protein legume dairy nuts fat sweet drink mixed extra
+# flags:  milk egg fish shellfish tree-nut peanut wheat soy sesame (allergens), meat, honey (not vegan)
+
+# --- Fruit
+apple | Apple | Apple, raw | fruit | 1 medium=182;1 small=149;1 cup sliced=110 |  |
+banana | Banana | Banana, raw | fruit | 1 medium=118;1 large=136;1/2 banana=59 |  |
+orange | Orange | Orange, raw | fruit | 1 medium=140;1 large=184 |  |
+clementine | Clementine | Clementine, raw | fruit | 1 fruit=74 | mandarin, tangerine, satsuma |
+grapes | Grapes | Grapes, raw | fruit | 1 cup=151;1 handful=80 |  |
+strawberries | Strawberries | Strawberries, raw | fruit | 1 cup=150;5 berries=60 |  |
+blueberries | Blueberries | Blueberries, raw | fruit | 1 cup=148;1 handful=70 |  |
+raspberries | Raspberries | Raspberries, raw | fruit | 1 cup=123;1 handful=60 |  |
+blackberries | Blackberries | Blackberries, raw | fruit | 1 cup=144 |  |
+frozen-berries | Frozen mixed berries | Berries, frozen | fruit | 1 cup=140;1/2 cup=70 |  |
+pear | Pear | Pear, raw | fruit | 1 medium=178 |  |
+peach | Peach | Peach, raw | fruit | 1 medium=150 | nectarine |
+plum | Plum | Plum, raw | fruit | 1 plum=66 |  |
+pineapple | Pineapple | Pineapple, raw | fruit | 1 cup=165;1 slice=84 |  |
+mango | Mango | Mango, raw | fruit | 1 cup=165;1 fruit=336 |  |
+kiwi | Kiwi | Kiwi fruit, raw | fruit | 1 fruit=69 |  |
+watermelon | Watermelon | Watermelon, raw | fruit | 1 cup=152;1 wedge=286 |  |
+cantaloupe | Cantaloupe melon | Cantaloupe, raw | fruit | 1 cup=156 | melon |
+cherries | Cherries | Cherries, raw | fruit | 1 cup=138 |  |
+pomegranate | Pomegranate seeds | Pomegranate, raw | fruit | 1/2 cup=87 |  |
+grapefruit | Grapefruit | Grapefruit, raw | fruit | 1/2 fruit=123 |  |
+avocado | Avocado | Avocado, raw | fat | 1/2 avocado=75;1 avocado=150;1/4 avocado=38 |  |
+lemon-juice | Lemon juice | Lemon juice, raw | extra | 1 tbsp=15;juice of 1 lemon=45 | lemon |
+lime-juice | Lime juice | Lime juice, raw | extra | 1 tbsp=15;juice of 1 lime=30 | lime |
+raisins | Raisins | Raisins | fruit | 1 small box=43;1 tbsp=9 |  |
+dates | Medjool dates | Dates, medjool | fruit | 1 date=24;3 dates=72 |  |
+dried-apricots | Dried apricots | Apricot, dried | fruit | 5 halves=18;1/4 cup=33 |  |
+prunes | Prunes | Prune, dried | fruit | 5 prunes=42 |  |
+applesauce | Applesauce, unsweetened | Applesauce, unsweetened | fruit | 1/2 cup=122 |  |
+
+# --- Vegetables
+broccoli | Broccoli | Broccoli, raw | veg | 1 cup=90;1 head=400 |  |
+broccoli-cooked | Broccoli, cooked | Broccoli, fresh, cooked, no added fat | veg | 1 cup=156 | steamed broccoli |
+carrot | Carrot | Carrots, raw | veg | 1 medium=61;1 cup=122 |  |
+spinach | Spinach | Spinach, raw | veg | 1 cup=30;1 bag=200 |  |
+spinach-cooked | Spinach, cooked | Spinach, fresh, cooked, no added fat | veg | 1/2 cup=90 |  |
+kale | Kale | Kale, raw | veg | 1 cup=21;1 bunch=130 |  |
+mixed-greens | Mixed salad greens | Mixed salad greens, raw | veg | 1 cup=30;1 bag=140 | salad, lettuce mix |
+romaine | Romaine lettuce | Romaine lettuce, raw | veg | 1 cup=47 | lettuce |
+arugula | Arugula | Arugula, raw | veg | 1 cup=20 | rocket |
+cabbage | Cabbage | Cabbage, green, raw | veg | 1 cup=89 |  |
+red-cabbage | Red cabbage | Cabbage, red, raw | veg | 1 cup=89 |  |
+bok-choy | Bok choy | Cabbage, Chinese, raw | veg | 1 head=150;1 cup=70 | pak choi |
+cauliflower | Cauliflower | Cauliflower, raw | veg | 1 cup=107;1 head=575 |  |
+tomato | Tomato | Tomatoes, raw | veg | 1 medium=123;1 slice=20 |  |
+cherry-tomatoes | Cherry tomatoes | Tomatoes, raw | veg | 1 cup=149;5 tomatoes=50 | grape tomatoes |
+canned-tomatoes | Canned chopped tomatoes | Tomatoes, crushed, canned*0.8 | veg | 1 can=400;1 cup=245 | tinned tomatoes, diced tomatoes |
+tomato-paste | Tomato paste | Tomato, paste, canned, without salt added + Tomatoes, crushed, canned*2.4 | veg | 1 tbsp=16 | tomato puree |
+bell-pepper | Bell pepper | Peppers, sweet, red, raw | veg | 1 medium=119;1 cup=149 | red pepper, capsicum |
+green-pepper | Green bell pepper | Peppers, sweet, green, raw | veg | 1 medium=119 |  |
+onion | Onion | Onions, raw | veg | 1 medium=110;1/2 onion=55 |  |
+red-onion | Red onion | Onions, raw | veg | 1/4 onion=35;1 medium=140 |  |
+green-onion | Spring onion | Onions, green, raw | veg | 1 stalk=15;1/4 cup=25 | scallion, green onion |
+garlic | Garlic | Garlic, raw | veg | 1 clove=3;2 cloves=6 |  |
+ginger | Fresh ginger | Ginger root, raw | veg | 1 tbsp grated=6 |  |
+mushrooms | Mushrooms | Mushrooms, white, raw | veg | 1 cup=70;1 pack=250 |  |
+zucchini | Zucchini | Squash, summer, zucchini, includes skin, raw | veg | 1 medium=196;1 cup=124 | courgette |
+eggplant | Eggplant | Eggplant, raw | veg | 1 medium=450;1 cup=82 | aubergine |
+cucumber | Cucumber | Cucumber, raw | veg | 1/2 cucumber=150;1 cup=104 |  |
+celery | Celery | Celery, raw | veg | 1 stalk=40 |  |
+asparagus | Asparagus | Asparagus, raw | veg | 6 spears=96;1 bunch=250 |  |
+green-beans | Green beans | Beans, snap, green, raw | veg | 1 cup=100 |  |
+peas | Green peas, frozen | Green peas, frozen, cooked, no added fat | veg | 1/2 cup=80;1 cup=160 |  |
+sweetcorn | Sweetcorn | Corn, frozen, cooked, no added fat | veg | 1/2 cup=82;1 ear=100 | corn |
+beets | Beets, cooked | Beets, cooked, boiled, drained | veg | 1/2 cup=85 | beetroot |
+brussels-sprouts | Brussels sprouts | Brussels sprouts, raw | veg | 1 cup=88 |  |
+butternut-squash | Butternut squash | Squash, winter, butternut, raw | veg | 1 cup=140 |  |
+potato | Potato | Potatoes, flesh and skin, raw | veg | 1 medium=173;1 small=92 |  |
+potato-baked | Baked potato | Potato, baked, peel eaten | veg | 1 medium=173;1 large=299 | jacket potato |
+sweet-potato | Sweet potato | Sweet potato, cooked, as ingredient | veg | 1 medium=130;1 large=200 |  |
+sweet-potato-baked | Baked sweet potato | Sweet potato, baked, no added fat | veg | 1 medium=114 |  |
+stir-fry-veg | Frozen stir-fry vegetables | Vegetables, mixed, frozen, unprepared | veg | 1 cup=125 |  |
+kimchi | Kimchi | Kimchi | veg | 1/2 cup=75 |  | fish
+sauerkraut | Sauerkraut | Sauerkraut | veg | 1/2 cup=71 |  |
+olives | Olives | Olives, black | fat | 10 olives=32 |  |
+pickles | Pickles | Pickles, dill | veg | 1 spear=35 | gherkin |
+seaweed | Seaweed, dried | Seaweed, dried | veg | 1 sheet=3 | nori |
+
+# --- Grains and bread
+oats | Rolled oats | Oats, raw | grain | 1/2 cup=40;1 cup=80 | porridge oats, oatmeal |
+oatmeal | Oatmeal, cooked | Oats, raw*0.18 | grain | 1 cup=240 | porridge |
+rice-white | White rice, cooked | Rice, white, cooked, no added fat | grain | 1 cup=158;1/2 cup=79 |  |
+rice-brown | Brown rice, cooked | Rice, brown, cooked, no added fat | grain | 1 cup=195;1/2 cup=98 |  |
+rice-dry | White rice, dry | Rice, white, long grain, unenriched, raw + Rice, white, medium-grain, raw, unenriched | grain | 1/2 cup=93;1/4 cup=46 | basmati, jasmine |
+rice-brown-dry | Brown rice, dry | Rice, brown, long grain, unenriched, raw + Rice, brown, cooked, no added fat*2.8 | grain | 1/2 cup=93 |  |
+quinoa | Quinoa, cooked | Quinoa, no added fat | grain | 1 cup=185 |  |
+quinoa-dry | Quinoa, dry | Quinoa, uncooked | grain | 1/4 cup=43;1/2 cup=85 |  |
+couscous-dry | Couscous, dry | Couscous, dry | grain | 1/4 cup=43 |  | wheat
+couscous | Couscous, cooked | Couscous, plain, cooked | grain | 1 cup=157 |  | wheat
+bulgur-dry | Bulgur wheat, dry | Bulgur, dry | grain | 1/4 cup=35 |  | wheat
+barley-dry | Pearl barley, dry | Barley, pearled, raw | grain | 1/4 cup=50 |  | wheat
+pasta-dry | Pasta, dry | Pasta, dry, enriched | grain | 1 serving=75;2 oz=56 | spaghetti, penne | wheat
+pasta | Pasta, cooked | Pasta, cooked | grain | 1 cup=140 | spaghetti, penne | wheat
+pasta-whole-dry | Whole-wheat pasta, dry | Pasta, whole grain, cooked*2.3 | grain | 1 serving=75 |  | wheat
+pasta-whole | Whole-wheat pasta, cooked | Pasta, whole grain, cooked | grain | 1 cup=140 |  | wheat
+rice-noodles-dry | Rice noodles, dry | Rice noodles, dry | grain | 1 serving=60 |  |
+rice-noodles | Rice noodles, cooked | Rice noodles, cooked | grain | 1 cup=176 |  |
+soba-dry | Soba noodles, dry | Noodles, japanese, soba, dry + Noodles, japanese, soba, cooked*3.3 | grain | 1 serving=70 |  | wheat
+egg-noodles-dry | Egg noodles, dry | Noodles, egg, dry, enriched | grain | 1 serving=60 |  | wheat egg
+ramen | Ramen noodles | Soup, ramen noodles, water added | mixed | 1 bowl=500 |  | wheat
+bread-whole | Whole-wheat bread | Bread, whole wheat | grain | 1 slice=32;2 slices=64 | wholemeal bread, brown bread | wheat
+bread-white | White bread | Bread, white | grain | 1 slice=29;2 slices=58 | toast | wheat
+sourdough | Sourdough bread | Bread, French or Vienna | grain | 1 slice=50 | baguette | wheat
+rye-bread | Rye bread | Bread, rye | grain | 1 slice=32 |  | wheat
+pita | Whole-wheat pita | Bread, pita, whole wheat | grain | 1 pita=64 |  | wheat
+naan | Naan | Bread, naan | grain | 1 piece=90 |  | wheat milk
+bagel | Bagel | Bagel | grain | 1 bagel=105 |  | wheat
+english-muffin | English muffin | Muffin, English | grain | 1 muffin=57 |  | wheat
+tortilla-flour | Flour tortilla | Tortilla, flour | grain | 1 medium=49;1 large=72 | wrap | wheat
+tortilla-corn | Corn tortilla | Tortilla, corn | grain | 1 tortilla=24;3 tortillas=72 |  |
+tortilla-whole | Whole-wheat wrap | Tortilla, whole wheat | grain | 1 large=72 | wrap | wheat
+burger-bun | Burger bun | Roll, white, hamburger bun | grain | 1 bun=52 | hamburger bun | wheat
+flour | Plain flour | Wheat flour, white, all-purpose, unenriched | grain | 1 tbsp=8;1 cup=125 | all-purpose flour | wheat
+flour-whole | Whole-wheat flour | Flour, whole wheat, unenriched + Wheat flour, whole-grain, soft wheat | grain | 1 cup=120 | wholemeal flour | wheat
+granola | Granola | Cereal, granola | grain | 1/2 cup=55 |  |
+bran-flakes | Bran flakes | Cereal, bran flakes, plain | grain | 1 cup=40 | cereal | wheat
+corn-flakes | Corn flakes | Cereal, corn flakes, plain | grain | 1 cup=28 | cereal |
+rice-cakes | Rice cakes | Rice cake | grain | 1 cake=9;2 cakes=18 |  |
+crackers-whole | Whole-grain crackers | Crackers, wheat | grain | 5 crackers=15 |  | wheat
+popcorn | Popcorn, air-popped | Popcorn, air-popped, no butter added | grain | 3 cups=24 |  |
+cornstarch | Cornstarch | Cornstarch | extra | 1 tbsp=8 | cornflour |
+
+# --- Meat, fish, eggs
+chicken-breast | Chicken breast, cooked | Chicken breast, sauteed, skin not eaten | protein | 1 breast=140;100 g=100 | grilled chicken | meat
+chicken-breast-raw | Chicken breast, raw | Chicken, breast, boneless, skinless, raw + Chicken breast, stewed, skin not eaten*0.78 | protein | 1 breast=170 |  | meat
+chicken-thigh | Chicken thigh, cooked | Chicken thigh, sauteed, skin not eaten | protein | 1 thigh=80 |  | meat
+chicken-thigh-raw | Chicken thigh, raw | Chicken, thigh, boneless, skinless, raw + Chicken thigh, stewed, skin not eaten*0.78 | protein | 1 thigh=110 |  | meat
+chicken-rotisserie | Rotisserie chicken | Chicken breast, rotisserie, skin not eaten | protein | 1 serving=110 | roast chicken | meat
+turkey-mince | Ground turkey, raw | Turkey, ground, 93% lean, 7% fat, raw | protein | 1 serving=125 | turkey mince | meat
+turkey-slices | Turkey slices | Turkey, prepackaged or deli, luncheon meat | protein | 3 slices=60 | deli turkey | meat
+beef-mince | Lean ground beef, raw | Beef, ground, 90% lean meat / 10% fat, raw | protein | 1 serving=125 | beef mince | meat
+beef-mince-cooked | Ground beef, cooked | Beef, ground | protein | 1 serving=100 | beef mince | meat
+steak | Steak, cooked | Beef, steak, NFS | protein | 1 steak=200;1 small=120 | sirloin | meat
+steak-raw | Beef strips, raw | Beef, top sirloin steak, raw + Beef, steak, sirloin, lean only eaten*0.75 | protein | 1 serving=130 | stir-fry beef | meat
+pork-loin | Pork chop, cooked | Pork, chop, lean only eaten | protein | 1 chop=120 |  | meat
+pork-raw | Pork tenderloin, raw | Pork, loin, tenderloin, boneless, raw + Pork, tenderloin*0.78 | protein | 1 serving=130 |  | meat
+ham | Ham | Ham, sliced, regular (approximately 11% fat) | protein | 2 slices=56 |  | meat
+bacon | Bacon, cooked | Bacon, NS as to type of meat, cooked | protein | 2 slices=16 |  | meat
+sausage | Sausage | Sausage, NFS | protein | 1 link=60 |  | meat
+lamb | Lamb, cooked | Lamb, NS as to cut | protein | 1 serving=100 |  | meat
+egg | Egg | Egg, whole, raw | protein | 1 large=50;2 large=100;3 large=150 |  | egg
+egg-boiled | Boiled egg | Egg, whole, boiled or poached | protein | 1 egg=50;2 eggs=100 | poached egg | egg
+egg-fried | Fried egg | Egg, whole, fried with oil | protein | 1 egg=46;2 eggs=92 |  | egg
+egg-scrambled | Scrambled eggs | Egg, whole, cooked, scrambled | protein | 2 eggs=122;3 eggs=183 |  | egg milk
+egg-white | Egg white | Egg, white only, raw | protein | 1 white=33;3 whites=99 |  | egg
+salmon | Salmon, cooked | Fish, salmon, baked or broiled | protein | 1 fillet=140 |  | fish
+salmon-raw | Salmon fillet, raw | Fish, salmon, Atlantic, farmed, raw + Fish, salmon, baked or broiled*0.75 | protein | 1 fillet=150 |  | fish
+salmon-smoked | Smoked salmon | Fish, salmon, chinook, smoked | protein | 2 slices=56 | lox | fish
+tuna | Tuna, canned in water | Fish, tuna, canned | protein | 1 can=120;1/2 can=60 | tinned tuna | fish
+cod-raw | Cod fillet, raw | Fish, cod, Atlantic, raw | protein | 1 fillet=150 | white fish, haddock | fish
+cod | Cod, cooked | Fish, cod, baked or broiled | protein | 1 fillet=130 | white fish | fish
+sardines | Sardines, canned | Fish, sardines, canned | protein | 1 can=90 |  | fish
+mackerel | Mackerel, canned | Fish, mackerel, canned | protein | 1 fillet=90 |  | fish
+shrimp-raw | Shrimp, raw | Crustaceans, shrimp, raw + Shrimp, baked or broiled*0.75 | protein | 1 serving=120 | prawns | shellfish
+shrimp | Shrimp, cooked | Shrimp, baked or broiled | protein | 1 serving=100 | prawns | shellfish
+
+# --- Legumes and plant protein
+tofu | Firm tofu | Tofu, extra firm, prepared with nigari | legume | 1 serving=125;1 block=400 |  | soy
+tofu-silken | Silken tofu | MORI-NU, Tofu, silken, firm + Tofu, extra firm, prepared with nigari*0.7 | legume | 1/2 pack=150 |  | soy
+tempeh | Tempeh | Tempeh | legume | 1 serving=100 |  | soy
+edamame | Edamame | Edamame, frozen, prepared | legume | 1/2 cup=78;1 cup=155 |  | soy
+lentils | Lentils, cooked | Lentils, from dried, no added fat | legume | 1 cup=198;1/2 cup=99 |  |
+lentils-dry | Lentils, dry | Lentils, raw | legume | 1/4 cup=48;1/2 cup=96 | green lentils |
+red-lentils-dry | Red lentils, dry | Lentils, pink or red, raw | legume | 1/4 cup=48;1/2 cup=96 | dal |
+chickpeas | Chickpeas, canned | Chickpeas, from canned, no added fat | legume | 1/2 cup=82;1 can, drained=240 | garbanzo beans |
+black-beans | Black beans, canned | Black beans, from canned, no added fat | legume | 1/2 cup=86;1 can, drained=240 |  |
+kidney-beans | Kidney beans, canned | Kidney beans, from canned, no added fat | legume | 1/2 cup=88;1 can, drained=240 |  |
+white-beans | White beans, canned | White beans, from canned, no added fat | legume | 1/2 cup=90;1 can, drained=240 | cannellini, butter beans, navy beans |
+pinto-beans | Pinto beans, canned | Pinto beans, from canned, no added fat | legume | 1/2 cup=86 |  |
+baked-beans | Baked beans | Baked beans | legume | 1/2 cup=127;1/2 can=200 |  |
+refried-beans | Refried beans | Refried beans | legume | 1/2 cup=120 |  |
+hummus | Hummus | Hummus, plain | legume | 2 tbsp=30;1/4 cup=62 | houmous | sesame
+veggie-burger | Veggie burger | Veggie burger patty, no bun | legume | 1 patty=71 | plant burger | soy wheat
+falafel | Falafel | Falafel | legume | 3 pieces=51 |  |
+
+# --- Dairy and alternatives
+milk-whole | Whole milk | Milk, whole | dairy | 1 cup=244;1 splash=30 |  | milk
+milk-semi | Milk, 2% | Milk, reduced fat (2%) | dairy | 1 cup=244;1/2 cup=122 | semi-skimmed milk | milk
+milk-skim | Skim milk | Milk, fat free (skim) | dairy | 1 cup=245 | skimmed milk, nonfat milk | milk
+soy-milk | Soy milk | Soy milk, unsweetened | dairy | 1 cup=244;1/2 cup=122 |  | soy
+oat-milk | Oat milk | Oat milk | dairy | 1 cup=244;1/2 cup=122 |  |
+almond-milk | Almond milk | Almond milk, unsweetened | dairy | 1 cup=244 |  | tree-nut
+greek-yogurt | Greek yogurt, plain | Yogurt, Greek, nonfat milk, plain | dairy | 1 cup=245;3/4 cup=170;2 tbsp=30 | nonfat greek yogurt | milk
+greek-yogurt-whole | Greek yogurt, whole milk | Yogurt, Greek, whole milk, plain | dairy | 3/4 cup=170 |  | milk
+yogurt | Plain yogurt | Yogurt, whole milk, plain | dairy | 1 cup=245;3/4 cup=170 | natural yogurt | milk
+soy-yogurt | Soy yogurt | SILK Plain soy yogurt + Soy milk, unsweetened | dairy | 3/4 cup=170 | plant yogurt | soy
+kefir | Kefir | Kefir | dairy | 1 cup=243 |  | milk
+cottage-cheese | Cottage cheese | Cheese, cottage, low fat | dairy | 1/2 cup=113;1 cup=226 |  | milk
+cheddar | Cheddar cheese | Cheese, Cheddar | dairy | 1 slice=21;30 g=30 |  | milk
+mozzarella | Mozzarella | Cheese, Mozzarella, part skim | dairy | 30 g=30;1/4 cup shredded=28 |  | milk
+feta | Feta | Cheese, Feta | dairy | 30 g=30;1/4 cup=38 |  | milk
+parmesan | Parmesan | Cheese, Parmesan, hard | dairy | 1 tbsp grated=5;20 g=20 |  | milk
+ricotta | Ricotta | Cheese, ricotta, part skim milk | dairy | 1/4 cup=62 |  | milk
+cream-cheese | Cream cheese | Cheese, cream | dairy | 1 tbsp=15 |  | milk
+halloumi | Halloumi or grilling cheese | Cheese, white, queso blanco | dairy | 2 slices=60 | queso blanco, paneer | milk
+sour-cream | Sour cream | Cream, sour, cultured | dairy | 1 tbsp=12 |  | milk
+whey-protein | Whey protein powder | Beverages, Protein powder whey based | protein | 1 scoop=30 | protein shake | milk
+soy-protein | Soy protein powder | Beverages, Protein powder soy based | protein | 1 scoop=30 | vegan protein | soy
+
+paneer | Paneer | Cheese, paneer | dairy | 1 serving=60 | | milk
+
+# --- Nuts, seeds, fats
+hemp-seeds | Hemp seeds | Seeds, hemp seed, hulled | nuts | 1 tbsp=10 | |
+almonds | Almonds | Nuts, almonds | nuts | 1 handful=28;10 nuts=12 |  | tree-nut
+walnuts | Walnuts | Nuts, walnuts, english | nuts | 1 handful=28 |  | tree-nut
+cashews | Cashews | Cashews, unsalted | nuts | 1 handful=28 |  | tree-nut
+peanuts | Peanuts | Peanuts, roasted, unsalted | nuts | 1 handful=28 |  | peanut
+pistachios | Pistachios | Pistachio nuts, unsalted | nuts | 1 handful=28 |  | tree-nut
+mixed-nuts | Mixed nuts | Mixed nuts, with peanuts, unsalted | nuts | 1 handful=28 |  | tree-nut peanut
+peanut-butter | Peanut butter | Peanut butter | nuts | 1 tbsp=16;2 tbsp=32 |  | peanut
+almond-butter | Almond butter | Almond butter | nuts | 1 tbsp=16 |  | tree-nut
+chia | Chia seeds | Seeds, chia seeds, dried + Flax seeds | nuts | 1 tbsp=12;2 tbsp=24 |  |
+flaxseed | Ground flaxseed | Flaxseed, ground + Flax seeds | nuts | 1 tbsp=7 | linseed |
+pumpkin-seeds | Pumpkin seeds | Pumpkin seeds, unsalted | nuts | 1 handful=28;1 tbsp=9 | pepitas |
+sunflower-seeds | Sunflower seeds | Sunflower seeds, plain, unsalted | nuts | 1 tbsp=9 |  |
+sesame-seeds | Sesame seeds | Sesame seeds | nuts | 1 tbsp=9;1 tsp=3 |  | sesame
+tahini | Tahini | Tahini | nuts | 1 tbsp=15 |  | sesame
+trail-mix | Trail mix | Trail mix with nuts and fruit | nuts | 1 handful=40 |  | tree-nut peanut
+olive-oil | Olive oil | Oil, olive, salad or cooking | fat | 1 tbsp=13.5;1 tsp=4.5 |  |
+vegetable-oil | Vegetable oil | Vegetable oil, NFS | fat | 1 tbsp=14;1 tsp=4.5 | canola oil, rapeseed oil |
+sesame-oil | Sesame oil | Sesame oil | fat | 1 tsp=4.5;1 tbsp=14 |  | sesame
+butter | Butter | Butter, salted | fat | 1 tbsp=14;1 tsp=5 |  | milk
+coconut-milk | Coconut milk, canned | Coconut milk, used in cooking | fat | 1/2 cup=113;1 can=400 | tinned coconut milk |
+mayonnaise | Mayonnaise | Mayonnaise, regular | fat | 1 tbsp=14 | mayo | egg
+
+# --- Condiments and store cupboard
+soy-sauce | Soy sauce | Soy sauce | extra | 1 tbsp=16;1 tsp=5 | tamari | soy wheat
+salsa | Salsa | Salsa, NFS | extra | 1/4 cup=65;2 tbsp=32 |  |
+pasta-sauce | Tomato pasta sauce | Spaghetti sauce | extra | 1/2 cup=125 | marinara |
+pesto | Pesto | Pesto sauce | extra | 1 tbsp=15 |  | milk tree-nut
+mustard | Mustard | Mustard | extra | 1 tsp=5 | dijon |
+ketchup | Ketchup | Ketchup | extra | 1 tbsp=17 |  |
+hot-sauce | Hot sauce | Hot pepper sauce | extra | 1 tsp=5 | sriracha |
+vinegar | Vinegar | Vinegar, cider | extra | 1 tbsp=15 |  |
+honey | Honey | Honey | sweet | 1 tsp=7;1 tbsp=21 |  | honey
+maple-syrup | Maple syrup | Syrups, maple | sweet | 1 tbsp=20;1 tsp=7 |  |
+jam | Jam | Jam | sweet | 1 tbsp=20 | jelly |
+sugar | Sugar | Sugar, white, granulated or lump | sweet | 1 tsp=4;1 tbsp=12 |  |
+veg-stock | Vegetable stock | Soup, vegetable broth, ready to serve | extra | 1 cup=240 | broth |
+chicken-stock | Chicken stock | Soup, chicken broth, ready-to-serve | extra | 1 cup=240 | broth | meat
+curry-powder | Curry powder | Spices, curry powder | extra | 1 tbsp=6;1 tsp=2 |  |
+cumin | Ground cumin | Spices, cumin seed | extra | 1 tsp=2 |  |
+paprika | Smoked paprika | Spices, paprika | extra | 1 tsp=2 |  |
+chili-powder | Chili powder | Spices, chili powder | extra | 1 tsp=3 |  |
+turmeric | Turmeric | Spices, turmeric, ground | extra | 1 tsp=3 |  |
+cinnamon | Cinnamon | Spices, cinnamon, ground | extra | 1 tsp=3 |  |
+oregano | Dried oregano | Spices, oregano, dried | extra | 1 tsp=1 |  |
+basil | Fresh basil | Basil, fresh | extra | 1 handful=10 |  |
+parsley | Fresh parsley | Parsley, fresh | extra | 1 handful=15 |  |
+cilantro | Fresh cilantro | Coriander (cilantro) leaves, raw | extra | 1 handful=10 | coriander |
+cocoa | Cocoa powder | Cocoa, dry powder, unsweetened | extra | 1 tbsp=5 |  |
+baking-powder | Baking powder | Leavening agents, baking powder, low-sodium | extra | 1 tsp=4 |  |
+vanilla | Vanilla extract | Vanilla extract | extra | 1 tsp=4 |  |
+salt | Salt | Salt, table | extra | 1 pinch=0.5;1 tsp=6 |  |
+
+# --- Treats and snacks
+dark-chocolate | Dark chocolate | Chocolate, dark, 70-85% cacao solids | sweet | 2 squares=20;1 bar=100 |  | milk soy
+milk-chocolate | Milk chocolate | Candies, milk chocolate | sweet | 4 squares=25;1 bar=45 |  | milk soy
+cookie | Chocolate chip cookie | Cookie, chocolate chip | sweet | 1 cookie=16;1 large=50 | biscuit | wheat milk egg
+ice-cream | Ice cream | Ice cream, NFS | sweet | 1 scoop=66;1 cup=132 |  | milk
+brownie | Brownie | Cookie, brownie, NS as to icing | sweet | 1 piece=56 |  | wheat egg milk
+croissant | Croissant | Croissant | sweet | 1 medium=57 |  | wheat milk egg
+doughnut | Doughnut | Doughnut, NFS | sweet | 1 doughnut=60 | donut | wheat milk egg
+muffin | Blueberry muffin | Muffin, fruit | sweet | 1 medium=113 |  | wheat milk egg
+potato-chips | Potato chips | Potato chips, plain | mixed | 1 small bag=28 | crisps |
+tortilla-chips | Tortilla chips | Tortilla chips, plain | mixed | 1 handful=28 | nachos |
+pretzels | Pretzels | Pretzels, hard, plain, salted | mixed | 1 handful=28 |  | wheat
+protein-bar | Protein bar | Nutrition bar (PowerBar) | mixed | 1 bar=65 |  | milk soy
+granola-bar | Granola bar | Cereal or Granola bar, NFS | sweet | 1 bar=28 | cereal bar | wheat
+
+# --- Drinks
+coffee | Coffee, black | Coffee, NS as to type | drink | 1 cup=240 |  |
+latte | Latte | Coffee, Latte | drink | 1 medium=360 | flat white | milk
+cappuccino | Cappuccino | Coffee, Cappuccino | drink | 1 medium=360 |  | milk
+tea | Tea | Tea, hot, leaf, black | drink | 1 cup=240 |  |
+green-tea | Green tea | Tea, hot, leaf, green | drink | 1 cup=240 |  |
+orange-juice | Orange juice | Orange juice, 100%, NFS | drink | 1 glass=200 |  |
+apple-juice | Apple juice | Apple juice, 100% | drink | 1 glass=200 |  |
+cola | Cola | Soft drink, cola | drink | 1 can=355 | soda, coke |
+diet-cola | Diet cola | Soft drink, cola, diet | drink | 1 can=355 | diet soda |
+sports-drink | Sports drink | Sports drink, NFS | drink | 1 bottle=500 | gatorade |
+smoothie | Fruit smoothie | Fruit smoothie, NFS | drink | 1 glass=300 |  |
+beer | Beer | Beer | drink | 1 bottle=355;1 pint=500 |  | wheat
+wine | Wine | Wine, red | drink | 1 glass=148 | red wine |
+hot-chocolate | Hot chocolate | Hot chocolate / cocoa, NFS | drink | 1 cup=250 |  | milk
+
+# --- Meals people log a lot
+fried-chicken | Fried chicken strips | Chicken breast tenders, breaded, uncooked | mixed | 3 strips=85 | chicken tenders | wheat meat
+pasta-meat-sauce | Spaghetti sauce with meat | Spaghetti sauce with meat | mixed | 1 cup=250 | bolognese, ragu | meat
+burrito-bowl | Chicken burrito bowl | Burrito bowl, chicken, with beans and rice | mixed | 1 bowl=450 | | meat
+pizza-cheese | Cheese pizza | Pizza, cheese, from frozen, thick crust | mixed | 1 slice=107;2 slices=214 | margherita | wheat milk
+pizza-pepperoni | Pepperoni pizza | Pizza with pepperoni, stuffed crust | mixed | 1 slice=111 |  | wheat milk meat
+hamburger | Hamburger | Hamburger, NFS | mixed | 1 burger=150 | beef burger | wheat meat
+cheeseburger | Cheeseburger | Cheeseburger, NFS | mixed | 1 burger=170 |  | wheat milk meat
+fries | French fries | Potato, french fries, NFS | mixed | 1 medium=117;1 small=71 | chips |
+hot-dog | Hot dog in a bun | Hot dog sandwich, NFS, on white bun | mixed | 1 hot dog=100 |  | wheat meat
+chicken-nuggets | Chicken nuggets | Chicken nuggets, NFS | mixed | 6 pieces=96 |  | wheat meat
+burrito-chicken | Chicken burrito | Burrito, chicken, with beans, cheese | mixed | 1 burrito=350 |  | wheat meat milk
+taco-beef | Beef taco | Taco, corn tortilla, beef, cheese | mixed | 1 taco=100 |  | meat milk
+quesadilla | Cheese quesadilla | Quesadilla, cheese only | mixed | 1 quesadilla=150 |  | wheat milk
+mac-and-cheese | Mac and cheese | Macaroni or noodles with cheese | mixed | 1 cup=230 | macaroni cheese | wheat milk
+lasagna | Lasagna with meat | Lasagna with meat | mixed | 1 piece=250 |  | wheat milk meat
+sushi-roll | Sushi roll | Sushi roll, salmon | mixed | 6 pieces=180;8 pieces=240 | maki | fish
+fried-rice | Fried rice | Rice, fried, NFS | mixed | 1 cup=200 |  | egg soy wheat
+chicken-curry | Chicken curry | Chicken curry | mixed | 1 cup=235 |  | meat
+chicken-noodle-soup | Chicken noodle soup | Soup, chicken noodle | mixed | 1 bowl=300 |  | wheat meat
+tomato-soup | Tomato soup | Soup, tomato | mixed | 1 bowl=300 |  |
+lentil-soup | Lentil soup | Soup, lentil | mixed | 1 bowl=300 |  |
+chili | Chili with beans | Chili with meat and beans | mixed | 1 bowl=250 | chili con carne | meat
+pancakes | Pancakes | Pancakes, plain | mixed | 2 pancakes=80;3 pancakes=120 |  | wheat milk egg
+waffle | Waffle | Waffle, plain | mixed | 1 waffle=75 |  | wheat milk egg
+french-toast | French toast | French toast, plain | mixed | 2 slices=130 |  | wheat milk egg
+pbj | Peanut butter and jam sandwich | Peanut butter and jelly sandwich, NFS | mixed | 1 sandwich=100 | PB&J | wheat peanut
+turkey-sandwich | Turkey sandwich | Turkey sandwich on wheat | mixed | 1 sandwich=180 |  | wheat meat
+grilled-cheese | Grilled cheese sandwich | Grilled cheese sandwich, NFS | mixed | 1 sandwich=120 | cheese toastie | wheat milk
+tuna-salad | Tuna salad | Fish, tuna salad | mixed | 1/2 cup=100 |  | fish egg
+potato-salad | Potato salad | Potato salad with egg, made with mayonnaise | mixed | 1/2 cup=125 |  | egg
+mashed-potato | Mashed potato | Potato, mashed, NFS | mixed | 1 cup=210;1/2 cup=105 |  | milk
+coleslaw | Coleslaw | Coleslaw | mixed | 1/2 cup=100 |  | egg
+guacamole | Guacamole | Guacamole, NFS | mixed | 2 tbsp=30;1/4 cup=60 |  |
