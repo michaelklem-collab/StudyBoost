@@ -9,7 +9,7 @@ import { BodyMap } from '../body/map.tsx';
 import { Demo, Thumb } from '../figure/demo.tsx';
 import { CheckinSheet, dateText, dayName, ReadyWhy, SleepSheet, useReadiness, useRecovery } from './bits.tsx';
 import { chime, haptic, keepAwake, unlockSound } from '../lib/device.ts';
-import { patch, put, remove, useAll, useOne, useProfile } from '../lib/store.ts';
+import { patch, put, remove, useOne, useProfile } from '../lib/store.ts';
 import { cap, find, useCalm, useData, useProgram, useToday } from '../lib/use.ts';
 import { logged } from '../lib/plan.ts';
 

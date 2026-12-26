@@ -179,9 +179,9 @@ export const everything = (): Change[] => [...rows].flatMap(([c, m]) => [...m.va
 export const hasSample = () => COLLECTION_NAMES.some((c) => [...rows.get(c)!.keys()].some((id) => id.startsWith(SAMPLE)));
 export async function addSample(changes: readonly Change[]) {
   await kvSet('own-profile', one('profile', ME) ?? null);
+  await save(changes, false);
   changes.forEach(place);
   announce(new Set(changes.map((x) => x.c)));
-  await save(changes, false);
   channel?.postMessage({ from: tab, changes });
 }
 /** Takes every sample record out again and puts the person's own profile back. */

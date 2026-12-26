@@ -35,7 +35,7 @@ export function Page({ title, sub, back, action, wide, children }: { title: stri
   useLayoutEffect(() => { document.title = title; }, [title]);
   return (
     <div className={cx('mx-auto w-full px-4 pb-10 sm:px-6 lg:px-8', wide ? 'max-w-[84rem]' : 'max-w-3xl')}>
-      <header className="flex min-h-16 items-center gap-2 pt-[env(safe-area-inset-top)]">
+      <header className={cx('flex min-h-16 items-center gap-2 pt-[env(safe-area-inset-top)]', !!sub && 'py-2')}>
         {back !== undefined && <IconButton icon={ChevronLeft} label="Back" className="-ml-3" size={24} onClick={() => { if (at.key !== 'default') void go(-1); else void go(back, { replace: true }); }} />}
         <div className="min-w-0 flex-1 py-2"><h1 className={back !== undefined ? 'text-[1.375rem]' : undefined}>{title}</h1>{sub && <p className="mt-0.5 text-sm text-ink2">{sub}</p>}</div>
         <div className="flex shrink-0 items-center gap-1">{action}</div>
@@ -135,7 +135,7 @@ export function SearchBox({ value, onChange, placeholder, auto }: { value: strin
 /** 1–5 with words, used in the daily check-in. */
 export const Five = ({ label, words, value, onChange, tone }: { label: string; words: readonly string[]; value: number | undefined; onChange: (v: number) => void; tone: Tone }) => (
   <div><div className="mb-2 flex justify-between text-sm"><span className="font-medium">{label}</span><span className="text-ink2">{value ? words[value - 1] : ''}</span></div>
-    <div role="radiogroup" aria-label={label} className="flex gap-1.5">{words.map((w, i) => <button key={w} type="button" role="radio" aria-checked={value === i + 1} aria-label={w} title={w} onClick={() => { haptic(); onChange(i + 1); }} className={cx('press num h-11 flex-1 rounded-xl text-sm font-semibold', value === i + 1 ? cx(FILL[tone], 'text-black') : 'bg-well text-ink2')}>{i + 1}</button>)}</div></div>
+    <div role="radiogroup" aria-label={label} className="flex gap-1.5">{words.map((w, i) => <button key={w} type="button" role="radio" aria-checked={value === i + 1} aria-label={w} title={w} onClick={() => { haptic(); onChange(i + 1); }} className={cx('press num h-11 flex-1 rounded-xl text-sm font-semibold', value === i + 1 ? cx(FILL[tone], 'text-black') : 'bg-well text-ink2')}>{i + 1}</button>)}</div>{!value && <div className="mt-1 flex justify-between text-xs text-ink3" aria-hidden><span>{words[0]}</span><span>{words.at(-1)}</span></div>}</div>
 );
 export const Meter = ({ value, max, tone, label, thin }: { value: number; max: number; tone: Tone; label: string; thin?: boolean }) => <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Math.round(max)} aria-valuenow={Math.round(Math.min(value, max))} aria-valuetext={`${Math.round(value)} of ${Math.round(max)}`} className={cx('overflow-hidden rounded-full bg-well', thin ? 'h-1.5' : 'h-2')}><div className={cx('h-full rounded-full transition-[width] duration-500 ease-out', FILL[tone])} style={{ width: `${Math.min(100, (value / Math.max(1, max)) * 100)}%` }} /></div>;
 /** A short explanation, folded away until wanted. */

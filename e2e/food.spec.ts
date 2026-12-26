@@ -7,7 +7,7 @@ function barcodeVideo(code: string, file: string) {
   const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
   const flip = (s: string) => [...s].map((c) => (c === '1' ? '0' : '1')).join(''); const R = L.map(flip); const G = R.map((s) => [...s].reverse().join(''));
   const P = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'][Number(code[0])]!;
-  const bits = `101${[...code.slice(1, 7)].map((d, i) => (P[i] === 'L' ? L : G)[Number(d)]).join('')}01010${[...code.slice(7)].map((d) => R[Number(d)]).join('')}101`;
+  const bits = `101${Array.from(code.slice(1, 7), (d, i) => (P[i] === 'L' ? L : G)[Number(d)]).join('')}01010${Array.from(code.slice(7), (d) => R[Number(d)]).join('')}101`;
   const w = 640; const h = 480; const y = Buffer.alloc(w * h, 235); const x0 = Math.floor((w - bits.length * 4) / 2);
   for (let r = 150; r < 330; r++) [...bits].forEach((b, i) => { if (b === '1') y.fill(16, r * w + x0 + i * 4, r * w + x0 + i * 4 + 4); });
   const frame = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc((w * h) / 2, 128)]);

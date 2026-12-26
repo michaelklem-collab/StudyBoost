@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CalendarPlus, Check, ChefHat, Clock, Copy, Minus, Plus, Repeat, RefreshCw, ShoppingBasket, Trash2, Wallet } from 'lucide-react';
-import { addDays, AISLES, ALLERGEN_LABEL, DIET_LABEL, filterFrom, findRecipes, formatNutrient, groceriesFor, groceryLabel, MEALS, MEAL_LABEL, newId, nutritionOf, planDays, planMeals, RECIPES, RECIPE_TAG_LABEL, recipeById, scale, startOfWeek, swapsFor, totals, WEEKDAYS, weekdayIndex, commonFood, type CustomRecipe, type Grocery, type Ingredient, type Meal, type MealPlan, type Recipe, type RecipeTag } from '@tensile/core';
+import { addDays, AISLES, ALLERGEN_LABEL, DIET_LABEL, filterFrom, findRecipes, formatNutrient, groceriesFor, groceryLabel, MEALS, MEAL_LABEL, newId, nutritionOf, planDays, planMeals, RECIPE_TAG_LABEL, recipeById, scale, startOfWeek, swapsFor, totals, WEEKDAYS, weekdayIndex, commonFood, type CustomRecipe, type Grocery, type Ingredient, type Meal, type MealPlan, type Recipe, type RecipeTag } from '@tensile/core';
 import { Area, Button, Card, Chip, Chips, cx, Empty, Field, Head, IconButton, Input, List, Note, NumInput, Page, Pill, Row, SearchBox, Segmented, Stepper, Unit, Why } from '../ui/kit.tsx';
 import { confirmThat, Sheet, toast } from '../ui/sheet.tsx';
 import { Bowl } from './bowl.tsx';

@@ -40,9 +40,9 @@ function Shell() {
         <div className="grid gap-1">{[...NAV, ...SIDE.map((s) => ({ ...s, on: 'text-ink' }))].map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('press flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium', isActive ? 'bg-well text-ink' : 'text-ink2 hov:text-ink')}>{({ isActive }) => <><n.icon size={20} className={isActive ? n.on : ''} aria-hidden />{n.label}</>}</NavLink>)}</div>
         <div className="mt-auto"><NowBar /></div>
       </nav>
-      <main id="main" tabIndex={-1} className="pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none lg:pb-10"><Suspense fallback={<div className="boot" role="status" aria-label="Loading" />}><Outlet /></Suspense></main>
+      <main id="main" tabIndex={-1} className="pb-[calc(var(--dock)+1rem+env(safe-area-inset-bottom))] outline-none lg:pb-10"><Suspense fallback={<div className="boot" role="status" aria-label="Loading" />}><Outlet /></Suspense></main>
       <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
-        <div className="px-3 pb-2 empty:hidden"><NowBar /></div>
+        <div data-now className="px-3 pb-2 empty:hidden"><NowBar /></div>
         <nav aria-label="Main" className="safe-b border-t border-line bg-bg/88 backdrop-blur-xl"><div className="mx-auto flex max-w-xl">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('press flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium', isActive ? 'text-ink' : 'text-ink3')}>{({ isActive }) => <><n.icon size={22} strokeWidth={isActive ? 2.4 : 2} className={isActive ? n.on : ''} aria-hidden />{n.label}</>}</NavLink>)}</div></nav>
       </div>
       {l && <Suspense><LiveScreen /></Suspense>}

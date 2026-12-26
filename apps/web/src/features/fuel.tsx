@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Bookmark, CalendarRange, ChefHat, ChevronLeft, ChevronRight, CircleCheck, Leaf, Plus, ShoppingBasket, Sparkles } from 'lucide-react';
-import { addDays, byMeal, dayRange, formatNutrient, MEALS, MEAL_LABEL, microRows, newId, NUTRIENT_INFO, nutritionWeek, plateBalance, produceIn, startOfWeek, suggestMeals, totals, WEEKDAYS_SHORT, weekdayIndex, type FoodLog, type Meal, type Stored } from '@tensile/core';
+import { addDays, byMeal, dayRange, formatNutrient, MEALS, MEAL_LABEL, microRows, newId, NUTRIENT_INFO, nutritionWeek, plateBalance, suggestMeals, totals, WEEKDAYS_SHORT, weekdayIndex, type FoodLog, type Meal, type Stored } from '@tensile/core';
 import { Link } from 'react-router';
-import { Button, Card, cx, Field, Head, IconButton, Input, List, Meter, More, Note, Page, Pill, Row, Segmented, Stat, Why } from '../ui/kit.tsx';
+import { Button, Card, cx, Field, Head, IconButton, Input, List, Meter, More, Note, Page, Row, Segmented, Stat, Why } from '../ui/kit.tsx';
 import { Sheet, toast } from '../ui/sheet.tsx';
 import { BarChart, ChartCard, Legend } from '../charts/charts.tsx';
 import { dayName, Water } from './bits.tsx';

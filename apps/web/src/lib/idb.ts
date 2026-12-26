@@ -28,6 +28,8 @@ export async function tx<T = void>(stores: StoreName[], mode: IDBTransactionMode
   return new Promise((resolve, reject) => {
     const t = db.transaction(stores, mode, { durability: 'relaxed' });
     const r = work((s) => t.objectStore(s));
+    // Without this, the browser waits for another turn of the page to finish, and a page closed at once would lose the change.
+    if (mode === 'readwrite') t.commit();
     t.oncomplete = () => resolve(r ? r.result : undefined);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error ?? new Error('Storage is full or unavailable.'));

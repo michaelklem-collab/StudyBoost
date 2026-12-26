@@ -42,10 +42,10 @@ export function Demo({ e, className }: { e: Exercise; className?: string }) {
         <canvas ref={canvas} className="aspect-square h-full max-w-full object-contain" />
       </div>
       <div className="absolute inset-x-3 bottom-3 flex items-center gap-1.5">
-        <button type="button" aria-label={play ? 'Pause' : 'Play'} onClick={() => setPlay(!play)} className="press grid size-10 place-items-center rounded-full bg-bg/70 text-ink backdrop-blur">{play ? <Pause size={17} /> : <Play size={17} />}</button>
+        <button type="button" aria-label={play ? 'Pause' : 'Play'} onClick={() => setPlay(!play)} className="press grid size-10 shrink-0 place-items-center rounded-full bg-bg/70 text-ink backdrop-blur">{play ? <Pause size={17} /> : <Play size={17} />}</button>
         <button type="button" aria-pressed={slow} onClick={() => setSlow(!slow)} className={cx('press h-10 rounded-full px-3 text-xs font-semibold backdrop-blur', slow ? 'bg-ink text-bg' : 'bg-bg/70 text-ink')}>Slow</button>
         <span className="flex-1" />
-        <Rotate3d size={17} className="text-ink3" aria-hidden />
+        <Rotate3d size={17} className="hidden shrink-0 text-ink3 sm:block" aria-hidden />
         {([['own', '3/4'], ['side', 'Side'], ['front', 'Front'], ['back', 'Back']] as const).map(([id, l]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => look(id)} className={cx('press h-10 rounded-full px-2.5 text-xs font-semibold backdrop-blur', view === id ? 'bg-ink text-bg' : 'bg-bg/70 text-ink2')}>{l}</button>)}
       </div>
     </div>

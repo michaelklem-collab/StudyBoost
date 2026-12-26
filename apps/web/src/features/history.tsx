@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { ChevronLeft, ChevronRight, Copy, Download, Dumbbell, Play, Share2, Trash2, Trophy } from 'lucide-react';
-import { ACTIVITY_LABEL, addDays, calendarHeat, dayRange, decodeLine, estimatedMax, formatDuration, formatMinutes, fromDay, PR_LABEL, prHistory, splits, startOfMonth, startOfWeek, timeInZones, WEEKDAYS_SHORT, weekdayIndex, workoutSeconds, workoutSets, workoutVolume, zonesFor, muscleSets, type Muscle, type Stored } from '@tensile/core';
+import { ACTIVITY_LABEL, addDays, calendarHeat, dayRange, decodeLine, estimatedMax, formatDuration, formatMinutes, fromDay, PR_LABEL, prHistory, splits, startOfMonth, startOfWeek, timeInZones, WEEKDAYS_SHORT, workoutSeconds, workoutSets, workoutVolume, zonesFor, muscleSets, type Muscle, type Stored } from '@tensile/core';
 import { toGpx } from '@tensile/core/import/tracks.ts';
 import { Area, Button, Card, cx, Empty, Head, IconButton, List, Page, Pill, Segmented, Stat } from '../ui/kit.tsx';
 import { confirmThat, toast } from '../ui/sheet.tsx';

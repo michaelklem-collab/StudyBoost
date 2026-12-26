@@ -35,7 +35,8 @@ export async function findUser(ctx: Ctx, cookies: Record<string, string | undefi
 }
 
 const view = (ctx: Ctx, u: User): Me => ({ id: u.id, email: u.email, name: u.name, premium: isPremium(ctx, u), createdAt: u.createdAt });
-const strict = (max: number, timeWindow: string) => ({ public: true, rateLimit: { max, timeWindow } });
+// Counted by address even when signed in, so having many accounts doesn't buy more guesses.
+const strict = (max: number, timeWindow: string) => ({ public: true, rateLimit: { max, timeWindow, keyGenerator: (req: FastifyRequest) => req.ip } });
 
 export const authRoutes: Routes = (app, ctx) => {
   const { db, config } = ctx;

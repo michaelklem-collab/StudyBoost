@@ -49,6 +49,9 @@
   --shadow-card: var(--shade); --shadow-lift: var(--lift);
 }
 
+/* Height of the bottom bar, so floating controls clear it with or without a workout running. */
+:root { --dock: 4.6rem; }
+:root:has([data-now] > *) { --dock: 8.4rem; }
 @layer base {
   * { border-color: var(--line); -webkit-tap-highlight-color: transparent; }
   .grid { grid-template-columns: minmax(0, 1fr); }

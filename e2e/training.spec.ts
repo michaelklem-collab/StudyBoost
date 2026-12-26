@@ -56,3 +56,14 @@ test('records a run with GPS', async ({ page, context }) => {
   await page.getByRole('button', { name: /finish|save/i }).first().click();
   await expect(page).toHaveURL(/\/train\/activity\//);
 });
+
+test('a tap survives closing the page straight away', async ({ page }) => {
+  await setUp(page);
+  for (let i = 1; i <= 5; i++) {
+    await page.goto('/fuel');
+    await page.getByRole('button', { name: /^Add .*water/ }).first().click();
+    await page.reload();
+  }
+  const saved = await page.evaluate(() => new Promise<number>((ok) => { const r = indexedDB.open('app-data'); r.onsuccess = () => { const q = r.result.transaction('records').objectStore('records').getAllKeys(); q.onsuccess = () => ok(q.result.filter((k) => String(k).startsWith('water')).length); }; }));
+  expect(saved).toBe(5);
+});
