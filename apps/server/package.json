@@ -1,0 +1,32 @@
+{
+  "name": "@tensile/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node build.mjs",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@electric-sql/pglite": "^0.6.4",
+    "@fastify/compress": "^9.4.3",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@tensile/core": "*",
+    "fastify": "^5.12.10",
+    "nodemailer": "^11.4.0",
+    "pg": "^8.23.1",
+    "stripe": "^23.4.0",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4"
+  }
+}

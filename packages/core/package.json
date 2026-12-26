@@ -1,0 +1,12 @@
+{
+  "name": "@tensile/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": { "zod": "^4.6.7" }
+}
