@@ -100,6 +100,12 @@ export function suggest(ex: Exercise, target: Target, past: readonly Performance
     if (allTop && spare >= 1) { const kg = Math.max(0, roundLoad(top - step, step)); return { kind: 'up', kg, reps: lo, why: `All sets reached ${hi}. Use a little less assistance: ${w(kg)}.` }; }
     return { kind: 'reps', kg: top, reps: Math.min(hi, low + 1), why: `Same assistance as last time. Aim for ${Math.min(hi, low + 1)} or more on every set.` };
   }
+  // What they said about the whole session counts too, one step at a time.
+  if (last.feel === 'hard' && top > 0) {
+    if (low < lo) { const kg = Math.max(0, roundLoad(top - step, step)); return { kind: 'down', kg, reps: lo, why: `Last session felt too hard, so drop one step to ${w(kg)} and make every rep clean.` }; }
+    return { kind: 'hold', kg: top, reps: Math.min(hi, Math.max(lo, low)), why: `Last session felt too hard, so repeat ${w(top)} without chasing extra reps.` };
+  }
+  if (last.feel === 'easy' && top > 0 && low >= hi - 1 && spare >= 2 && jump / top <= 0.12) { const kg = roundLoad(top + jump, step); return { kind: 'up', kg, reps: lo, why: `Last session felt easy and you were close to ${hi} reps, so move up to ${w(kg)}.` }; }
   if (allTop && spare >= 1) {
     // Never jump more than about 10% at once on small lifts; build reps instead.
     if (top > 0 && jump / top > 0.12 && !reps.every((r) => r >= hi + 2)) return { kind: 'reps', kg: top, reps: hi + 2, why: `You own ${w(top)}. The next weight is a big jump, so build to ${hi + 2} reps first.` };

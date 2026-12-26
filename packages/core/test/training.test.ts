@@ -70,6 +70,11 @@ describe('what to lift next', () => {
   });
   it('eases back in after a break, and backs off after two misses', () => {
     expect(suggest(bench, target, [perf('2026-01-05', [set(60, 12)])], ctx)).toMatchObject({ kind: 'return' });
+    const felt = (feel: 'easy' | 'hard', ...reps: number[]) => [{ ...perf('2026-02-07', reps.map((r) => set(60, r, { rir: 2 }))), feel }];
+    expect(suggest(bench, target, felt('hard', 12, 12, 12), ctx)).toMatchObject({ kind: 'hold', kg: 60 });
+    expect(suggest(bench, target, felt('hard', 8, 7, 6), ctx)).toMatchObject({ kind: 'down', kg: 57.5 });
+    expect(suggest(bench, target, felt('easy', 12, 11, 11), ctx)).toMatchObject({ kind: 'up' });
+    expect(suggest(bench, target, felt('easy', 9, 8, 8), ctx)).toMatchObject({ kind: 'reps', kg: 60 });
     expect(suggest(bench, target, [perf('2026-01-05', [set(60, 12)])], ctx).kg!).toBeLessThan(60);
     expect(suggest(bench, target, [perf('2026-02-07', [set(60, 6), set(60, 5)]), perf('2026-02-03', [set(60, 7), set(60, 6)])], ctx)).toMatchObject({ kind: 'down', kg: 55 });
   });

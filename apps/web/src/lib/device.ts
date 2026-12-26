@@ -1,0 +1,53 @@
+import { settings } from './store.ts';
+
+/** Small wrappers over what the phone or browser can do. Each one quietly does nothing where it isn't supported. */
+export const haptic = (kind: 'tap' | 'done' | 'big' = 'tap') => { if (settings().haptics) try { navigator.vibrate?.({ tap: 8, done: [12, 40, 18], big: [30, 60, 30, 60, 60] }[kind]); } catch { /* not allowed */ } };
+
+let audio: AudioContext | undefined;
+/** Browsers only allow sound after a tap, so this is called when a workout or timer starts. */
+export const unlockSound = () => { try { audio ??= new AudioContext(); void audio.resume(); } catch { /* no sound */ } };
+export function chime(kind: 'tick' | 'end' | 'win' = 'end') {
+  if (!settings().sounds || !audio) return;
+  const notes = { tick: [[660, 0]], end: [[784, 0], [1047, 0.14]], win: [[659, 0], [784, 0.11], [1047, 0.22], [1319, 0.33]] }[kind];
+  for (const [hz, at] of notes as [number, number][]) {
+    const o = audio.createOscillator(); const g = audio.createGain(); const t = audio.currentTime + at;
+    o.type = 'triangle'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(kind === 'tick' ? 0.08 : 0.2, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + (kind === 'tick' ? 0.12 : 0.5));
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.6);
+  }
+}
+
+let lock: WakeLockSentinel | null = null; let wanting = 0;
+const grab = async () => { if (wanting && !lock && document.visibilityState === 'visible') try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } };
+/** Keeps the screen on until the returned function is called. */
+export function keepAwake(): () => void {
+  if (!settings().keepAwake || !('wakeLock' in navigator)) return () => undefined;
+  wanting++; void grab(); document.addEventListener('visibilitychange', grab);
+  return () => { if (--wanting <= 0) { wanting = 0; void lock?.release(); lock = null; document.removeEventListener('visibilitychange', grab); } };
+}
+
+interface ClaudeHost { use(name: string): Promise<unknown> }
+export const claudeHost = (): ClaudeHost | undefined => (window as unknown as { claude?: ClaudeHost }).claude;
+export async function saveFile(filename: string, content: string | Blob, type = 'text/plain') {
+  const blob = typeof content === 'string' ? new Blob([content], { type }) : content;
+  if (__PAGE__) {
+    const d = (await claudeHost()?.use('downloads')) as { save(o: { filename: string; data: Blob }): Promise<unknown> } | null | undefined;
+    if (!d) throw new Error('Saving files isn’t available in this preview.');
+    await d.save({ filename, data: blob });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}
+export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
+
+/** Shrinks a picture so it uploads quickly. Drawing it to a canvas also removes location and other hidden data. */
+export async function shrink(file: Blob, max = 1400, quality = 0.84): Promise<Blob> {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('That picture couldn’t be opened. Try a JPEG or PNG.'); });
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); img.close();
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('That picture couldn’t be read.'))), 'image/jpeg', quality));
+}
+export const base64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
