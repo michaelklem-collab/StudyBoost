@@ -53,7 +53,9 @@ export default defineConfig(({ mode }) => {
     base: page ? './' : '/',
     plugins: [brand(page), react(), tailwind(), ...(page ? [] : [offline()])],
     define: { __PAGE__: JSON.stringify(page), __VERSION__: JSON.stringify(VERSION) },
-    build: { outDir: page ? 'dist-page' : 'dist', target: 'es2022', assetsInlineLimit: 2048, chunkSizeWarningLimit: 900, sourcemap: false, modulePreload: { polyfill: false } },
+    build: { outDir: page ? 'dist-page' : 'dist', target: 'es2022', assetsInlineLimit: 2048, chunkSizeWarningLimit: 900, sourcemap: false, modulePreload: { polyfill: false },
+      // The preview page is published as a handful of files, so it isn't split.
+      ...(page ? { rolldownOptions: { output: { codeSplitting: false, entryFileNames: 'assets/app.js', assetFileNames: 'assets/[name][extname]' } } } : {}) },
     worker: { format: 'es' as const },
     server: { port: 5173, proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:8080' } } },
     preview: { port: 4173 },
