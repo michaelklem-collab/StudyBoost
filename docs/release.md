@@ -34,7 +34,9 @@ Both commands rebuild the app and copy it into the native projects. After any ch
 
 No Mac? The **phone apps** workflow on GitHub builds both, and its Android app can be downloaded and installed on a phone.
 
-Go through this on a real iPhone and a real Android phone before submitting. None of it can be proved in a browser:
+With an Android phone or emulator connected and a test app built (`./gradlew assembleDebug`), `node apps/mobile/test/android.mjs` checks reminders, storage and route recording on it. It clears the app's data first. The same workflow runs it in an emulator, and opens the iPhone app in a simulator.
+
+Go through this on a real iPhone and a real Android phone before submitting. Browsers and emulators can't prove these:
 
 - [ ] A reminder arrives with the app closed, and tapping it opens the right screen
 - [ ] The rest timer sounds with the phone locked
