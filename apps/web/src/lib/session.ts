@@ -1,9 +1,12 @@
 import type { Config, Features, Me } from '@tensile/core/api.ts';
 import type { SyncResponse } from '@tensile/core/model/records.ts';
-import { ApiFail, get, post } from './api.ts';
+import { ApiFail, get, loadToken, post, setToken } from './api.ts';
+import { openEvents } from './events.ts';
 import { kvGet, kvSet, tx } from './idb.ts';
 import { signal } from './signal.ts';
+import { native } from './native.ts';
 import * as store from './store.ts';
+import { SERVER } from './where.ts';
 
 /** Who is signed in, what the server offers, and keeping this device up to date with the account. */
 export interface Session { ready: boolean; me: Me | null; config: Config | null; /** The account this device's data belongs to, even when signed out by the server. */ owner: string | null; expired: boolean }
@@ -17,30 +20,33 @@ const NONE: Features = { ai: false, push: null, billing: false, email: false, us
 export const features = (s: Session = session.get()): Features => s.config?.features ?? NONE;
 export const useFeatures = () => features(session.use());
 /** Without billing set up on the server there is nothing to buy, so everything is open. */
-export const hasPremium = (s: Session = session.get()) => !features(s).billing || !!s.me?.premium;
+/** The stores only allow subscriptions sold through them, so the phone apps lock nothing and sell nothing. */
+export const hasPremium = (s: Session = session.get()) => __NATIVE__ || !features(s).billing || !!s.me?.premium;
 
 let cursor = 0;
 let running: Promise<void> | undefined;
 let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let wait = 0;
-let events: EventSource | undefined;
+let events: (() => void) | undefined;
 
 export async function boot() {
   const [me, config, owner, cur] = await Promise.all([kvGet<Me>('me'), kvGet<Config>('config'), kvGet<string>('owner'), kvGet<number>('cursor')]);
   cursor = cur ?? 0;
   session.set({ ready: true, me: me ?? null, config: config ?? null, owner: owner ?? null, expired: false });
-  if (__PAGE__) return;
+  if (!SERVER) return;
+  // iPhones keep secure storage when an app is removed. A token without its data is left over from before.
+  if (native) { if (owner) await loadToken(); else await setToken(null).catch(() => undefined); native.onActive((on) => { if (on) { wait = 0; void refresh(); } }); }
   store.onEdit(() => { syncState.set((s) => ({ ...s, pending: store.pending() })); soon(700); });
   addEventListener('online', () => { wait = 0; void refresh(); });
   addEventListener('offline', () => syncState.set((s) => (s.state === 'off' ? s : { ...s, state: 'offline' })));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wait = 0; void refresh(); } });
+  if (!native) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wait = 0; void refresh(); } });
   await refresh();
 }
 
 /** Asks the server who we are. A lost connection changes nothing. */
 export async function refresh() {
-  if (__PAGE__) return;
+  if (!SERVER) return;
   try {
     const [config, { me }] = await Promise.all([get<Config>('/config'), get<{ me: Me | null }>('/auth/me')]);
     void kvSet('config', config);
@@ -88,25 +94,28 @@ const loop = async () => {
 };
 /** Sends what is waiting and fetches what is new. Only one tab does this at a time. */
 export function sync(): Promise<void> {
-  if (__PAGE__ || !session.get().me) return Promise.resolve();
+  if (!SERVER || !session.get().me) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (navigator.locks ? navigator.locks.request('sync', loop) : loop()).finally(() => { running = undefined; if (again) { again = false; soon(50); } });
   return running;
 }
 
 function follow() {
-  if (events || typeof EventSource === 'undefined') return;
-  events = new EventSource('/api/events');
-  events.addEventListener('hello', () => void sync());
-  events.addEventListener('sync', (e) => { if ((e as MessageEvent<string>).data === 'account') void refresh(); else if (Number((e as MessageEvent<string>).data) > cursor) void sync(); });
-  events.addEventListener('social', () => socialPing.set((n) => n + 1));
+  events ??= openEvents((name, data) => {
+    if (name === 'hello') void sync();
+    else if (name === 'social') socialPing.set((n) => n + 1);
+    else if (data === 'account') void refresh();
+    else if (Number(data) > cursor) void sync();
+  });
 }
-function unfollow() { events?.close(); events = undefined; }
+function unfollow() { events?.(); events = undefined; }
 
 const claim = async (me: Me) => { await Promise.all([kvSet('owner', me.id), kvSet('me', me)]); session.set((s) => ({ ...s, me, owner: me.id, expired: false })); syncState.set((s) => ({ ...s, state: 'idle', rejected: [] })); };
 
+interface Entry { me: Me; /** Only sent to the phone apps. */ token?: string }
 export async function register(input: { email: string; password: string; name: string; birthYear: number }) {
-  const { me } = await post<{ me: Me }>('/auth/register', input);
+  const { me, token } = await post<Entry>('/auth/register', input);
+  await setToken(token ?? null);
   if (store.hasSample()) await store.dropSample();
   store.setProfile({ birthYear: input.birthYear, ...(store.profile().name ? {} : { name: input.name }) });
   cursor = 0;
@@ -118,7 +127,8 @@ export async function register(input: { email: string; password: string; name: s
 /** What to do with guest data that is already on this device when signing in to an existing account. */
 export async function login(input: { email: string; password: string }, guest: 'merge' | 'discard') {
   const before = session.get().owner;
-  const { me } = await post<{ me: Me }>('/auth/login', input);
+  const { me, token } = await post<Entry>('/auth/login', input);
+  await setToken(token ?? null);
   if (store.hasSample()) await store.dropSample();
   if ((before && before !== me.id) || (!before && guest === 'discard')) await store.clear();
   if (before !== me.id) {
@@ -153,6 +163,7 @@ export async function logout() {
 }
 export async function forget() {
   unfollow();
+  await setToken(null).catch(() => undefined);
   const config = session.get().config;
   await store.clear();
   cursor = 0;

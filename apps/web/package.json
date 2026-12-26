@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "build:page": "vite build --mode page",
+    "build:native": "vite build --mode native",
     "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/mona-sans": "^6.0.0",
     "@tensile/core": "*",
+    "@tensile/mobile": "*",
     "barcode-detector": "^3.2.6",
     "fflate": "^0.8.4",
     "lucide-react": "^1.96.0",

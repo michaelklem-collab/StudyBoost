@@ -153,4 +153,57 @@ describe('passwords', () => {
     expect(deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 14) Version/18 Safari/605')).toBe('Safari on Mac');
     expect(deviceName('')).toBe('Unknown device');
   });
+
+  describe('from the phone apps', () => {
+    const app = (origin = 'capacitor://localhost', token = '') => ({ origin, host: 'api.example.com', ...(token ? { authorization: `Bearer ${token}` } : {}) });
+    const who = (n: string) => ({ email: `${n}@phone.example.com`, password: 'correct horse battery', name: 'Phone', birthYear: 1990 });
+
+    it('signs in with a token and never sets a cookie', async () => {
+      const c = s.guest();
+      const r = await c.send('POST', '/api/auth/register', who('a'), app());
+      expect(r.status).toBe(200);
+      expect(r.body.token).toMatch(/.{30,}/);
+      expect(r.headers['set-cookie']).toBeUndefined();
+      expect(r.headers['access-control-allow-origin']).toBe('capacitor://localhost');
+      expect(r.headers['access-control-allow-credentials']).toBeUndefined();
+      const me = await c.send('GET', '/api/auth/sessions', undefined, app('capacitor://localhost', r.body.token));
+      expect(me.body.sessions[0]).toMatchObject({ device: 'App on iPhone', current: true });
+      await c.send('POST', '/api/auth/logout', {}, app('capacitor://localhost', r.body.token));
+      expect((await c.send('GET', '/api/auth/sessions', undefined, app('capacitor://localhost', r.body.token))).status).toBe(401);
+    });
+
+    it('ignores cookies from the apps and tokens from browsers', async () => {
+      const web = await s.person();
+      expect((await web.send('GET', '/api/auth/sessions', undefined, app('https://localhost'))).status).toBe(401);
+      const { body } = await s.guest().send('POST', '/api/auth/register', who('b'), app());
+      expect((await s.guest().send('GET', '/api/auth/sessions', undefined, { authorization: `Bearer ${body.token}` })).status).toBe(401);
+    });
+
+    it('answers the browser’s permission check for the apps only', async () => {
+      const c = s.guest();
+      const ok = await c.send('OPTIONS', '/api/sync', undefined, app('https://localhost'));
+      expect(ok.status).toBe(204);
+      expect(ok.headers['access-control-allow-headers']).toContain('authorization');
+      const no = await c.send('OPTIONS', '/api/sync', undefined, app('https://evil.example'));
+      expect(no.headers['access-control-allow-origin']).toBeUndefined();
+      expect((await c.send('POST', '/api/auth/login', who('a'), app('https://evil.example'))).body.error).toBe('wrong-origin');
+    });
+
+    it('lets the apps read errors too', async () => {
+      const r = await s.guest().send('POST', '/api/auth/login', { email: 'x@example.com', password: 'nope nope nope' }, app());
+      expect(r.status).toBe(401);
+      expect(r.headers['access-control-allow-origin']).toBe('capacitor://localhost');
+    });
+
+    it('streams changes to the apps', async () => {
+      const { body } = await s.guest().send('POST', '/api/auth/register', who('c'), app());
+      const url = await s.app.listen({ port: 0, host: '127.0.0.1' });
+      const stop = new AbortController();
+      const r = await fetch(`${url}/api/events`, { headers: { origin: 'capacitor://localhost', authorization: `Bearer ${body.token}` }, signal: stop.signal });
+      expect(r.headers.get('access-control-allow-origin')).toBe('capacitor://localhost');
+      const first = await r.body!.getReader().read();
+      expect(new TextDecoder().decode(first.value)).toContain('event: hello');
+      stop.abort();
+    });
+  });
 });

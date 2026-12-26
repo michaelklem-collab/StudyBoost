@@ -24,11 +24,11 @@ export function Sheet({ open, onClose, title, children, foot, full, label }: { o
       {title !== undefined && (
         <div className="shrink-0 touch-none" onPointerDown={(e) => { if (full || e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return; drag.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (drag.current !== null) pull(e.clientY - drag.current); }} onPointerUp={(e) => { if (drag.current === null) return; const y = e.clientY - drag.current; drag.current = null; ref.current?.style.removeProperty('--drag'); if (y > 110) onClose(); }} onPointerCancel={() => { drag.current = null; ref.current?.style.removeProperty('--drag'); }}>
           {!full && <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-line2 md:hidden" />}
-          <div className={cx('flex items-center gap-2 py-2 pr-2 pl-5', full && 'pt-[max(0.5rem,env(safe-area-inset-top))]')}><h2 className="min-w-0 flex-1 text-lg">{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></div>
+          <div className={cx('flex items-center gap-2 py-2 pr-2 pl-5', full && 'pt-[max(0.5rem,var(--sat))]')}><h2 className="min-w-0 flex-1 text-lg">{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></div>
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6" style={{ '--gutter': '1.25rem' } as React.CSSProperties}>{children}</div>
-      {foot && <div className="shrink-0 border-t border-line bg-card px-5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">{foot}</div>}
+      {foot && <div className="shrink-0 border-t border-line bg-card px-5 pt-3 pb-[max(0.875rem,var(--sab))]">{foot}</div>}
     </dialog>
   );
 }
@@ -51,5 +51,5 @@ export function Toasts() {
   const list = toasts.use(); const box = useRef<HTMLDivElement>(null);
   // The top layer keeps messages above an open sheet.
   useEffect(() => { const el = box.current; if (!el?.showPopover) return; if (el.matches(':popover-open')) el.hidePopover(); if (list.length) el.showPopover(); }, [list]);
-  return <div ref={box} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(var(--dock)+1.1rem+env(safe-area-inset-bottom))] m-0 w-full bg-transparent px-4 lg:bottom-8"><div className="flex flex-col items-center gap-2">{list.map((t) => <div key={t.id} className="pointer-events-auto flex max-w-md animate-pop items-center gap-3 rounded-2xl bg-ink py-2.5 pr-2.5 pl-4 text-sm font-medium text-bg shadow-lift"><span className="py-1 pr-1.5">{t.bad && <span className="sr-only">Problem: </span>}{t.text}</span>{t.undo && <button type="button" className="press flex min-h-9 items-center gap-1.5 rounded-xl bg-bg/12 px-3 font-semibold" onClick={() => { t.undo!(); toasts.set((x) => x.filter((y) => y.id !== t.id)); }}><Undo2 size={15} aria-hidden />Undo</button>}</div>)}</div></div>;
+  return <div ref={box} popover="manual" role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(var(--dock)+1.1rem+var(--sab))] m-0 w-full bg-transparent px-4 lg:bottom-8"><div className="flex flex-col items-center gap-2">{list.map((t) => <div key={t.id} className="pointer-events-auto flex max-w-md animate-pop items-center gap-3 rounded-2xl bg-ink py-2.5 pr-2.5 pl-4 text-sm font-medium text-bg shadow-lift"><span className="py-1 pr-1.5">{t.bad && <span className="sr-only">Problem: </span>}{t.text}</span>{t.undo && <button type="button" className="press flex min-h-9 items-center gap-1.5 rounded-xl bg-bg/12 px-3 font-semibold" onClick={() => { t.undo!(); toasts.set((x) => x.filter((y) => y.id !== t.id)); }}><Undo2 size={15} aria-hidden />Undo</button>}</div>)}</div></div>;
 }

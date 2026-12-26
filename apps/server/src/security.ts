@@ -23,8 +23,9 @@ export const newToken = (bytes = 32): string => randomBytes(bytes).toString('bas
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('base64url');
 
 /** A short label for the list of signed-in devices. The full browser string is not kept. */
-export function deviceName(ua = ''): string {
+export function deviceName(ua = '', app = false): string {
   const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
+  if (app) return os ? `App on ${os}` : 'App';
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
   return browser && os ? `${browser} on ${os}` : browser || os || 'Unknown device';
 }

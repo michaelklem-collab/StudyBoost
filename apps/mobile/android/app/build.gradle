@@ -1,0 +1,61 @@
+apply plugin: 'com.android.application'
+
+// The identifier and version come from apps/mobile/app.json, shared with the iPhone app.
+def about = new groovy.json.JsonSlurper().parse(file('../../app.json'))
+// The upload key never belongs in the repository. It comes from android/keystore.properties or the environment.
+def keyFile = rootProject.file('keystore.properties')
+def keyProps = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+def secret = { String name, String env -> keyProps.getProperty(name) ?: System.getenv(env) }
+def storePath = secret('storeFile', 'ANDROID_KEYSTORE_FILE')
+
+android {
+    namespace = "app.tensile.fitness"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId about.id
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode((System.getenv('BUILD_NUMBER') ?: about.build).toString().toInteger())
+        versionName about.version
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (storePath) {
+            upload {
+                storeFile rootProject.file(storePath)
+                storePassword secret('storePassword', 'ANDROID_KEYSTORE_PASSWORD')
+                keyAlias secret('keyAlias', 'ANDROID_KEY_ALIAS')
+                keyPassword secret('keyPassword', 'ANDROID_KEY_PASSWORD') ?: secret('storePassword', 'ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (storePath) signingConfig signingConfigs.upload
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

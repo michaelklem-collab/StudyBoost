@@ -37,9 +37,9 @@ export function Demo({ e, className }: { e: Exercise; className?: string }) {
   const look = (id: string) => { if (!fig) return; setView(id); cam.current = id === 'own' ? { ...fig.camera } : { ...fig.camera, yaw: { side: 0, front: 90, back: 270 }[id]!, pitch: 6 }; dirty.current = true; };
   return (
     <div className={cx('relative', className)}>
-      <div ref={box} role="img" aria-label={`Moving demonstration of ${e.name}. Use the left and right arrow keys to turn it.`} tabIndex={0} className="grid h-full w-full cursor-grab touch-pan-y place-items-center rounded-3xl active:cursor-grabbing" onKeyDown={(k) => { if (k.key === 'ArrowLeft') { k.preventDefault(); turn(-12); } if (k.key === 'ArrowRight') { k.preventDefault(); turn(12); } }}
+      <div ref={box} role="img" aria-label={`Moving demonstration of ${e.name}. Use the left and right arrow keys to turn it.`} tabIndex={0} className="relative h-full w-full cursor-grab touch-pan-y rounded-3xl active:cursor-grabbing" onKeyDown={(k) => { if (k.key === 'ArrowLeft') { k.preventDefault(); turn(-12); } if (k.key === 'ArrowRight') { k.preventDefault(); turn(12); } }}
         onPointerDown={(p) => { from.current = [p.clientX, p.clientY]; p.currentTarget.setPointerCapture(p.pointerId); }} onPointerMove={(p) => { if (!from.current) return; turn((p.clientX - from.current[0]) * 0.6, p.pointerType === 'mouse' ? (p.clientY - from.current[1]) * 0.25 : 0); from.current = [p.clientX, p.clientY]; }} onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }}>
-        <canvas ref={canvas} className="aspect-square h-full max-w-full object-contain" />
+        <canvas ref={canvas} className="absolute inset-0 m-auto aspect-square h-full max-w-full object-contain" />
       </div>
       <div className="absolute inset-x-3 bottom-3 flex items-center gap-1.5">
         <button type="button" aria-label={play ? 'Pause' : 'Play'} onClick={() => setPlay(!play)} className="press grid size-10 shrink-0 place-items-center rounded-full bg-bg/70 text-ink backdrop-blur">{play ? <Pause size={17} /> : <Play size={17} />}</button>

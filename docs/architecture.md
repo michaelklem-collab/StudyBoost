@@ -25,4 +25,6 @@
 
 **Adding a feature.** Add its record schema to `core/src/model/records.ts` (sync, export and backup follow from that), its rules to `core`, and a screen to `apps/web/src/features`.
 
+**Phone apps.** `apps/mobile` holds an iPhone and an Android project made with Capacitor. They run the web app from inside the app, built with `vite build --mode native`. Everything that differs goes through `apps/mobile/src/bridge.ts`, which is loaded only in that build: `__NATIVE__` marks it and `SERVER` says whether it has a server. The apps sign in with a token kept in secure storage, because their pages come from another origin than the server; the server accepts tokens only from `NATIVE_ORIGINS` and cookies only from everywhere else. Name, id, version and privacy answers are copied into both projects by `apps/mobile/scripts/prepare.mjs`.
+
 **Growing.** The server keeps no state in memory beyond open connections, so it can run as several copies against one Postgres. Rate limits are per copy; use a shared store if exact limits matter.

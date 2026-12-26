@@ -21,7 +21,7 @@ export function Record() {
       {GPS.includes(type) && (__PAGE__ ? <div className="mt-4"><Note icon={MapPinOff}>This preview can’t read your location, so it records time only. The full app draws your route and works out pace.</Note></div> : <div className="mt-3"><Toggle title="Record my route" note="Uses GPS. The route is saved with your activity and shown only to you." on={gps} onChange={setGps} /></div>)}
       {heartSupported() && <div className="mt-2">{h.state === 'off' ? <Button size="sm" look="ghost" icon={Bluetooth} onClick={() => { connectHeart().catch((e: Error) => toast(e.message, { bad: true })); }}>Connect heart-rate monitor</Button> : <Button size="sm" look="ghost" icon={Bluetooth} onClick={disconnectHeart}>{h.name}: {h.bpm ? `${h.bpm} bpm` : h.state}</Button>}</div>}
       <Button look="main" size="lg" wide className="mt-4" icon={Play} onClick={() => void G.begin(type, gps && GPS.includes(type) && !__PAGE__)}>Start</Button></Card>
-      {gps && !__PAGE__ && <Note>Keep this screen open while recording. Browsers stop location updates when the screen locks, so the app keeps it on.</Note>}<Manual /></Page>
+      {gps && !__PAGE__ && <Note>Keep this screen open while recording. {__NATIVE__ ? 'Route recording pauses when the phone is locked, so the app keeps the screen on.' : 'Browsers stop location updates when the screen locks, so the app keeps it on.'}</Note>}<Manual /></Page>
   );
   const speed = t.type === 'ride';
   return (

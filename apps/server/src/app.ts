@@ -5,7 +5,7 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import serveStatic from '@fastify/static';
-import { BRAND, type ApiError, type Config as PublicConfig } from '@tensile/core';
+import { BRAND, LEGAL_PAGES, legalHtml, legalPage, type ApiError, type Config as PublicConfig } from '@tensile/core';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Config } from './config.ts';
 import type { Ctx } from './context.ts';
@@ -58,19 +58,29 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
   app.addHook('onSend', async (_req, reply) => { void reply.header('permissions-policy', 'camera=(self), geolocation=(self), bluetooth=(self), screen-wake-lock=(self), microphone=(), payment=()'); });
 
   app.decorateRequest('user', null);
+  app.decorateRequest('native', false);
+  const nativeApps = new Set(config.NATIVE_ORIGINS);
   const allowed = new Set([...config.ALLOWED_ORIGINS, ...(config.APP_URL ? [new URL(config.APP_URL).origin] : [])]);
-  app.addHook('onRequest', async (req) => {
+  app.addHook('onRequest', async (req, reply) => {
     if (!req.url.startsWith('/api/')) return;
     const { config: route } = req.routeOptions;
+    req.native = nativeApps.has(req.headers.origin ?? '');
+    if (req.native) {
+      // Set on the raw response so that streamed answers carry it too. Cookies are never allowed across origins.
+      reply.raw.setHeader('access-control-allow-origin', req.headers.origin!);
+      void reply.header('vary', 'Origin');
+      if (req.method === 'OPTIONS') return reply.headers({ 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '600' }).code(204).send();
+    }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !route.external) {
       // Browsers always say where a request came from. Other sites must not act for a signed-in person.
       const { origin } = req.headers;
       const site = req.headers['sec-fetch-site'];
-      const same = origin ? allowed.has(origin) || sameHost(origin, req.host) : !site || site === 'same-origin' || site === 'none';
+      const same = req.native || (origin ? allowed.has(origin) || sameHost(origin, req.host) : !site || site === 'same-origin' || site === 'none');
       if (!same) throw new Problem(403, 'wrong-origin', 'This request came from another site.');
     }
-    req.user = await findUser(ctx, req.cookies);
+    req.user = await findUser(ctx, req);
     if (!req.user && !route.public && req.routeOptions.url) throw new Problem(401, 'signed-out', 'Please sign in again.');
+    return undefined;
   });
   await app.register(rateLimit, {
     global: true, max: 600, timeWindow: '1 minute', keyGenerator: (req) => req.user?.id ?? req.ip, allowList: (req) => !req.url.startsWith('/api/'),
@@ -100,6 +110,9 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
   }));
 
   for (const routes of [authRoutes, syncRoutes, foodRoutes, aiRoutes, socialRoutes, pushRoutes, calendarRoutes, billingRoutes]) await routes(app, ctx);
+
+  // Plain pages the app stores link to. They are built here so they work without the web app.
+  for (const id of LEGAL_PAGES) app.get(`/${id}`, async (_req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'public, max-age=3600').send(legalHtml(legalPage(id, { server: true, minAge: config.MIN_AGE }))));
 
   const web = findWeb(config);
   if (web) {

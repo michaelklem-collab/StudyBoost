@@ -50,6 +50,8 @@
 }
 
 /* Height of the bottom bar, so floating controls clear it with or without a workout running. */
+/* Notches and home bars. On Android the app itself says how large they are, because older web views report nothing. */
+:root { --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
 :root { --dock: 4.6rem; }
 :root:has([data-now] > *) { --dock: 8.4rem; }
 @layer base {
@@ -79,7 +81,7 @@
 @utility heat-text { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @utility press { transition: transform 0.18s var(--ease-out), background-color 0.18s, border-color 0.18s, color 0.18s, opacity 0.18s; &:active:not(:disabled) { transform: scale(0.97); } }
 @utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
-@utility safe-b { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+@utility safe-b { padding-bottom: var(--sab); }
 @utility bleed { margin-inline: calc(var(--gutter, 1rem) * -1); padding-inline: var(--gutter, 1rem); }
 
 .boot { position: fixed; inset: 0; margin: auto; width: 3rem; height: 3rem; border-radius: 50%; background: conic-gradient(from 0deg, #0000 30%, #ecca7a, #a1517a, #3f86ca); -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 4px), #000 0); mask: radial-gradient(farthest-side, #0000 calc(100% - 4px), #000 0); animation: turn 0.9s linear infinite; }

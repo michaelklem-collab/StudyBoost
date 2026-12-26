@@ -8,6 +8,7 @@ import { Thumb } from '../figure/demo.tsx';
 import { addSample, profile, setProfile, setSettings, useSettings } from '../lib/store.ts';
 import { session } from '../lib/session.ts';
 import { adoptProgram, buildProgram, habitFrom, startGoal } from '../lib/plan.ts';
+import { SERVER } from '../lib/where.ts';
 import { find, fmtFor, plural, today, year } from '../lib/use.ts';
 
 export const GOAL_ICON: Record<Goal, LucideIcon> = { muscle: Dumbbell, strength: Trophy, endurance: HeartPulse, mobility: StretchHorizontal, active: Footprints, performance: Gauge, eating: Salad, recovery: BatteryCharging };
@@ -38,7 +39,7 @@ export function Onboarding() {
     startGoal(goal, goal === 'recovery' ? { type: 'sleep', minutes: p.sleepMinutes, nights: 5, weeks: 4 } : { type: 'sessions', perWeek: Math.max(1, p.days.length), weeks }, GOAL_INFO[goal].label);
   };
   if (step === 0) return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between px-6 pt-[max(3rem,var(--sat))] pb-[max(2rem,var(--sab))]">
       <div className="flex items-center gap-2.5"><Logo size={34} /><span className="text-2xl font-bold" style={{ fontStretch: '118%' }}>{BRAND.name}</span></div>
       <div className="grid animate-rise gap-5 py-10">
         <div className="flex gap-2 overflow-hidden" aria-hidden>{['back-squat', 'pull-up', 'kettlebell-swing'].map((id) => <Thumb key={id} e={find(id)} size={112} className="rounded-3xl" />)}</div>
@@ -47,14 +48,14 @@ export function Onboarding() {
       </div>
       <div className="grid gap-2.5"><Button look="main" size="lg" onClick={() => setStep(1)}>Get started <ArrowRight size={18} aria-hidden /></Button>
         <Button size="lg" busy={busy} onClick={() => { setBusy(true); void addSample(sampleData(today(), Date.now())); }}>Explore with sample data</Button>
-        {!__PAGE__ && <Button look="ghost" to="/you/account">I already have an account</Button>}
-        <p className="mt-1 text-center text-xs text-ink3">No account needed. {__PAGE__ ? 'What you enter stays in this browser.' : 'Your data stays on this device unless you sign up to sync it.'}</p></div>
+        {SERVER && <Button look="ghost" to="/you/account">I already have an account</Button>}
+        <p className="mt-1 text-center text-xs text-ink3">No account needed. {__PAGE__ ? 'What you enter stays in this browser.' : SERVER ? 'Your data stays on this device unless you sign up to sync it.' : 'Your data stays on this phone.'}</p></div>
     </main>
   );
   const titles = ['', 'What are you here for?', 'A little about you', 'What can you train with?', 'When do you want to train?', 'How do you eat?', 'Here’s your plan'];
   const notes = ['', 'Choose up to three. The first one shapes your programme.', 'This sets your starting point. You can change it later.', 'Exercises are only suggested when you have the kit.', 'Start with what you can keep up on a busy week.', 'Recipes and meal plans will always respect this.', program ? `${program.weeks} weeks, ${plural(program.sessions.length, 'session')} a week` : ''];
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 pt-[max(0.75rem,var(--sat))]">
       <div className="flex items-center gap-3 py-2"><IconButton icon={ChevronLeft} size={24} className="-ml-2.5" label="Back" onClick={() => setStep(step - 1)} /><div role="progressbar" aria-label="Setup" aria-valuenow={step} aria-valuemin={0} aria-valuemax={6} className="h-1.5 flex-1 overflow-hidden rounded-full bg-well"><div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: `${(step / 6) * 100}%` }} /></div><span className="num w-9 text-right text-sm text-ink3">{step}/6</span></div>
       <div key={step} className="flex-1 animate-rise pt-4 pb-32">
         <h1>{titles[step]}</h1><p className="mt-1.5 mb-6 text-ink2">{notes[step]}</p>
@@ -81,7 +82,7 @@ export function Onboarding() {
           {habits.length > 0 && <div className="mt-4"><p className="mb-2.5 font-medium">Small habits to go with it</p><div className="grid gap-2">{habits.map((h) => <Pick key={h.name} multi on={!skip.includes(h.name)} title={h.name} note={h.why} onClick={() => setSkip(skip.includes(h.name) ? skip.filter((x) => x !== h.name) : [...skip, h.name])} />)}</div></div>}
         </div>}
       </div>
-      <div className="fixed inset-x-0 bottom-0 bg-linear-to-t from-bg via-bg/95 to-transparent pt-8 pb-[max(1.25rem,env(safe-area-inset-bottom))]"><div className="mx-auto grid max-w-xl gap-1 px-5">{step < 6 ? <Button look="main" size="lg" disabled={!ready} onClick={() => { setStep(step + 1); scrollTo(0, 0); }}>Continue</Button> : <><Button look="main" size="lg" onClick={() => done(true)}>Start this plan</Button><Button look="ghost" onClick={() => done(false)}>Skip the plan for now</Button></>}</div></div>
+      <div className="fixed inset-x-0 bottom-0 bg-linear-to-t from-bg via-bg/95 to-transparent pt-8 pb-[max(1.25rem,var(--sab))]"><div className="mx-auto grid max-w-xl gap-1 px-5">{step < 6 ? <Button look="main" size="lg" disabled={!ready} onClick={() => { setStep(step + 1); scrollTo(0, 0); }}>Continue</Button> : <><Button look="main" size="lg" onClick={() => done(true)}>Start this plan</Button><Button look="ghost" onClick={() => done(false)}>Skip the plan for now</Button></>}</div></div>
     </main>
   );
 }

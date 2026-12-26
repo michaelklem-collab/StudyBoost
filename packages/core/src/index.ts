@@ -33,3 +33,4 @@ export * from './ai/tools.ts';
 export * from './ai/prompts.ts';
 export * from './ai/builtin.ts';
 export * from './api.ts';
+export * from './legal.ts';

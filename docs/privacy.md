@@ -8,15 +8,16 @@
 | Heart rate from Bluetooth, imported health files | Read on the device; only the resulting records sync |
 | Food photos | Sent to Claude only when "Identify foods" is pressed; not stored by this server |
 | Coach messages | Sent to Claude with a short summary the person can narrow by topic; saved on the device, and synced once signed in |
-| Barcodes, food searches | Sent to Open Food Facts or USDA by the server, with nothing about the person |
+| A second copy of the logs in the phone apps | In the app's private files, in case the phone clears web storage. Deleted by "Delete everything on this device". The phone's own backup may include it |
+| Barcodes, food searches | Sent to Open Food Facts or USDA by the server, with nothing about the person. Phone apps without a server ask Open Food Facts directly, so it sees the phone's internet address |
 
 - AI is off until agreed to. Name, email, photos, notes and location are never included.
 - Community is optional and starts private. People under 18 can't be found by search. There is no weight, photo or ranking anywhere in it.
 - Settings include a full export and account deletion. Deletion is immediate and cancels any subscription.
-- Passwords are hashed with scrypt; session tokens are stored only as hashes in `HttpOnly` cookies; requests from other sites are refused; responses carry a strict content security policy.
+- Passwords are hashed with scrypt; session tokens are kept as hashes on the server, in `HttpOnly` cookies on the website, and in the Keychain or Android Keystore in the phone apps; requests from other sites are refused; responses carry a strict content security policy.
 - Records are readable by whoever runs the database. Encrypt its disk and backups. There is no end-to-end encryption.
 - Email addresses aren't verified yet.
 
-**Before opening to the public:** write a privacy policy for your country (this is health data under GDPR and similar laws), check the minimum age, decide who reads reports about posts, and set up database backups.
+**Before opening to the public:** have the built-in privacy policy (`packages/core/src/legal.ts`) checked for your country (this is health data under GDPR and similar laws), check the minimum age, decide who reads reports about posts, and set up database backups.
 
 **Healthy by design.** Energy targets have a floor, there are no weight-loss targets or challenges, missed days aren't scolded, the calorie figure can be hidden, and rest counts as progress. The coach is told to point to a professional for pain, disordered eating or medical questions.

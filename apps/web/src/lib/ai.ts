@@ -1,12 +1,13 @@
 import {
   builtinCoach, coachContext, COACH_RULES, dataBlock, EXPLAIN_PROMPT, foodPhotoSchema, labelSchema, LABEL_PROMPT, PHOTO_PROMPT, REPORT_PROMPT, runTool, toJsonSchema, toolSpecs, type Card, type ChatEvent, type FoodPhoto, type LabelScan, type ToolEnv,
 } from '@tensile/core';
-import { ApiFail, offlineFail, post } from './api.ts';
+import { ApiFail, offlineFail, post, send } from './api.ts';
 import { base64, claudeHost, shrink } from './device.ts';
 import { features, session } from './session.ts';
 import { signal } from './signal.ts';
 import { setSettings, settings } from './store.ts';
 import { data, library, today } from './use.ts';
+import { SERVER } from './where.ts';
 
 /**
  * One interface, three engines. The server's Claude connection when it is set up, Claude through the page host in
@@ -26,6 +27,7 @@ export async function findPageAi() {
 export interface AiState { ready: boolean; photos: boolean; reason: string; fix?: 'sign-in' | 'consent' | undefined }
 export const aiState = (): AiState => {
   if (__PAGE__) return pageAi.get() ? { ready: true, photos: pageAi.get()!.images, reason: '' } : { ready: false, photos: false, reason: 'Claude isn’t available in this view, so the built-in coach answers.' };
+  if (!SERVER) return { ready: false, photos: false, reason: 'This is the built-in coach. It works from your own logs, on your phone.' };
   if (!features().ai) return { ready: false, photos: false, reason: 'AI isn’t set up on this server yet, so the built-in coach answers.' };
   if (!session.get().me) return { ready: false, photos: false, reason: 'Sign in to use the AI coach.', fix: 'sign-in' };
   return { ready: true, photos: true, reason: '' };
@@ -60,9 +62,9 @@ export async function ask(o: AskOptions): Promise<Answer> {
       return { text: r.text, cards, engine: 'claude', truncated: r.truncated };
     } catch (e) { throw pageError(e); }
   }
-  if (__PAGE__ || !aiState().ready) throw new ApiFail(501, 'ai-off', aiState().reason);
+  if (!SERVER || !aiState().ready) throw new ApiFail(501, 'ai-off', aiState().reason);
   let res: Response;
-  try { res = await fetch('/api/ai/chat', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: o.messages.slice(-30), context: ctx.slice(0, 10_000), env: env(), task }), ...(o.signal ? { signal: o.signal } : {}) }); } catch (e) { if (o.signal?.aborted) throw new ApiFail(0, 'cancelled', ''); throw e instanceof ApiFail ? e : offlineFail(); }
+  try { res = await send('/ai/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: o.messages.slice(-30), context: ctx.slice(0, 10_000), env: env(), task }), ...(o.signal ? { signal: o.signal } : {}) }); } catch (e) { if (o.signal?.aborted) throw new ApiFail(0, 'cancelled', ''); throw e instanceof ApiFail ? e : offlineFail(); }
   if (!res.ok || !res.body) { const e = (await res.json().catch(() => null)) as { error?: string; message?: string } | null; throw new ApiFail(res.status, e?.error ?? 'ai-down', e?.message ?? 'The coach couldn’t answer just now. Try again.'); }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = ''; let text = ''; let ended = false; let truncated = false;

@@ -1,6 +1,9 @@
 node_modules
 dist
 dist-page
+dist-native
+dist-legal
+apps/mobile/store/screenshots
 .data
 .env
 .env.*

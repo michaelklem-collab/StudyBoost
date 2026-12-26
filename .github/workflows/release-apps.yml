@@ -1,0 +1,73 @@
+# Builds signed apps for the stores. Run it by hand from the Actions tab, once the secrets in docs/release.md are set.
+name: release apps
+on:
+  workflow_dispatch:
+    inputs:
+      android: { type: boolean, default: true, description: Build the Android bundle }
+      ios: { type: boolean, default: true, description: Build the iPhone app and send it to TestFlight }
+permissions: { contents: read }
+env:
+  VITE_API_URL: ${{ vars.VITE_API_URL }}
+  # Stores refuse a build number they have seen before, so this one goes up by itself.
+  BUILD_NUMBER: ${{ github.run_number }}
+jobs:
+  android:
+    if: inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run app:sync
+      - run: npm run app:check
+      - name: Build and sign
+        working-directory: apps/mobile/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" || { echo "Set the ANDROID_ secrets first. See docs/release.md."; exit 1; }
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          printf %s "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          ./gradlew :app:bundleRelease --console=plain
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q 'jar verified'
+          rm -f "$ANDROID_KEYSTORE_FILE"
+      - uses: actions/upload-artifact@v4
+        with: { name: android-release, path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab, if-no-files-found: error }
+  ios:
+    if: inputs.ios
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run app:sync
+      - run: npm run app:check
+      - name: Build, sign and upload
+        working-directory: apps/mobile/ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_KEY_P8 }}
+        run: |
+          test -n "$TEAM" && test -n "$KEY" || { echo "Set the APPLE_ and APP_STORE_ secrets first. See docs/release.md."; exit 1; }
+          key="$RUNNER_TEMP/key.p8"; printf %s "$KEY" > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          # Signed on export, with a certificate Apple keeps, so no certificate has to be stored here.
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO archive -quiet
+          plutil -create xml1 "$RUNNER_TEMP/export.plist"
+          plutil -insert method -string app-store-connect "$RUNNER_TEMP/export.plist"
+          plutil -insert destination -string upload "$RUNNER_TEMP/export.plist"
+          plutil -insert teamID -string "$TEAM" "$RUNNER_TEMP/export.plist"
+          plutil -insert signingStyle -string automatic "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/out" -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${auth[@]}"
+          rm -f "$key"

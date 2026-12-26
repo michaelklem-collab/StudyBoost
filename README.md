@@ -33,6 +33,16 @@ Copy `.env.example` to `.env`. Each group is optional, and the app says plainly 
 
 Camera, location, Bluetooth and notifications need https, except on localhost.
 
+## The iPhone and Android apps
+
+```sh
+npm run app:ios        # opens Xcode, on a Mac
+npm run app:android    # opens Android Studio
+npm run app:check      # what is still missing before a release
+```
+
+By default the apps work without a server and keep everything on the phone. [docs/release.md](docs/release.md) covers connecting them to one, testing, signing and both stores.
+
 ## What works
 
 See [docs/features.md](docs/features.md) for every feature with its honest status: working, needs setup, or planned.
@@ -53,6 +63,7 @@ npm run build && npm run test:e2e   # the real app in a browser
 | `packages/core` | The rules: exercises, programmes, progression, recovery, nutrition, insights, file imports. No browser or server code. |
 | `apps/web` | The app: React, installable, offline first |
 | `apps/server` | The API: accounts, sync, AI, foods, community, notifications, payments |
+| `apps/mobile` | The iPhone and Android projects, and the bridge to the phone's own features |
 | `e2e` | Browser tests against the production build |
 
 [docs/architecture.md](docs/architecture.md) explains how they fit together, and [docs/privacy.md](docs/privacy.md) lists what is stored where.

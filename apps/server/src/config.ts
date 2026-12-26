@@ -13,6 +13,8 @@ const envSchema = z.object({
   APP_URL: z.url().optional(),
   /** Extra origins allowed to send signed-in requests, for example a dev server. */
   ALLOWED_ORIGINS: list.default([]),
+  /** Where the iPhone and Android apps load from. They sign in with a token instead of a cookie. */
+  NATIVE_ORIGINS: list.default(['capacitor://localhost', 'https://localhost']),
   /** Set to the number of proxies in front of the server so rate limits see real addresses. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   WEB_DIR: z.string().optional(),

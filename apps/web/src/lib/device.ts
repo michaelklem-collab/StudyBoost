@@ -1,7 +1,8 @@
+import { native } from './native.ts';
 import { settings } from './store.ts';
 
 /** Small wrappers over what the phone or browser can do. Each one quietly does nothing where it isn't supported. */
-export const haptic = (kind: 'tap' | 'done' | 'big' = 'tap') => { if (settings().haptics) try { navigator.vibrate?.({ tap: 8, done: [12, 40, 18], big: [30, 60, 30, 60, 60] }[kind]); } catch { /* not allowed */ } };
+export const haptic = (kind: 'tap' | 'done' | 'big' = 'tap') => { if (!settings().haptics) return; if (native) { void native.haptic(kind); return; } try { navigator.vibrate?.({ tap: 8, done: [12, 40, 18], big: [30, 60, 30, 60, 60] }[kind]); } catch { /* not allowed */ } };
 
 let audio: AudioContext | undefined;
 /** Browsers only allow sound after a tap, so this is called when a workout or timer starts. */
@@ -21,6 +22,7 @@ let lock: WakeLockSentinel | null = null; let wanting = 0;
 const grab = async () => { if (wanting && !lock && document.visibilityState === 'visible') try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { lock = null; } };
 /** Keeps the screen on until the returned function is called. */
 export function keepAwake(): () => void {
+  if (native && settings().keepAwake) { const n = native; if (!wanting++) void n.awake(true); return () => { if (--wanting <= 0) { wanting = 0; void n.awake(false); } }; }
   if (!settings().keepAwake || !('wakeLock' in navigator)) return () => undefined;
   wanting++; void grab(); document.addEventListener('visibilitychange', grab);
   return () => { if (--wanting <= 0) { wanting = 0; void lock?.release(); lock = null; document.removeEventListener('visibilitychange', grab); } };
@@ -36,9 +38,16 @@ export async function saveFile(filename: string, content: string | Blob, type = 
     await d.save({ filename, data: blob });
     return;
   }
+  if (native) { await native.saveFile(filename, blob); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}
+/** Hands text to another app. Resolves to false when the person changes their mind. */
+export const canShare = () => !__PAGE__ && (!!native || 'share' in navigator);
+export async function shareText(text: string): Promise<boolean> {
+  if (native) return native.share(text);
+  try { await navigator.share({ text }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; throw e; }
 }
 export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 

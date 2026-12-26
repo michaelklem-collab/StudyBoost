@@ -4,6 +4,7 @@
 - **Food data** in `packages/core/src/foods/common.json` and `apps/web/public/data/foods.json` comes from USDA FoodData Central (public domain), by way of the MIT-licensed `pyfooda` package.
 - **Barcode products** come from Open Food Facts, available under the Open Database License. The app credits it where products are shown.
 - **Mona Sans** is used under the SIL Open Font License 1.1.
+- **Capacitor** and its plugins, which run the iPhone and Android apps, are used under the MIT and ISC licences.
 - Other packages keep their own licences, found in `node_modules`.
 
 ## react-native-body-highlighter

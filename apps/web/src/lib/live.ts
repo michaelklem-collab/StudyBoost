@@ -6,7 +6,8 @@ import { kvGet, kvSet } from './idb.ts';
 import { signal } from './signal.ts';
 import { all, one, profile, put, settings } from './store.ts';
 import { data, find, library, today } from './use.ts';
-import { notifyNow } from './notify.ts';
+import { native } from './native.ts';
+import { notifyNow, restAlert, restText } from './notify.ts';
 
 /** The workout in progress. It is saved to this device after every change, so closing the app loses nothing. */
 export interface Rest { from: number; until: number; label: string }
@@ -15,7 +16,7 @@ export const live = signal<Live | null>(null);
 
 // Every change is stored at once: phones close background apps without warning.
 live.on(() => { void kvSet('live', live.get() ?? undefined); });
-export const resume = async () => { const l = await kvGet<Live>('live'); if (l && one('workouts', l.id)?.endedAt) { void kvSet('live', undefined); return; } if (l && !live.get()) { live.set({ ...l, open: false, rest: l.rest && l.rest.until > Date.now() ? l.rest : undefined }); schedule(); } };
+export const resume = async () => { native?.onActive((on) => restAlert(on ? undefined : live.get()?.rest)); restAlert(); const l = await kvGet<Live>('live'); if (l && one('workouts', l.id)?.endedAt) { void kvSet('live', undefined); return; } if (l && !live.get()) { live.set({ ...l, open: false, rest: l.rest && l.rest.until > Date.now() ? l.rest : undefined }); schedule(); } };
 const edit = (fn: (l: Live) => Live) => live.set((l) => (l ? fn(l) : l));
 const editEx = (id: string, fn: (x: WorkoutExercise) => WorkoutExercise) => edit((l) => ({ ...l, w: { ...l.w, exercises: l.w.exercises.map((x) => (x.id === id ? fn(x) : x)) } }));
 
@@ -54,7 +55,7 @@ function schedule() {
   if (!r) return;
   const left = r.until - Date.now();
   if (left > 3500) tick = setTimeout(() => chime('tick'), left - 3000);
-  restTimer = setTimeout(() => { const now = live.get()?.rest; if (!now || now.until > Date.now() + 250) return; chime('end'); haptic('big'); if (document.visibilityState === 'hidden') notifyNow('rest', 'Rest is over', now.label ? `Next: ${now.label}` : 'Ready when you are.', '/train', 'rest'); edit((l) => ({ ...l, rest: undefined })); }, Math.max(0, left));
+  restTimer = setTimeout(() => { const now = live.get()?.rest; if (!now || now.until > Date.now() + 250) return; if (Date.now() - now.until < 5000) { chime('end'); haptic('big'); } if (!native && document.visibilityState === 'hidden') { const t = restText(now.label); notifyNow('rest', t.title, t.body, '/train', 'rest'); } edit((l) => ({ ...l, rest: undefined })); }, Math.max(0, left));
 }
 export const setRest = (sec: number, label = '') => { const now = Date.now(); edit((l) => ({ ...l, rest: sec > 0 ? { from: now, until: now + sec * 1000, label } : undefined })); schedule(); };
 export const addRest = (sec: number) => { const r = live.get()?.rest; if (r) { const until = r.until + sec * 1000; if (until <= Date.now()) setRest(0); else { edit((l) => ({ ...l, rest: { ...r, until } })); schedule(); } } };

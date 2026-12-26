@@ -14,12 +14,20 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "npm run build -w @tensile/web && npm run build -w @tensile/server",
+    "build:native": "npm run build:native -w @tensile/web",
     "start": "node apps/server/dist/server.mjs",
-    "typecheck": "tsc -p packages/core && tsc -p apps/server && tsc -p apps/web",
+    "typecheck": "tsc -p packages/core && tsc -p apps/server && tsc -p apps/web && tsc -p apps/mobile",
     "lint": "oxlint",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "data:foods": "node scripts/build-foods.mjs"
+    "data:foods": "node scripts/build-foods.mjs",
+    "app:sync": "npm run build:native && npm run sync -w @tensile/mobile",
+    "app:ios": "npm run app:sync && npm run ios -w @tensile/mobile",
+    "app:android": "npm run app:sync && npm run android -w @tensile/mobile",
+    "app:check": "tsx scripts/check-release.mjs",
+    "app:legal": "tsx scripts/build-legal.mjs",
+    "app:screenshots": "node scripts/store-screenshots.mjs",
+    "icons": "node scripts/build-icons.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

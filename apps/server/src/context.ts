@@ -17,7 +17,11 @@ export interface Ctx {
 }
 
 declare module 'fastify' {
-  interface FastifyRequest { user: User | null }
+  interface FastifyRequest {
+    /** Sent by the iPhone or Android app rather than a browser. */
+    native: boolean;
+    user: User | null;
+  }
   interface FastifyContextConfig {
     /** Reachable without signing in. */
     public?: boolean;

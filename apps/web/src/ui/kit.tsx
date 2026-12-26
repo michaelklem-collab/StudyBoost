@@ -35,7 +35,7 @@ export function Page({ title, sub, back, action, wide, children }: { title: stri
   useLayoutEffect(() => { document.title = title; }, [title]);
   return (
     <div className={cx('mx-auto w-full px-4 pb-10 sm:px-6 lg:px-8', wide ? 'max-w-[84rem]' : 'max-w-3xl')}>
-      <header className={cx('flex min-h-16 items-center gap-2 pt-[env(safe-area-inset-top)]', !!sub && 'py-2')}>
+      <header className={cx('flex min-h-16 items-center gap-2 pt-[var(--sat)]', !!sub && 'py-2')}>
         {back !== undefined && <IconButton icon={ChevronLeft} label="Back" className="-ml-3" size={24} onClick={() => { if (at.key !== 'default') void go(-1); else void go(back, { replace: true }); }} />}
         <div className="min-w-0 flex-1 py-2"><h1 className={back !== undefined ? 'text-[1.375rem]' : undefined}>{title}</h1>{sub && <p className="mt-0.5 text-sm text-ink2">{sub}</p>}</div>
         <div className="flex shrink-0 items-center gap-1">{action}</div>

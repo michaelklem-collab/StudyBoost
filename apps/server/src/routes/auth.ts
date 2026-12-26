@@ -11,20 +11,22 @@ export const cookieNames = ['__Host-session', 'session'] as const;
 
 const secure = (ctx: Ctx, req: FastifyRequest) => ctx.config.APP_URL?.startsWith('https:') === true || req.protocol === 'https';
 
-async function signIn(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, user: string): Promise<string> {
+async function signIn(ctx: Ctx, req: FastifyRequest, reply: FastifyReply, user: string): Promise<{ session: string; token?: string }> {
   const token = newToken();
   const id = newId();
   const now = ctx.now();
-  await ctx.db.query('insert into sessions (token_hash, id, user_id, device, created_at, last_seen, expires_at) values ($1, $2, $3, $4, $5, $5, $6)', [hashToken(token), id, user, deviceName(req.headers['user-agent']), now, now + LIFETIME]);
+  await ctx.db.query('insert into sessions (token_hash, id, user_id, device, created_at, last_seen, expires_at) values ($1, $2, $3, $4, $5, $5, $6)', [hashToken(token), id, user, deviceName(req.headers['user-agent'], req.native), now, now + LIFETIME]);
+  // The phone apps keep the token in the device's own secure storage. Browsers never get to see it.
+  if (req.native) return { session: id, token };
   const https = secure(ctx, req);
   void reply.setCookie(cookieNames[https ? 0 : 1], token, { path: '/', httpOnly: true, sameSite: 'lax', secure: https, maxAge: LIFETIME / 1000 });
-  return id;
+  return { session: id };
 }
 const clear = (reply: FastifyReply) => { for (const n of cookieNames) void reply.clearCookie(n, { path: '/', httpOnly: true, sameSite: 'lax', secure: n.startsWith('__Host-') }); };
 
 /** Finds who a request belongs to and keeps their session alive while they use the app. */
-export async function findUser(ctx: Ctx, cookies: Record<string, string | undefined>): Promise<User | null> {
-  const token = cookies[cookieNames[0]] ?? cookies[cookieNames[1]];
+export async function findUser(ctx: Ctx, req: FastifyRequest): Promise<User | null> {
+  const token = req.native ? /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1] : req.cookies[cookieNames[0]] ?? req.cookies[cookieNames[1]];
   if (!token) return null;
   const hash = hashToken(token);
   const now = ctx.now();
@@ -46,6 +48,7 @@ export const authRoutes: Routes = (app, ctx) => {
     const [u] = await db.query('select * from users where id = $1', [id]);
     return { id: u!.id, email: u!.email, name: u!.name, birthYear: u!.birth_year, createdAt: u!.created_at, premiumUntil: u!.premium_until, session };
   };
+  const enter = async (req: FastifyRequest, reply: FastifyReply, id: string) => { const { session, token } = await signIn(ctx, req, reply, id); return { me: view(ctx, await load(id, session)), ...(token ? { token } : {}) }; };
   const confirm = async (id: string, password: string) => {
     const [u] = await db.query('select password from users where id = $1', [id]);
     if (!u || !(await verifyPassword(password, u.password))) throw new Problem(403, 'wrong-password', 'That password isn’t right.', { password: 'That password isn’t right.' });
@@ -57,7 +60,7 @@ export const authRoutes: Routes = (app, ctx) => {
     const id = newId();
     const made = await db.query('insert into users (id, email, name, password, birth_year, created_at) values ($1, $2, $3, $4, $5, $6) on conflict (email) do nothing returning id', [id, b.email, b.name, await hashPassword(b.password, config.SCRYPT_LOG_N), b.birthYear, ctx.now()]);
     if (!made.length) throw new Problem(409, 'email-taken', 'There is already an account with this email. Sign in instead?', { email: 'This email already has an account.' });
-    return { me: view(ctx, await load(id, await signIn(ctx, req, reply, id))) };
+    return enter(req, reply, id);
   });
 
   app.post('/api/auth/login', { config: strict(10, '10 minutes') }, async (req, reply) => {
@@ -65,7 +68,7 @@ export const authRoutes: Routes = (app, ctx) => {
     const [u] = await db.query('select id, password from users where email = $1', [b.email]);
     const ok = await verifyPassword(b.password, u?.password ?? (await decoy));
     if (!u || !ok) throw new Problem(401, 'wrong-login', 'That email and password don’t match.');
-    return { me: view(ctx, await load(u.id, await signIn(ctx, req, reply, u.id))) };
+    return enter(req, reply, u.id);
   });
 
   app.get('/api/auth/me', { config: { public: true } }, async (req) => ({ me: req.user ? view(ctx, req.user) : null }));
@@ -114,7 +117,7 @@ export const authRoutes: Routes = (app, ctx) => {
       return r.user_id as string;
     });
     await ctx.hub.cut(user);
-    return { me: view(ctx, await load(user, await signIn(ctx, req, reply, user))) };
+    return enter(req, reply, user);
   });
 
   app.get('/api/auth/sessions', async (req): Promise<{ sessions: SessionInfo[] }> => {

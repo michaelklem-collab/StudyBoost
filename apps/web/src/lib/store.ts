@@ -195,8 +195,11 @@ export async function dropSample() {
   await kvSet('own-profile', undefined);
 }
 
+const wipes = new Set<() => void>();
+export const onWipe = (f: () => void) => { wipes.add(f); };
 /** Wipes this device. */
 export async function clear(keep: { photos?: boolean } = {}) {
+  wipes.forEach((f) => f());
   for (const m of rows.values()) m.clear();
   times.clear(); outbox.clear(); last = 0;
   announce(new Set(COLLECTION_NAMES));

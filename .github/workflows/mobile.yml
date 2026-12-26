@@ -1,0 +1,58 @@
+# Builds both phone apps without signing them, to prove that they compile. The Android app can be downloaded from the run and installed.
+name: phone apps
+on:
+  workflow_dispatch: {}
+  pull_request: { paths: [apps/mobile/**, apps/web/**, packages/core/**, package-lock.json, .github/workflows/mobile.yml] }
+  push: { paths: [apps/mobile/**, apps/web/**, packages/core/**, package-lock.json, .github/workflows/mobile.yml] }
+permissions: { contents: read }
+concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
+env: { VITE_API_URL: "${{ vars.VITE_API_URL }}" }
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npm run app:sync
+      - run: ./gradlew :app:assembleDebug :app:bundleRelease :app:lintRelease --console=plain
+        working-directory: apps/mobile/android
+      - uses: actions/upload-artifact@v4
+        with: { name: android-test-app, path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run app:sync
+      - run: plutil -lint App/Info.plist App/PrivacyInfo.xcprivacy App.xcodeproj/project.pbxproj
+        working-directory: apps/mobile/ios/App
+      - name: Build for the simulator
+        run: xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build -quiet
+        working-directory: apps/mobile/ios/App
+      - name: Build the release version for iPhone
+        run: xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build -quiet
+        working-directory: apps/mobile/ios/App
+      - name: Open it in a simulator
+        run: |
+          app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
+          id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl launch "$phone" "$id"
+          sleep 20
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/iphone.png"
+          # Fails if the app has crashed since it opened.
+          xcrun simctl spawn "$phone" launchctl list | grep "$id"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-screenshot, path: "${{ runner.temp }}/iphone.png", if-no-files-found: ignore }

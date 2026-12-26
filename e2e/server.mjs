@@ -1,5 +1,9 @@
 // Starts the real server with a throwaway database, plus local stand-ins for Claude and Open Food Facts.
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { extname, join } from 'node:path';
+import { promisify } from 'node:util';
 
 const port = Number(process.env.PORT ?? 8099);
 const outside = createServer((req, res) => {
@@ -33,4 +37,17 @@ const outside = createServer((req, res) => {
 await new Promise((ok) => outside.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${outside.address().port}`;
 Object.assign(process.env, { PORT: String(port), HOST: '127.0.0.1', APP_URL: `http://localhost:${port}`, DATA_DIR: 'memory://', DATABASE_URL: '', LOG_LEVEL: 'warn', SCRYPT_LOG_N: '10', ANTHROPIC_API_KEY: 'stand-in', ANTHROPIC_BASE_URL: url, OFF_ENABLED: 'true', OFF_API: url, OFF_SEARCH: url, STRIPE_SECRET_KEY: '', SMTP_URL: '', USDA_API_KEY: '' });
+// The iPhone and Android builds, served the way the phone serves them: from their own origin, one of them with no server at all.
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
+const root = new URL('..', import.meta.url).pathname;
+for (const [name, at, api] of [['online', port + 1, `http://localhost:${port}`], ['offline', port + 2, '']]) {
+  const dir = join(root, 'node_modules/.cache', `native-${name}`);
+  await promisify(execFile)(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'native', '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { cwd: join(root, 'apps/web'), env: { ...process.env, VITE_API_URL: api } });
+  const web = createServer((req, res) => {
+    const path = join(dir, new URL(req.url, 'http://x').pathname); const file = path.startsWith(dir) && existsSync(path) && statSync(path).isFile() ? path : join(dir, 'index.html');
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  });
+  await new Promise((ok) => web.listen(at, '127.0.0.1', ok));
+}
+process.env.NATIVE_ORIGINS = `http://localhost:${port + 1},http://localhost:${port + 2}`;
 await import('../apps/server/dist/server.mjs');

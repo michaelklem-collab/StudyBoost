@@ -9,11 +9,12 @@ import { ApiFail, del, get, post, problemText } from '../lib/api.ts';
 import { forget, login, logout, refresh, register, session, sync, useFeatures } from '../lib/session.ts';
 import { hasOwnData, useProfile } from '../lib/store.ts';
 import { saveFile } from '../lib/device.ts';
+import { SERVER } from '../lib/where.ts';
 import { useAi } from '../lib/ai.ts';
 
 const useSubmit = () => { const [busy, setBusy] = useState(false); const [err, setErr] = useState<ApiFail | Error | null>(null); const run = async (fn: () => Promise<unknown>) => { setBusy(true); setErr(null); try { await fn(); return true; } catch (e) { setErr(e instanceof Error ? e : new Error()); return false; } finally { setBusy(false); } }; const fields = err instanceof ApiFail ? err.fields : {}; return { busy, run, fields, err: err && !Object.keys(fields).length ? problemText(err) : '' }; };
 export function Account() {
-  const { me } = session.use(); if (__PAGE__) return <Page title="Account" back="/you"><Card><Empty icon={Cloud} title="Accounts need the full app">This preview keeps everything in your browser. Running the app’s server adds sign-in, sync between devices and the community.</Empty></Card></Page>;
+  const { me } = session.use(); if (!SERVER) return <Page title="Account" back="/you"><Card><Empty icon={Cloud} title={__PAGE__ ? 'Accounts need the full app' : 'No account needed'}>{__PAGE__ ? 'This preview keeps everything in your browser. Running the app’s server adds sign-in, sync between devices and the community.' : 'Everything you log stays on this phone.'}</Empty></Card></Page>;
   return me ? <SignedIn /> : <SignIn />;
 }
 function SignIn() {
@@ -37,6 +38,9 @@ export function Reset() { const [q] = useSearchParams(); const [password, setP] 
 
 interface Bill { enabled: boolean; premium: boolean; plans: { id: string; amount: number; currency: string; interval: string }[]; renews: number | null; manage: boolean }
 export function Premium() {
+  return __NATIVE__ ? <Page title="Premium" back="/you"><Card><h2 className="text-2xl">Everything here is open to you</h2><p className="mt-2 text-ink2">There’s nothing to buy in this app.</p></Card></Page> : <Plans />;
+}
+function Plans() {
   const { me } = session.use(); const f = useFeatures(); const ai = useAi(); const [b, setB] = useState<Bill | null>(null); const [err, setErr] = useState(''); const [use, setUse] = useState<{ used: number; limit: number } | null>(null); const [q] = useSearchParams(); const paid = q.get('paid') === '1'; const s = useSubmit();
   useEffect(() => { if (!f.billing || !me) return undefined; const load = () => get<Bill>('/billing').then((x) => { setB(x); if (x.premium) void refresh(); return x.premium; }).catch((e) => { setErr(problemText(e)); return true; }); void load(); if (!paid) return undefined; let n = 0; const i = setInterval(() => { void load().then((ok) => { if (ok || ++n > 10) clearInterval(i); }); }, 2500); return () => clearInterval(i); }, [f.billing, me?.id, paid]);
   useEffect(() => { if (me && f.ai) get<{ used: number; limit: number }>('/ai/usage').then(setUse).catch(() => undefined); }, [me?.id, f.ai]); const go = (path: string, body?: object) => s.run(async () => { const { url } = await post<{ url: string }>(path, body ?? {}); location.assign(url); });

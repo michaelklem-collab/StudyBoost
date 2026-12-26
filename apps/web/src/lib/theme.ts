@@ -1,3 +1,4 @@
+import { native } from './native.ts';
 import { signal } from './signal.ts';
 import { settings, watch } from './store.ts';
 
@@ -7,6 +8,7 @@ function apply() {
   const light = want === 'light' || (want === 'system' && (root.dataset.theme ? root.dataset.theme === 'light' : matchMedia('(prefers-color-scheme: light)').matches));
   root.dataset.mode = light ? 'light' : 'dark'; mode.set(light ? 'light' : 'dark');
   try { localStorage.setItem('theme', want); } catch { /* storage is off */ }
+  void native?.bars(light);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f3f4f6' : '#0b0c0e');
 }
 export function startTheme() {

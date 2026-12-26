@@ -6,6 +6,7 @@ import { session, socialPing } from './session.ts';
 import { signal } from './signal.ts';
 import { hasSample, settings, watch } from './store.ts';
 import { data, today } from './use.ts';
+import { SERVER } from './where.ts';
 
 export const social = signal<SocialMe | null>(null);
 export const loadSocial = async () => { if (!session.get().me) { social.set(null); return null; } const s = await get<SocialMe>('/social/me'); social.set(s); return s; };
@@ -35,7 +36,7 @@ export async function autoShare(body: PostBody) {
   await post('/social/posts', { text: '', body }).catch(() => undefined); return true;
 }
 export function startSocial() {
-  if (__PAGE__) return; let t: ReturnType<typeof setTimeout>; let who = ''; const later = () => { clearTimeout(t); t = setTimeout(() => { shareProgress().catch(() => undefined); }, 6000); };
+  if (!SERVER) return; let t: ReturnType<typeof setTimeout>; let who = ''; const later = () => { clearTimeout(t); t = setTimeout(() => { shareProgress().catch(() => undefined); }, 6000); };
   const check = () => { const id = session.get().me?.id ?? ''; if (id === who) return; who = id; sentWeek = ''; sentDays.clear(); if (id) loadSocial().then(later).catch(() => undefined); else social.set(null); };
   check(); session.on(check); socialPing.on(() => { loadSocial().catch(() => undefined); }); watch(['workouts', 'activities', 'wellness', 'sleep', 'foodLogs', 'programs'], later);
 }

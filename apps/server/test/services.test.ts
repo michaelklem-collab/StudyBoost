@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultProfile, generateProgram, settingsSchema } from '@tensile/core';
 import { resetStripe } from '../src/routes/billing.ts';
-import { fromFdc, fromOff } from '../src/foods.ts';
+import { fromFdc, fromOff } from '@tensile/core/foods/lookup.ts';
 import { fake, json, start, type Fake, type Running } from './helpers.ts';
 
 const nutella = { code: '3017620422003', product_name: 'Nutella', brands: 'Nutella,Ferrero', serving_size: '15 g', serving_quantity: '15', categories_tags: ['en:breakfasts', 'en:spreads', 'en:sweet-spreads', 'en:chocolate-spreads'], allergens_tags: ['en:milk', 'en:nuts', 'en:soybeans'], nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9, sugars_100g: 56.3, 'saturated-fat_100g': 10.6, sodium_100g: 0.0428, 'vitamin-c_100g': 9999 } };
