@@ -20,7 +20,7 @@ export function ChartCard({ title, note, value, valueNote, table, action, childr
   const [flat, setFlat] = useState(false);
   return (
     <Card className={className ?? ''} aria-label={title}>
-      <div className="mb-3 flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-[1.0625rem]">{title}</h2>{note && <p className="mt-0.5 text-[0.8125rem] text-ink2">{note}</p>}</div>{action}<IconButton icon={flat ? ChartNoAxesColumn : Table2} size={18} className="-mt-2 -mr-2" label={flat ? 'Show chart' : 'Show as table'} onClick={() => setFlat(!flat)} /></div>
+      <div className="mb-3 flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-[1.0625rem]">{title}</h2>{note && <p className="mt-0.5 text-[0.8125rem] text-ink2">{note}</p>}</div>{action && <div className="-mt-2 shrink-0">{action}</div>}<IconButton icon={flat ? ChartNoAxesColumn : Table2} size={18} className="-mt-2 -mr-2" label={flat ? 'Show chart' : 'Show as table'} onClick={() => setFlat(!flat)} /></div>
       {value !== undefined && <div className="mb-4 flex items-baseline gap-2"><span className="big text-3xl">{value}</span>{valueNote && <span className="text-sm text-ink2">{valueNote}</span>}</div>}
       {flat ? <div className="max-h-72 overflow-auto"><table className="num w-full text-sm"><thead><tr>{table.cols.map((c, i) => <th key={c} scope="col" className={cx('sticky top-0 bg-card py-1.5 font-medium text-ink2', i ? 'text-right' : 'text-left')}>{c}</th>)}</tr></thead><tbody>{table.rows.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className={cx('py-1.5', j ? 'text-right' : 'text-left')}>{c}</td>)}</tr>)}</tbody></table></div> : children}
     </Card>

@@ -51,6 +51,7 @@
 
 @layer base {
   * { border-color: var(--line); -webkit-tap-highlight-color: transparent; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
   html { background: var(--bg); scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }
   html:has(dialog[open]) { overflow: hidden; }
   body { min-height: 100dvh; background: var(--glow) no-repeat, var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.45; font-feature-settings: 'ss01'; -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; }
@@ -67,7 +68,9 @@
   svg { flex-shrink: 0; }
 }
 
-@utility num { font-variant-numeric: tabular-nums; }
+/* Mona Sans slashes its zeros when digits are tabular, so only running clocks and tables use that. */
+@utility num { font-variant-numeric: lining-nums; }
+@utility tick { font-variant-numeric: tabular-nums; }
 @utility big { font-weight: 640; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1; }
 @utility face { background: var(--face); border: 1px solid var(--line); box-shadow: var(--shade); }
 @utility heat-text { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }

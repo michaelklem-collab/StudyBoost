@@ -17,7 +17,7 @@ const brand = (page: boolean): Plugin => ({
   transformIndexHtml: {
     order: 'pre',
     handler: (html) => html
-      .replaceAll('%NAME%', BRAND.name).replaceAll('%TAGLINE%', BRAND.tagline).replaceAll('%DESCRIPTION%', BRAND.description)
+      .replaceAll('%BASE%', page ? './' : '/').replaceAll('%NAME%', BRAND.name).replaceAll('%TAGLINE%', BRAND.tagline).replaceAll('%DESCRIPTION%', BRAND.description)
       .replace(/<!-- app -->([\s\S]*?)<!-- \/app -->/g, page ? '' : '$1').replace(/<!-- page -->([\s\S]*?)<!-- \/page -->/g, page ? '$1' : ''),
   },
 });

@@ -13,10 +13,9 @@ export interface Rest { from: number; until: number; label: string }
 export interface Live { id: string; w: Workout; rest?: Rest | undefined; /** Whether its screen is showing. */ open: boolean; hr?: number[]; light?: boolean }
 export const live = signal<Live | null>(null);
 
-let writing: ReturnType<typeof setTimeout> | undefined;
-live.on(() => { clearTimeout(writing); writing = setTimeout(() => void kvSet('live', live.get() ?? undefined), 150); });
-if (typeof addEventListener !== 'undefined') addEventListener('pagehide', () => void kvSet('live', live.get() ?? undefined));
-export const resume = async () => { const l = await kvGet<Live>('live'); if (l && !live.get()) { live.set({ ...l, open: false, rest: l.rest && l.rest.until > Date.now() ? l.rest : undefined }); schedule(); } };
+// Every change is stored at once: phones close background apps without warning.
+live.on(() => { void kvSet('live', live.get() ?? undefined); });
+export const resume = async () => { const l = await kvGet<Live>('live'); if (l && one('workouts', l.id)?.endedAt) { void kvSet('live', undefined); return; } if (l && !live.get()) { live.set({ ...l, open: false, rest: l.rest && l.rest.until > Date.now() ? l.rest : undefined }); schedule(); } };
 const edit = (fn: (l: Live) => Live) => live.set((l) => (l ? fn(l) : l));
 const editEx = (id: string, fn: (x: WorkoutExercise) => WorkoutExercise) => edit((l) => ({ ...l, w: { ...l.w, exercises: l.w.exercises.map((x) => (x.id === id ? fn(x) : x)) } }));
 

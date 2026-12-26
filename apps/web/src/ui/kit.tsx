@@ -46,7 +46,7 @@ export function Page({ title, sub, back, action, wide, children }: { title: stri
 }
 export const Card = ({ children, className, pad = true, as: As = 'section', ...rest }: { children: ReactNode; className?: string; pad?: boolean; as?: 'section' | 'div' | 'article' | 'li' } & { 'aria-label'?: string; id?: string }) => <As {...rest} className={cx('face relative min-w-0 rounded-3xl', pad && 'p-4 sm:p-5', className)}>{children}</As>;
 export const Head = ({ title, note, action, icon: Icon, tone }: { title: ReactNode; note?: ReactNode; action?: ReactNode; icon?: LucideIcon; tone?: Tone }) => (
-  <div className="mb-3 flex items-center gap-3">
+  <div className="mb-3 flex items-center gap-3 last:mb-0">
     {Icon && <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl', tone ? WASH[tone] : 'bg-well text-ink2')}><Icon size={18} aria-hidden /></span>}
     <div className="min-w-0 flex-1"><h2 className="text-[1.0625rem]">{title}</h2>{note && <p className="text-[0.8125rem] text-ink2">{note}</p>}</div>{action}
   </div>

@@ -12,6 +12,8 @@ import { e1rm, loadFor } from '../training/sets.ts';
 import { encodeLine } from '../body/geo.ts';
 import { HABIT_IDEAS } from '../insights/habits.ts';
 import { goalPlan, newGoal } from '../insights/goals.ts';
+import { earnedNow } from '../insights/badges.ts';
+import type { Data } from '../insights/data.ts';
 
 /** Every sample record's id starts with this, which is how they are all removed again. */
 export const SAMPLE = 'sample-';
@@ -112,5 +114,8 @@ export function sampleData(today: Day, now: number): Change[] {
   const first = Math.round(e1rm(START.squat!, 10, 2));
   put('goals', { ...newGoal('strength', { type: 'lift', ex: main, from: first, to: roundLoad(first * 1.25, 2.5) }, `Stronger ${exerciseById(main)!.name.toLowerCase()}`, goalPlan('strength', profile as Profile), start), targetDay: addDays(start, 112) });
   put('goals', newGoal('recovery', { type: 'sleep', minutes: 450, nights: 5, weeks: 8 }, 'Five good nights a week', goalPlan('recovery', profile as Profile), addDays(today, -28)));
+  const of = <T>(c: CollectionName) => out.filter((x) => x.c === c).map((x) => ({ ...(x.d as object), id: x.id })) as T;
+  const all = Object.fromEntries((['workouts', 'activities', 'foodLogs', 'sleep', 'checkins', 'wellness', 'habits', 'habitLogs', 'goals', 'water', 'programs', 'metrics', 'customExercises', 'recipes', 'badges'] as const).map((c) => [c, of(c)]));
+  for (const badge of earnedNow({ ...all, profile, find: exerciseById } as unknown as Data, today)) put('badges', { badge, day: today });
   return out;
 }

@@ -14,9 +14,9 @@ export const GOAL_ICON: Record<Goal, LucideIcon> = { muscle: Dumbbell, strength:
 export const LEVEL_NOTE = { beginner: 'New to it, or coming back after a long break', intermediate: 'Training regularly for six months or more', advanced: 'Years of consistent, structured training' };
 export const HeightWeight = ({ p, set }: { p: Partial<Profile>; set: (d: Partial<Profile>) => void }) => {
   const u = useSettings().units; const f = fmtFor(u); const inches = p.heightCm ? p.heightCm / 2.54 : undefined;
-  return <div className="grid grid-cols-2 gap-3">
+  return <div className={cx('grid gap-3', u === 'metric' ? 'grid-cols-2' : 'grid-cols-[3fr_2fr]')}>
     {u === 'metric' ? <Field label="Height">{(a) => <Unit unit="cm"><NumInput {...a} value={p.heightCm} onChange={(v) => set({ heightCm: v })} /></Unit>}</Field>
-      : <Field label="Height">{(a) => <div className="grid grid-cols-2 gap-1.5"><Unit unit="ft"><NumInput {...a} step={1} value={inches === undefined ? undefined : Math.floor(Math.round(inches) / 12)} onChange={(v) => set({ heightCm: v === undefined ? undefined : (v * 12 + ((inches ?? 0) % 12)) * 2.54 })} /></Unit><Unit unit="in"><NumInput aria-label="Inches" step={1} value={inches === undefined ? undefined : Math.round(inches) % 12} onChange={(v) => set({ heightCm: ((Math.floor((inches ?? 0) / 12) * 12) + (v ?? 0)) * 2.54 })} /></Unit></div>}</Field>}
+      : <Field label="Height">{(a) => <div className="grid grid-cols-2 gap-1.5 [&_input]:pr-8 [&_input]:pl-3 [&_input+span]:right-3"><Unit unit="ft"><NumInput {...a} step={1} value={inches === undefined ? undefined : Math.floor(Math.round(inches) / 12)} onChange={(v) => set({ heightCm: v === undefined ? undefined : (v * 12 + ((inches ?? 0) % 12)) * 2.54 })} /></Unit><Unit unit="in"><NumInput aria-label="Inches" step={1} value={inches === undefined ? undefined : Math.round(inches) % 12} onChange={(v) => set({ heightCm: ((Math.floor((inches ?? 0) / 12) * 12) + (v ?? 0)) * 2.54 })} /></Unit></div>}</Field>}
     <Field label="Weight">{(a) => <Unit unit={f.kgUnit}><NumInput {...a} value={p.weightKg === undefined ? undefined : Math.round(f.fromKg(p.weightKg) * 10) / 10} onChange={(v) => set({ weightKg: v === undefined ? undefined : f.toKg(v) })} /></Unit>}</Field>
   </div>;
 };
