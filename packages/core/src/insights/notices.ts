@@ -22,7 +22,8 @@ export const noticeSetting = (s: Settings, k: NoticeKind): NoticeInfo => ({ ...N
 
 const mins = (t: string) => { const [h, m] = t.split(':').map(Number) as [number, number]; return h * 60 + m; };
 const at = (day: Day, minutes: number) => fromDay(day).setHours(0, minutes, 0, 0);
-const quietAt = (q: Settings['quiet'], minute: number) => { if (!q.on) return false; const [a, b] = [mins(q.from), mins(q.to)]; return a > b ? minute >= a || minute < b : minute >= a && minute < b; };
+/** Whether a minute of the day falls inside quiet hours. */
+export const quietAt = (q: Settings['quiet'], minute: number): boolean => { if (!q.on) return false; const [a, b] = [mins(q.from), mins(q.to)]; return a > b ? minute >= a || minute < b : minute >= a && minute < b; };
 
 /** The next few days of reminders, worked out from the plan and what is already done. */
 export function planReminders(d: Data, today: Day, now: number, days = 7): Reminder[] {
@@ -50,7 +51,7 @@ export function planReminders(d: Data, today: Day, now: number, days = 7): Remin
       const open = d.habits.filter((h) => !h.archived && !h.remindAt && (i > 0 || !habitOn(h, day, d).done) && (i > 0 || habitStats(h, today, d, s.firstDay).week < h.perWeek));
       if (open.length) add('habits', day, mins(cfg('habits').at!), open.length === 1 ? open[0]!.name : 'A small win before bed?', open.length === 1 ? open[0]!.cue || 'Even a tiny version counts.' : `${open.slice(0, 2).map((h) => h.name).join(', ')}${open.length > 2 ? ` and ${open.length - 2} more` : ''}. Pick the easiest.`, '/habits');
     }
-    for (const h of d.habits) if (h.remindAt && !h.archived && (i > 0 || !habitOn(h, day, d).done)) add('habits', day, mins(h.remindAt) + (h.order % 5) * 0, h.name, h.cue || 'Even a tiny version counts.', '/habits', true);
+    for (const h of d.habits) if (h.remindAt && !h.archived && (i > 0 || !habitOn(h, day, d).done)) add('habits', day, mins(h.remindAt), h.name, h.cue || 'Even a tiny version counts.', '/habits', true);
     const water = cfg('water');
     if (water.on) {
       const total = i === 0 ? d.water.filter((w) => w.day === day).reduce((n, w) => n + w.ml, 0) : 0;

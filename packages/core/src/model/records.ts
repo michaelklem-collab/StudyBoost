@@ -258,7 +258,11 @@ export const changeSchema = z.object({
 });
 export interface Change { c: CollectionName; id: string; t: number; d: unknown }
 export const syncRequestSchema = z.object({ cursor: z.number().int().nonnegative(), changes: z.array(changeSchema).max(500) });
-export interface SyncResponse { cursor: number; more: boolean; changes: Change[]; rejected: { c: string; id: string; reason: string }[] }
+export interface SyncResponse {
+  cursor: number; more: boolean; changes: Change[]; rejected: { c: string; id: string; reason: string }[];
+  /** The server's clock, so a device with a wrong clock can correct the times it writes. */
+  now: number;
+}
 /** Largest record the server accepts, in characters of JSON. */
 export const MAX_RECORD = 120_000;
 

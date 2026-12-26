@@ -119,7 +119,7 @@ export function searchFoods(text: string, opts: { table?: FoodTable | null; mine
     const head = stem(norm(f.name.split(',')[0]!).split(' ').at(-1)!);
     if (words.some((w) => stem(w) === head)) s += 4;
     if (/, (raw|dry)$/.test(f.name)) s -= 2;
-    if (/, cooked$/.test(f.name)) s += 1;
+    if (f.name.endsWith(', cooked')) s += 1;
     if (['extra', 'drink', 'sweet', 'mixed'].includes(f.group)) s -= 2;
     hits.push({ s: s + 5, get: () => f });
   }

@@ -52,7 +52,6 @@ const INC: Equip = { k: 'bench', x: 0.03, y: 0.42, len: 0.92, angle: 35, seat: 0
 const DEC: Equip = { k: 'bench', x: 0.24, y: 0.55, len: 1.15, angle: -16 };
 const SEAT: Equip = { k: 'pad', a: [-0.17, 0.42, 0], b: [0.18, 0.42, 0], w: 0.3 };
 const BACKREST: Equip = { k: 'pad', a: [-0.17, 0.52, 0], b: [-0.23, 1.05, 0], w: 0.26 };
-const BACKREST_LOW: Equip = { k: 'pad', a: [-0.17, 0.5, 0], b: [-0.2, 0.8, 0], w: 0.26 };
 const MAT: Equip = { k: 'mat', x0: -0.95, x1: 0.75 };
 const MATQ: Equip = { k: 'mat', x0: -0.75, x1: 0.85 };
 const BB: Equip = { k: 'barbell' };
@@ -225,8 +224,8 @@ export const CLIPS = {
     equip: [SEAT, { k: 'box', x: 0.58, h: 0.05, d: 0.26, w: 0.5 }, { k: 'pad', a: [0.32, 0.66, 0], b: [0.4, 0.66, 0], w: 0.4, r: 0.04 }], sec: 0.85,
   },
   tibialis: { keys: [{ h: [-0.02, 0.9, 0], t: -2, F: [0.2, 0.085, 0.1], ...DOWN, q: 0 }, { q: -32 }], equip: [{ k: 'wall', x: -0.16 }], sec: 0.8, cam: [26, 8] },
-  'hip-abduction': { keys: [{ ...SEATED, F: [0.42, 0.08, 0.1], k: [1, 0.4, 0.05], ...{ H: [0.05, 0.6, 0.24] } }, { F: [0.36, 0.08, 0.34], k: [0.8, 0.4, 1] }], equip: [SEAT, BACKREST], cam: [66, 14] },
-  'hip-adduction': { keys: [{ ...SEATED, F: [0.36, 0.08, 0.34], k: [0.8, 0.4, 1], ...{ H: [0.05, 0.6, 0.24] } }, { F: [0.42, 0.08, 0.1], k: [1, 0.4, 0.05] }], equip: [SEAT, BACKREST], cam: [66, 14] },
+  'hip-abduction': { keys: [{ ...SEATED, F: [0.42, 0.08, 0.1], k: [1, 0.4, 0.05], H: [0.05, 0.6, 0.24] }, { F: [0.36, 0.08, 0.34], k: [0.8, 0.4, 1] }], equip: [SEAT, BACKREST], cam: [66, 14] },
+  'hip-adduction': { keys: [{ ...SEATED, F: [0.36, 0.08, 0.34], k: [0.8, 0.4, 1], H: [0.05, 0.6, 0.24] }, { F: [0.42, 0.08, 0.1], k: [1, 0.4, 0.05] }], equip: [SEAT, BACKREST], cam: [66, 14] },
   'cable-kickback': {
     keys: [{ h: [-0.05, 0.92, 0], t: 24, F: [0.12, 0.13, 0.1], FL: [0, 0.08, -0.08], H: [0.55, 1.05, 0.14], n: -8 }, { F: [-0.6, 0.42, 0.1], t: 28 }],
     equip: [{ k: 'cable', from: [0.95, 0.12, 0.1], to: 'ankleR' }], alt: true,

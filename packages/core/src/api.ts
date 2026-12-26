@@ -48,8 +48,22 @@ export const contributionSchema = z.object({ day: z.string().regex(/^\d{4}-\d{2}
 export const DAILY_CAP: Record<ChallengeKind, number> = { sessions: 2, 'active-minutes': 90, 'calm-minutes': 40, 'good-nights': 1, 'produce-days': 1 };
 export const reportSchema = z.object({ kind: z.enum(['post', 'comment', 'person']), id: z.string().max(80), reason: z.enum(['unkind', 'body-comments', 'harmful-advice', 'spam', 'other']), note: z.string().trim().max(500).default('') });
 
+const weekday = z.number().int().min(0).max(6);
+/** What training partners see of each other: which days are planned and done this week, and nothing else. */
+export const partnerWeekSchema = z.object({ week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), planned: z.array(weekday).max(7), done: z.array(weekday).max(7) });
+export type PartnerWeek = z.infer<typeof partnerWeekSchema>;
+/** Community posts stay on training, habits and encouragement. */
+export const BODY_TALK = /\b(lost|lose|losing|dropped|down|gained)\s+\d+([.,]\d+)?\s?(kg|kilos?|lbs?|pounds?|stone)\b|\bgoal weight\b|\bbody ?fat\b|\bskinny\b|\bfatt(y|ies|er)\b|\bfat ?(ass|so)\b|\bthigh gap\b|\bbikini body\b|\bcalorie deficit\b/i;
+export const BODY_TALK_NOTE = 'Community posts stay on training, habits and encouragement. Please leave out body weight and shape.';
+
 export interface Person { id: string; handle: string; name: string }
-export interface FriendView extends Person { bio: string; since?: number; state: 'friend' | 'incoming' | 'outgoing' | 'none' | 'blocked' }
+export interface FriendView extends Person {
+  bio: string; since?: number; state: 'friend' | 'incoming' | 'outgoing' | 'none' | 'blocked';
+  /** Training partners: whether each side has said yes, and their week once both have. */
+  partner?: { mine: boolean; theirs: boolean; week?: PartnerWeek };
+}
+export interface SocialMe { profile: (SocialProfile & { invite: string }) | null; requests: number; unseen: number; minor: boolean }
+export interface InboxItem { kind: 'kudos' | 'comment' | 'friend'; who: Person; at: number; postId?: string; text?: string; seen: boolean }
 export interface PostView { id: string; author: Person; text: string; body: PostBody; at: number; kudos: number; mine: boolean; given: boolean; comments: number; group?: { id: string; name: string } }
 export interface CommentView { id: string; author: Person; text: string; at: number; mine: boolean }
 export interface ChallengeView { id: string; kind: ChallengeKind; target: number; total: number; people: number; start: string; end: string; mine: number }

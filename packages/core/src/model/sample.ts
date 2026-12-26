@@ -105,9 +105,8 @@ export function sampleData(today: Day, now: number): Change[] {
       for (let c = 0; c < cups; c++) put('water', { day, ml: 250, at: at(day, 8 + c * 1.6) });
     }
   }
-  const habitIds = [0, 2, 3].map((n, order) => put('habits', { ...HABIT_IDEAS[n]!, why: undefined, createdDay: start, order, target: 1 }));
+  [0, 2, 3].forEach((n, order) => put('habits', { ...HABIT_IDEAS[n]!, why: undefined, createdDay: start, order, target: 1 }));
   const walk = put('habits', { name: 'Walk after dinner', icon: 'footprints', kind: 'check', perWeek: 4, createdDay: addDays(today, -40), order: 4, target: 1, cue: 'Shoes by the door.' });
-  void habitIds;
   for (let i = 40; i > 0; i--) if (rand() < 0.62) put('habitLogs', { habitId: walk, day: addDays(today, -i), value: 1 }, `${SAMPLE}hl-${i}`);
   const main = program.sessions.flatMap((s) => s.slots).find((s) => exerciseById(s.ex)?.pattern === 'squat')?.ex ?? 'back-squat';
   const first = Math.round(e1rm(START.squat!, 10, 2));
