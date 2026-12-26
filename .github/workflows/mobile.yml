@@ -21,7 +21,24 @@ jobs:
       - run: npm run app:sync
       - run: ./gradlew :app:assembleDebug :app:bundleRelease :app:lintRelease --console=plain
         working-directory: apps/mobile/android
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"; image='system-images;android-35;google_apis;x86_64'
+          (yes || true) | "$tools/sdkmanager" --install "$image" emulator platform-tools >/dev/null
+          echo no | "$tools/avdmanager" create avd -n test -k "$image" -d pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Use the app in it
+        run: mkdir -p "$SHOTS" && timeout 600 node apps/mobile/test/android.mjs
+        env: { SHOTS: "${{ runner.temp }}/shots" }
       - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-screenshots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: android-test-app, path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
   ios:
     runs-on: macos-26
@@ -41,6 +58,7 @@ jobs:
         run: xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build -quiet
         working-directory: apps/mobile/ios/App
       - name: Open it in a simulator
+        timeout-minutes: 20
         run: |
           app="$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
           id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
@@ -49,10 +67,15 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" "$app"
           xcrun simctl launch "$phone" "$id"
-          sleep 20
+          data=$(xcrun simctl get_app_container "$phone" "$id" data)
+          # The app makes its database as soon as its own code runs, so a blank or broken page never gets this far.
+          for _ in $(seq 60); do db=$(find "$data" -path '*IndexedDB*' -name '*.sqlite3' | head -1); test -n "$db" && break; sleep 2; done
+          sleep 5
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/iphone.png"
+          test -n "$db" || { echo "::error::The app opened but its code never ran."; exit 1; }
           # Fails if the app has crashed since it opened.
-          xcrun simctl spawn "$phone" launchctl list | grep "$id"
+          xcrun simctl spawn "$phone" launchctl list | grep "$id" || { echo "::error::The app opened and then closed."; exit 1; }
+          echo "::notice::The iPhone app opened in a simulator, ran its own code and stayed open."
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone-screenshot, path: "${{ runner.temp }}/iphone.png", if-no-files-found: ignore }

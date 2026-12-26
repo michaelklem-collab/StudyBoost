@@ -19,5 +19,5 @@ export async function loadData() {
   if (!hasOwnData() && !hasSample()) { const saved = parse(await native.copy.read()) ?? parse(await native.copy.spare()); if (saved) receive(saved); }
   watch(null, () => { dirty = true; clearTimeout(timer); timer = setTimeout(write, 15_000); });
   native.onActive((on) => { if (!on) write(); });
-  onWipe(() => { clearTimeout(timer); dirty = false; const n = native!; void inTurn(() => n.copy.remove()); });
+  onWipe(() => { clearTimeout(timer); dirty = false; const n = native!; return inTurn(() => n.copy.remove()); });
 }

@@ -25,13 +25,19 @@ const asPermission = (s: string): Permission => (s === 'granted' || s === 'denie
 /** The phone wants small whole numbers for notices, so ours are made from their names. 0 and 1 are kept free. */
 const numberFor = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0; return (Math.abs(h) % 2_000_000_000) + 2; };
 const base64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32_768) s += String.fromCharCode(...u.subarray(i, i + 32_768)); return btoa(s); };
-const toNative = (n: Notice, channelId: string) => ({ id: numberFor(n.id), title: n.title, body: n.body, channelId, extra: { url: n.url }, ...(n.at === undefined ? {} : { schedule: { at: new Date(n.at), allowWhileIdle: true } }) });
+/** Asking for exact timing without permission makes Android open its settings, so it is only asked for once allowed. */
+const toNative = (n: Notice, channelId: string, isExactNotification = false) => ({ isExactNotification, id: numberFor(n.id), title: n.title, body: n.body, channelId, extra: { url: n.url }, ...(n.at === undefined ? {} : { schedule: { at: new Date(n.at), allowWhileIdle: true } }) });
 const cancelled = (e: unknown) => /cancell?ed|abort/i.test(`${(e as Error)?.name} ${(e as Error)?.message}`);
 
+const exact = () => (Capacitor.getPlatform() === 'android' ? LocalNotifications.checkExactNotificationSetting().then((r) => r.exact_alarm === 'granted', () => false) : Promise.resolve(true));
+
 let strap: string | undefined;
+let resting: Promise<void> = Promise.resolve();
 
 export const bridge = {
   platform: Capacitor.getPlatform() as 'ios' | 'android' | 'web',
+  /** In a browser, two first calls at once would each make their own stand-in for the phone. One call first avoids that. */
+  start: async () => { if (Capacitor.getPlatform() === 'web') await Promise.all([quiet(App.getState()), quiet(LocalNotifications.getPending())]); },
   ready: () => quiet(SplashScreen.hide()),
   /** Light or dark text in the status bar. */
   bars: (light: boolean) => quiet(SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark })),
@@ -85,11 +91,12 @@ export const bridge = {
       if (stale.length) await LocalNotifications.cancel({ notifications: stale });
       if (next.length) await LocalNotifications.schedule({ notifications: next });
     },
-    rest: (n: { title: string; body: string; at: number } | null) => quiet<unknown>(n ? LocalNotifications.schedule({ notifications: [{ ...toNative({ id: 'rest', url: '/train', ...n }, 'rest'), id: REST }] }) : LocalNotifications.cancel({ notifications: [{ id: REST }] })),
+    /** One at a time, so switching away and straight back can't leave an alert behind. */
+    rest: (n: { title: string; body: string; at: number } | null) => (resting = resting.then(async () => quiet<unknown>(n ? LocalNotifications.schedule({ notifications: [{ ...toNative({ id: 'rest', url: '/train', ...n }, 'rest', await exact()), id: REST }] }) : LocalNotifications.cancel({ notifications: [{ id: REST }] })))),
     clear: async () => { const { notifications } = await LocalNotifications.getPending(); if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map(({ id }) => ({ id })) }); },
     onTap: (go: (url: string) => void) => void LocalNotifications.addListener('localNotificationActionPerformed', (e) => { const url = (e.notification.extra as { url?: string } | null)?.url; if (url?.startsWith('/')) go(url); }),
     /** Newer Android versions deliver timers a few minutes late unless the person allows exact ones. */
-    exact: () => (Capacitor.getPlatform() === 'android' ? LocalNotifications.checkExactNotificationSetting().then((r) => r.exact_alarm === 'granted', () => true) : Promise.resolve(true)),
+    exact,
     askExact: () => quiet(LocalNotifications.changeExactNotificationSetting()),
   },
 
@@ -101,11 +108,15 @@ export const bridge = {
   /** Follows the phone's position until the returned function is called. */
   follow: async (onPlace: (p: Place) => void, onProblem: (blocked: boolean) => void): Promise<() => void> => {
     try { const p = await Geolocation.requestPermissions({ permissions: ['location'] }); if (p.location === 'denied') { onProblem(true); return () => undefined; } } catch { onProblem(false); }
-    const id = await Geolocation.watchPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 20_000, minimumUpdateInterval: 1000 }, (p, e) => {
-      if (p) onPlace({ lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude ?? null, acc: p.coords.accuracy, at: p.timestamp });
-      else if (e) onProblem((e as { code?: string }).code === 'OS-PLUG-GLOC-0003');
-    });
-    return () => void quiet(Geolocation.clearWatch({ id }));
+    // On iPhones a timeout ends the watch for good, so the plugin gets one that never comes and we keep our own. On Android
+    // the interval has to be given, because it is otherwise as long as the timeout.
+    let late: ReturnType<typeof setTimeout> | undefined; const wait = () => { clearTimeout(late); late = setTimeout(() => { onProblem(false); wait(); }, 20_000); };
+    wait();
+    const id = await Geolocation.watchPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 86_400_000, interval: 1000, minimumUpdateInterval: 1000 }, (p, e) => {
+      if (p) { wait(); onPlace({ lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude ?? null, acc: p.coords.accuracy, at: p.timestamp }); }
+      else if (e) onProblem(['OS-PLUG-GLOC-0003', 'OS-PLUG-GLOC-0008'].includes((e as { code?: string }).code ?? ''));
+    }).catch((e: unknown) => { clearTimeout(late); throw e; });
+    return () => { clearTimeout(late); void quiet(Geolocation.clearWatch({ id })); };
   },
 
   /** A heart-rate monitor, through the standard Bluetooth service. */

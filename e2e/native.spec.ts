@@ -105,6 +105,15 @@ test.describe('without a server', () => {
     await expect.poll(async () => (await pending()).some((n) => n.title.endsWith(' today'))).toBe(false);
   });
 
+  test('asks the phone for a position every second, and never lets it give up', async ({ page }) => {
+    await setUp(page);
+    await page.evaluate(() => { const w = window as unknown as { asked: unknown[] }; w.asked = []; const g = navigator.geolocation; const real = g.watchPosition.bind(g); g.watchPosition = (ok, no, o) => { w.asked.push(o); return real(ok, no, o); }; });
+    await page.getByRole('link', { name: 'Train', exact: true }).click();
+    await page.getByText('Run or walk').click();
+    await page.getByRole('button', { name: /^Start/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { asked: { interval: number; timeout: number }[] }).asked[0])).toMatchObject({ interval: 1000, timeout: 86_400_000 });
+  });
+
   test('gets the logs back when the phone clears web storage', async ({ page }) => {
     await setUp(page);
     await page.goto('/habits');

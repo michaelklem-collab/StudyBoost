@@ -195,14 +195,17 @@ export async function dropSample() {
   await kvSet('own-profile', undefined);
 }
 
-const wipes = new Set<() => void>();
-export const onWipe = (f: () => void) => { wipes.add(f); };
+const wipes = new Set<() => Promise<unknown>>();
+/** For anything that keeps its own copy of the logs. Wiping waits for it. */
+export const onWipe = (f: () => Promise<unknown>) => { wipes.add(f); };
 /** Wipes this device. */
 export async function clear(keep: { photos?: boolean } = {}) {
-  wipes.forEach((f) => f());
+  // Other copies go first. If the app is closed half way, what is left is still here to be deleted, not hidden in a copy that comes back.
+  await Promise.all([...wipes].map((f) => f()));
+  await tx(['records', 'outbox', 'kv', 'photos', 'track'], 'readwrite', (s) => { s('records').clear(); s('outbox').clear(); s('kv').clear(); s('track').clear(); if (!keep.photos) s('photos').clear(); }).catch(() => undefined);
+  // The screens change only now, so nobody is told their data is gone before it is.
   for (const m of rows.values()) m.clear();
   times.clear(); outbox.clear(); last = 0;
   announce(new Set(COLLECTION_NAMES));
-  await tx(['records', 'outbox', 'kv', 'photos', 'track'], 'readwrite', (s) => { s('records').clear(); s('outbox').clear(); s('kv').clear(); s('track').clear(); if (!keep.photos) s('photos').clear(); }).catch(() => undefined);
   channel?.postMessage({ from: tab, cleared: true });
 }
