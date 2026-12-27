@@ -1,0 +1,33 @@
+# Builds the website into one image, checks that it starts and answers, and stores it where the host can fetch it.
+# It doesn't put anything online by itself: the host is pointed at a version by hand.
+name: website
+on:
+  workflow_dispatch: {}
+  push: { paths: [apps/server/**, apps/web/**, packages/core/**, Dockerfile, .dockerignore, package-lock.json, .github/workflows/website.yml] }
+permissions: { contents: read, packages: write }
+concurrency: { group: "website-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { IMAGE: "ghcr.io/${{ github.repository_owner }}/sport-plus" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "${IMAGE,,}:${{ github.sha }}" .
+      - name: Start it with a real database and ask for pages
+        run: |
+          docker network create t
+          docker run -d --name db --network t -e POSTGRES_PASSWORD=test postgres:18-alpine
+          for i in $(seq 1 30); do docker exec db pg_isready -h 127.0.0.1 -U postgres && break; sleep 1; done
+          docker run -d --name web --network t -p 8080:8080 -e DATABASE_URL=postgres://postgres:test@db:5432/postgres -e APP_URL=http://localhost:8080 "${IMAGE,,}:${{ github.sha }}"
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && break; sleep 1; done
+          docker logs web
+          curl -sf http://localhost:8080/ | grep -q 'SPORT+'
+          curl -sf http://localhost:8080/privacy | grep -q 'SPORT+'
+          docker logs web 2>&1 | grep -q 'Database: postgres'
+          echo "::notice::The image starts, uses Postgres and serves the site. Size: $(docker image inspect -f '{{.Size}}' "${IMAGE,,}:${{ github.sha }}" | numfmt --to=iec)"
+      - name: Store it
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${IMAGE,,}:${{ github.sha }}"
