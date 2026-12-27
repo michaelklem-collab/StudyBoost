@@ -1,0 +1,36 @@
+{
+  "name": "RiftRush",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 768,
+        "FallenPartsDestroyHeight": -2000,
+        "SignalBehavior": "Deferred"
+      }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.47, 0.43, 0.6],
+        "OutdoorAmbient": [0.55, 0.52, 0.68],
+        "Brightness": 2.4,
+        "ClockTime": 14,
+        "GlobalShadows": true
+      }
+    },
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 22,
+        "CharacterUseJumpPower": false,
+        "CharacterJumpHeight": 9.5,
+        "CameraMaxZoomDistance": 60
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    }
+  }
+}
