@@ -29,7 +29,7 @@ export function sampleData(today: Day, now: number): Change[] {
   const out: Change[] = [];
   let k = 0;
   const put = <C extends CollectionName>(c: C, d: unknown, id = `${SAMPLE}${c}-${++k}`) => { out.push({ c, id, t: now, d: parseRecord(c, d) as RecordOf<C> }); return id; };
-  const profile: Partial<Profile> = { name: 'Sam', birthYear: Number(today.slice(0, 4)) - 31, sex: 'unspecified', heightCm: 174, weightKg: 72, experience: 'intermediate', goals: ['muscle', 'strength'], days: [0, 1, 3, 4], minutes: 55, equipment: EQUIPMENT_PRESETS.find((x) => x.id === 'gym')!.items, activity: 'light', cookMinutes: 35, sleepMinutes: 480, onboardedAt: now };
+  const profile: Partial<Profile> = { name: 'Sam', birthYear: Number(today.slice(0, 4)) - 31, sex: 'unspecified', heightCm: 174, weightKg: 72, experience: 'intermediate', goals: ['muscle', 'strength'], days: [0, 1, 3, 4], minutes: 55, equipment: EQUIPMENT_PRESETS.find((x) => x.id === 'gym')!.items, activity: 'light', cookMinutes: 35, sleepMinutes: 480, when: 'evening', likes: ['weights'], lately: 4, able: { push: 20, steady: 30 }, onboardedAt: now };
   put('profile', profile, ME);
 
   const start = addDays(startOfWeek(today), -77);
@@ -112,7 +112,7 @@ export function sampleData(today: Day, now: number): Change[] {
   for (let i = 40; i > 0; i--) if (rand() < 0.62) put('habitLogs', { habitId: walk, day: addDays(today, -i), value: 1 }, `${SAMPLE}hl-${i}`);
   const main = program.sessions.flatMap((s) => s.slots).find((s) => exerciseById(s.ex)?.pattern === 'squat')?.ex ?? 'back-squat';
   const first = Math.round(e1rm(START.squat!, 10, 2));
-  put('goals', { ...newGoal('strength', { type: 'lift', ex: main, from: first, to: roundLoad(first * 1.25, 2.5) }, `Stronger ${exerciseById(main)!.name.toLowerCase()}`, goalPlan('strength', profile as Profile), start), targetDay: addDays(start, 112) });
+  put('goals', { ...newGoal('strength', { type: 'lift', ex: main, from: first, to: roundLoad(first * 1.25, 2.5) }, `Stronger ${exerciseById(main)!.name.toLowerCase()}`, goalPlan('strength', profile as Profile), start), why: 'To carry anything without thinking about it', targetDay: addDays(start, 112) });
   put('goals', newGoal('recovery', { type: 'sleep', minutes: 450, nights: 5, weeks: 8 }, 'Five good nights a week', goalPlan('recovery', profile as Profile), addDays(today, -28)));
   const of = <T>(c: CollectionName) => out.filter((x) => x.c === c).map((x) => ({ ...(x.d as object), id: x.id })) as T;
   const all = Object.fromEntries((['workouts', 'activities', 'foodLogs', 'sleep', 'checkins', 'wellness', 'habits', 'habitLogs', 'goals', 'water', 'programs', 'metrics', 'customExercises', 'recipes', 'badges'] as const).map((c) => [c, of(c)]));

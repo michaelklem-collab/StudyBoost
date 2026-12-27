@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { BookOpen, Check, HeartPulse, Play, Plus, StretchHorizontal, Wind } from 'lucide-react';
-import { addDays, ARTICLES, articleById, BREATHING, BREATH_CAUTION, dayRange, formatDuration, formatMinutes, lighterWeekSigns, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, newId, patterns, READY, ROUTINES, routineById, routineSeconds, WEEKDAYS_SHORT, weekdayIndex, type Beat, type Metric, type Muscle, type Routine } from '@tensile/core';
+import { addDays, ARTICLES, articleById, BREATHING, BREATH_CAUTION, dayRange, formatDuration, formatMinutes, lighterWeekSigns, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, newId, patterns, READY, ROUTINES, routineById, routineSeconds, WEEKDAYS_SHORT, weekdayIndex, type Metric, type Muscle, type Routine } from '@tensile/core';
 import { Button, Card, Chips, Empty, Head, IconButton, List, Note, NumInput, Page, Pill, Row, Segmented, Toggle, Unit, Field, Why } from '../ui/kit.tsx';
 import { Sheet, toast } from '../ui/sheet.tsx';
 import { BarChart, ChartCard, LineChart, Ring } from '../charts/charts.tsx';
@@ -9,8 +9,8 @@ import { BodyMap } from '../body/map.tsx';
 import { Thumb } from '../figure/demo.tsx';
 import { CheckinSheet, dateText, dayName, ReadyWhy, SleepSheet, useReadiness, useRecovery } from './bits.tsx';
 import { chime, haptic, keepAwake, unlockSound } from '../lib/device.ts';
-import { Player, type Turn } from './player.tsx';
-import { patch, put, remove, setSettings, useOne, useProfile, useSettings } from '../lib/store.ts';
+import { RunRoutine } from './run.tsx';
+import { patch, put, setSettings, useOne, useProfile, useSettings } from '../lib/store.ts';
 import { cap, find, useCalm, useData, useProgram, useToday } from '../lib/use.ts';
 import { logged } from '../lib/plan.ts';
 
@@ -35,13 +35,10 @@ function MetricSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
 const RoutineTile = ({ r }: { r: Routine }) => <Card className="w-60 shrink-0 p-0!"><Row lead={<Thumb e={find(r.steps[0]!.ex)} size={64} />} title={r.name} note={`${Math.round(routineSeconds(r) / 60)} min. ${r.blurb}`} to={`/recover/routine/${r.id}`} chevron={false} /></Card>;
 
 export function RoutinePage() {
-  const { id = '' } = useParams(); const r = routineById(id); const go = useNavigate(); const t = useToday(); const p = useProfile(); const [on, setOn] = useState(false); const { voice } = useSettings();
-  const beats = useMemo(() => (r?.steps ?? []).flatMap((s): Beat[] => { const sides = !!find(s.ex)?.unilateral; return [{ kind: 'rest', ex: s.ex, sec: 6, sides }, { kind: 'cool', ex: s.ex, sec: s.sec, sides }]; }), [r]);
+  const { id = '' } = useParams(); const r = routineById(id); const go = useNavigate(); const p = useProfile(); const [on, setOn] = useState(false); const { voice } = useSettings();
   if (!r) return <Page title="Routine" back="/recover"><Empty title="That routine isn’t here" /></Page>; const flagged = r.avoid?.filter((j) => p.avoid.includes(j)) ?? [];
-  const spent = (d: Turn[]) => Math.round(d.reduce((n, x) => n + x.sec, 0));
-  const end = (d: Turn[]) => { const sec = spent(d); const wid = newId(); put('wellness', wid, { day: t, at: Date.now(), kind: r.kind === 'stretch' ? 'stretch' : 'mobility', routine: r.id, sec }); chime('win'); toast(`${formatDuration(sec)} of ${r.name.toLowerCase()} logged`, { undo: () => remove('wellness', wid) }); void go('/recover'); };
   return <Page title={r.name} back="/recover" sub={r.blurb}>{flagged.length > 0 && <Note tone="warn">Some of this loads your {flagged.join(' and ')}, which you asked to be careful with. Skip anything that hurts.</Note>}<Button look="main" size="lg" icon={Play} onClick={() => { unlockSound(); setOn(true); }}>Start, {Math.round(routineSeconds(r) / 60)} min</Button><Card><Toggle title="Voice" note="Says what’s next and when to switch sides" on={voice} onChange={(v) => setSettings({ voice: v })} /></Card><Card><List>{r.steps.map((x, i) => <Row key={i} lead={<Thumb e={find(x.ex)} />} title={find(x.ex)?.name} note={`${x.sec} seconds${find(x.ex)?.unilateral ? ', half each side' : ''}`} to={`/train/exercise/${x.ex}`} />)}</List></Card>
-    {on && <Player title={r.name} beats={beats} counts={(d) => spent(d) > 20} onEnd={end} onClose={() => setOn(false)} />}</Page>;
+    {on && <RunRoutine r={r} onDone={() => void go('/recover')} onClose={() => setOn(false)} />}</Page>;
 }
 export function Breathe() {
   const { id = '' } = useParams(); const b = BREATHING.find((x) => x.id === id); const t = useToday(); const calm = useCalm(); const [mins, setMins] = useState(b?.minutes ?? 3); const [from, setFrom] = useState<number | null>(null); const [, tick] = useState(0); const go = useNavigate();

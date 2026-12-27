@@ -72,6 +72,24 @@ export const MUSCLE_GROUP_IDS = Object.keys(MUSCLE_GROUPS) as MuscleGroup[];
 export const groupOf = (m: Muscle): MuscleGroup =>
   MUSCLE_GROUP_IDS.find((g) => (MUSCLE_GROUPS[g].muscles as readonly Muscle[]).includes(m)) ?? 'back';
 
+/** What someone likes doing, which tips the choice of exercises. */
+export const LIKES = ['weights', 'bodyweight', 'machines', 'cardio', 'stretching'] as const;
+export type Like = (typeof LIKES)[number];
+export const LIKE_LABEL: Record<Like, string> = { weights: 'Free weights', bodyweight: 'Body-weight moves', machines: 'Machines and cables', cardio: 'Getting out of breath', stretching: 'Stretching' };
+/** What tends to get in the way, and what the plan does about it. */
+export const HURDLES = ['time', 'energy', 'forget', 'bored', 'unsure'] as const;
+export type Hurdle = (typeof HURDLES)[number];
+export const HURDLE_INFO: Record<Hurdle, { label: string; plan: string }> = {
+  time: { label: 'Not enough time', plan: 'Smaller exercises are paired up, so you rest less and finish sooner.' },
+  energy: { label: 'Low energy', plan: 'The first two weeks are lighter and sets stop further from your limit.' },
+  forget: { label: 'I forget', plan: 'You get a reminder on training days, at the time you picked.' },
+  bored: { label: 'I get bored', plan: 'Exercises repeat as little as possible through the week.' },
+  unsure: { label: 'Not sure what to do', plan: 'Every move is shown one at a time, with a voice telling you what comes next.' },
+};
+export const DAY_TIMES = ['morning', 'midday', 'evening'] as const;
+export type DayTime = (typeof DAY_TIMES)[number];
+export const DAY_TIME_INFO: Record<DayTime, { label: string; at: string }> = { morning: { label: 'Morning', at: '07:00' }, midday: { label: 'Midday', at: '12:30' }, evening: { label: 'Evening', at: '18:00' } };
+
 /** Areas a user can ask the planner to go easy on. */
 export const JOINTS = ['knee', 'lower-back', 'shoulder', 'wrist', 'elbow', 'hip', 'ankle', 'neck'] as const;
 export type Joint = (typeof JOINTS)[number];

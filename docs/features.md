@@ -10,12 +10,14 @@
 | **Workouts** | 326 exercises with filters, your own exercises, templates, supersets, circuits, drop sets, warm-ups, rest timers, last-time figures, records, volume, calendar, history, plate and warm-up help, mid-workout changes, everything offline | | |
 | **Follow along** | 17 timed sessions the figure does with you, by focus, level, length and noise; pace, rounds, warm-up and cool-down; gentler moves for sore joints; your own sessions; voice, countdowns and side changes; the result is logged. Also an interval timer and stopwatch | | |
 | **Running and riding** | GPS recording with route, splits and pace, manual entry | | Background recording with the screen locked |
-| **Programmes** | Generated from goal, level, kit, days, time and sore areas; adapts to results, effort, sleep and missed days; lighter weeks; swap anything | | |
+| **Today's plan** | One main thing every day with the figure showing it (a session, a follow-along, or easy movement on rest days), then a short list with ticks and play buttons; any day of the week can be looked at; nothing is compulsory | | |
+| **Guided workouts** | Any planned session led one move at a time: warm-up, each set with the figure, cues and a voice, timed sets and rests that count themselves down, cool-down. The list view is one tap away | | |
+| **Programmes** | Generated from goal, level, recent training, what someone can do today, kit, days, time, likes, focus areas, what gets in the way, sore areas and a gentle option; says what each answer changed; adapts to results, effort, sleep and missed days; lighter weeks; swap anything | | |
 | **Technique library** | A 3D figure for every exercise that says what to do as it moves, goes through it step by step with a voice, and shows 137 of them done wrong next to right; choose who demonstrates; tips, easier and safer options | | Filmed video |
 | **Food** | 6,900 USDA foods, recipes, saved meals, 29 nutrients where data exists, water, day and week views, calories can be hidden | Barcodes and packaged foods from Open Food Facts (needs internet access from the server), USDA branded foods (key), meal photos and label reading (Claude) | |
 | **Meals** | 69 recipes, week planner and grocery list by diet, allergy, budget and time, ingredient swaps | Claude suggestions | |
-| **Goals and habits** | Eight goal types, a plan across training, food, sleep and habits, milestones, habits without streak-shaming | | |
-| **Progress** | Consistency, strength trends, volume, records, badges, weekly report, private photos kept on the device | Report written by Claude | |
+| **Goals and habits** | Eight goal types, suggested goals sized to the person (sessions, reps or holds, lifts, distances, sleep; never weight or looks), a self-test, a plan across training, food, sleep and habits, milestones, habits without streak-shaming | | |
+| **Progress** | Consistency, strength trends, volume, records, badges, weekly report, progress photos kept only on the device, with a timer, line-up guide, reminder and then-and-now view | Report written by Claude | |
 | **Recovery** | Sleep, check-ins, readiness with its reasoning shown, muscle recovery map, 10 mobility routines, breathing, short reads | | |
 | **Community** | Friends, partners, groups, shared challenges with no ranking, posts, reports, blocks | Reports by email (SMTP) | Moderation screen |
 | **Notifications** | Nine kinds, quiet hours, each optional, encrypted push on the website, scheduled by the phone itself in the iPhone and Android apps | | Push from the server to the phone apps |

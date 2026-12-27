@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ACTIVITY_TYPES, ALLERGENS, DIETS, EQUIPMENT, EXPERIENCE, GOALS, JOINTS, MEALS, MUSCLE_GROUP_IDS, MUSCLES } from './enums.ts';
+import { ACTIVITY_TYPES, ALLERGENS, DAY_TIMES, DIETS, EQUIPMENT, EXPERIENCE, GOALS, HURDLES, JOINTS, LIKES, MEALS, MUSCLE_GROUP_IDS, MUSCLES } from './enums.ts';
 import { NUTRIENT_KEYS } from '../foods/nutrients.ts';
 
 /** Everything a person records, validated the same way in the browser and on the server. */
@@ -27,6 +27,18 @@ export const profileSchema = z.object({
   minutes: z.number().int().min(10).max(180).default(45),
   equipment: z.array(z.enum(EQUIPMENT)).max(40).default([]),
   avoid: z.array(z.enum(JOINTS)).max(8).default([]),
+  /** Muscle groups to give a little more work. */
+  focus: z.array(z.enum(MUSCLE_GROUP_IDS)).max(7).default([]),
+  likes: z.array(z.enum(LIKES)).max(5).default([]),
+  hurdle: z.enum(HURDLES).optional(),
+  /** When training usually fits. */
+  when: z.enum(DAY_TIMES).optional(),
+  /** Sessions a week over the last month, before the plan began. */
+  lately: num(0, 7).optional(),
+  /** Rough starting points: push-ups and squats in one go, and minutes of steady movement. */
+  able: z.object({ push: num(0, 200).optional(), squat: num(0, 500).optional(), steady: num(0, 300).optional() }).default({}),
+  /** Asked for a gentler plan for health reasons. The reason itself is never asked for or kept. */
+  careful: z.boolean().default(false),
   /** How active days are apart from training. */
   activity: z.enum(['low', 'light', 'moderate', 'high']).default('light'),
   diet: z.enum(DIETS).default('everything'),
@@ -58,6 +70,10 @@ export const settingsSchema = z.object({
   /** Who demonstrates: a different person for each exercise, or one the person puts together. */
   figure: z.object({ who: z.enum(['mix', 'a', 'b']).default('mix'), skin: num(0, 5).default(2), hair: num(0, 5).default(1) }).prefault({}),
   askEffort: z.boolean().default(true),
+  /** Shows a workout one move at a time with the figure, instead of as a list. */
+  guide: z.boolean().default(true),
+  /** Days between reminders to take a progress photo. 0 is off. */
+  photoDays: num(0, 90).default(0),
   /** When off, food screens show balance and variety with no calorie numbers. */
   showCalories: z.boolean().default(true),
   targets: z.object({
@@ -202,6 +218,8 @@ export const goalSchema = z.object({
     z.object({ type: z.literal('distance'), activity: z.enum(ACTIVITY_TYPES), m: num(100, 1_000_000) }),
     z.object({ type: z.literal('sleep'), minutes: num(300, 720), nights: num(1, 7), weeks: num(1, 52) }),
     z.object({ type: z.literal('habit'), habitId: id, weeks: num(1, 52) }),
+    /** The most reps, or the longest hold, in one set. */
+    z.object({ type: z.literal('best'), ex: id, unit: z.enum(['reps', 'sec']), from: num(0, 5000), to: num(1, 5000) }),
     z.object({ type: z.literal('steps') }),
   ]),
   milestones: z.array(z.object({ id, title: text(140), doneDay: day.optional() })).max(12).default([]),

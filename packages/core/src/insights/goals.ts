@@ -73,8 +73,32 @@ export function goalPlan(goal: Goal, p: Pick<Profile, 'experience' | 'days' | 'm
 
 export const planHabits = (goal: Goal, plan: GoalPlan) => HABIT_IDEAS.filter((h) => plan.habits.includes(h.name));
 
-export function newGoal(goal: Goal, measure: GoalRecord['measure'], title: string, plan: GoalPlan, today: Day): GoalRecord {
-  return { goal, title, startDay: today, targetDay: addDays(today, plan.weeks * 7), status: 'active', measure, milestones: plan.milestones.map((t) => ({ id: newId(), title: t })) };
+export function newGoal(goal: Goal, measure: GoalRecord['measure'], title: string, plan: GoalPlan, today: Day, o: { weeks?: number; why?: string } = {}): GoalRecord {
+  return { goal, title, ...(o.why ? { why: o.why.slice(0, 400) } : {}), startDay: today, targetDay: addDays(today, (o.weeks ?? plan.weeks) * 7), status: 'active', measure, milestones: plan.milestones.map((t) => ({ id: newId(), title: t })) };
+}
+
+/** The most reps, or the longest hold, in one set since a day. */
+export const bestSet = (d: Pick<Data, 'workouts'>, ex: string, unit: 'reps' | 'sec', from: Day = ''): number => Math.max(0, ...d.workouts.filter((w) => w.endedAt && w.day >= from && w.source !== 'follow').flatMap((w) => w.exercises.filter((x) => x.ex === ex).flatMap((x) => x.sets.filter((s) => s.done && s.kind !== 'warmup').map((s) => s[unit] ?? 0))));
+
+export interface GoalIdea { id: string; goal: Goal; title: string; note: string; measure: GoalRecord['measure']; weeks: number }
+/** A few goals that can be measured from what gets logged, sized to where someone starts. None are about body weight or looks. */
+export function goalIdeas(p: Pick<Profile, 'goals' | 'days' | 'experience' | 'sleepMinutes' | 'able' | 'careful' | 'avoid'>, units: 'metric' | 'imperial' = 'metric'): GoalIdea[] {
+  const main = p.goals[0] ?? 'active'; const n = Math.max(1, p.days.length); const out: GoalIdea[] = []; const has = (...g: Goal[]) => p.goals.some((x) => g.includes(x));
+  const { push, squat, steady } = p.able; const weeks = p.experience === 'beginner' ? 8 : 12;
+  out.push({ id: 'sessions', goal: main, title: `Train ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`} a week for ${weeks} weeks`, note: 'Turning up is what makes everything else work', measure: { type: 'sessions', perWeek: n, weeks }, weeks });
+  if (!p.careful && !p.avoid.some((j) => ['shoulder', 'wrist', 'elbow'].includes(j)) && (has('muscle', 'strength', 'performance', 'active') || push !== undefined)) {
+    const from = Math.round(push ?? 0); const to = from < 1 ? 5 : from < 8 ? from + 7 : from < 20 ? from + 10 : from + 15;
+    out.push({ id: 'push', goal: has('strength') ? 'strength' : has('muscle') ? 'muscle' : main, title: from < 1 ? 'Do five full push-ups' : `Do ${to} push-ups in a row`, note: from < 1 ? 'Your plan builds up to them from an easier version' : `You said about ${from} today`, measure: { type: 'best', ex: 'push-up', unit: 'reps', from, to }, weeks: from < 1 ? 12 : 8 });
+  }
+  if (has('endurance', 'active', 'performance') || (steady ?? 99) < 30) {
+    const jog = has('endurance', 'performance') && !p.careful && !p.avoid.some((j) => ['knee', 'ankle', 'hip'].includes(j)); const m = units === 'metric' ? (jog && (steady ?? 0) >= 30 ? 10_000 : 5000) : jog && (steady ?? 0) >= 30 ? 9656 : 4828; const label = units === 'metric' ? `${m / 1000} km` : m > 5000 ? '6 miles' : '3 miles';
+    out.push({ id: 'distance', goal: has('endurance') ? 'endurance' : main, title: `${jog ? 'Run' : 'Walk'} ${label} in one go`, note: jog ? 'Walking parts of it on the way there is fine' : 'Your longest walk so far counts every time', measure: { type: 'distance', activity: jog ? 'run' : 'walk', m }, weeks: jog ? 10 : 6 });
+  }
+  if (has('mobility', 'recovery', 'active', 'muscle') || squat !== undefined) out.push({ id: 'plank', goal: has('mobility') ? 'mobility' : main, title: 'Hold a plank for a minute', note: 'A strong middle helps with everything else', measure: { type: 'best', ex: 'plank', unit: 'sec', from: 0, to: 60 }, weeks: 6 });
+  const h = Math.round((p.sleepMinutes / 60) * 2) / 2;
+  out.push({ id: 'sleep', goal: 'recovery', title: `Sleep ${h} hours, five nights a week`, note: 'Rest is when training turns into progress', measure: { type: 'sleep', minutes: p.sleepMinutes, nights: 5, weeks: 6 }, weeks: 6 });
+  const first = main === 'recovery' ? 'sleep' : main === 'endurance' ? 'distance' : main === 'strength' ? 'push' : 'sessions';
+  return out.sort((a, b) => Number(b.id === first) - Number(a.id === first)).slice(0, 5);
 }
 
 export interface GoalProgress { value: number; target: number; share: number; text: string; pace?: string }
@@ -107,6 +131,11 @@ export function goalProgress(g: Stored<'goals'>, d: Data, today: Day, fmt: { wei
       if (dayRange(s, addDays(s, 6)).filter((day) => (d.sleep.find((x) => x.day === day)?.minutes ?? 0) >= m.minutes).length >= m.nights) good++;
     }
     return { value: good, target: m.weeks, share: good / m.weeks, text: `${good} of ${m.weeks} weeks with ${m.nights} good nights`, pace: pace(good / m.weeks) };
+  }
+  if (m.type === 'best') {
+    const best = Math.max(m.from, bestSet(d, m.ex, m.unit, g.startDay)); const share = Math.max(0, Math.min(1, (best - m.from) / Math.max(1, m.to - m.from)));
+    const u = m.unit === 'reps' ? 'in a row' : 'seconds';
+    return { value: best, target: m.to, share, text: best ? `Best so far ${best} of ${m.to} ${u}` : `${m.to} ${u} to reach`, pace: pace(share) };
   }
   if (m.type === 'habit') {
     const h = d.habits.find((x) => x.id === m.habitId);

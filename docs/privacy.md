@@ -4,7 +4,8 @@
 | --- | --- |
 | Everything, without an account | Only on the device |
 | Workouts, food, sleep, habits, goals, settings | Device, and the server once signed in |
-| Progress photos | Only on the device. Never uploaded, synced or sent to AI |
+| Answers from setup | Part of the profile, so on the device, and the server once signed in. For the question about health reasons to take it easy, only yes or no is kept, never which reason |
+| Progress photos | Only on the device. Never uploaded, synced or sent to AI. Hidden until asked for, no reminders for under-18s, and no scoring of bodies |
 | Heart rate from Bluetooth, imported health files | Read on the device; only the resulting records sync |
 | Food photos | Sent to Claude only when "Identify foods" is pressed; not stored by this server |
 | Coach messages | Sent to Claude with a short summary the person can narrow by topic; saved on the device, and synced once signed in |

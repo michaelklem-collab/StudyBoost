@@ -1,4 +1,4 @@
-import { GOAL_INFO, JOINT_LABEL, DIET_LABEL, ALLERGEN_LABEL, EQUIPMENT_LABEL, MUSCLE_GROUPS, ACTIVITY_LABEL } from '../model/enums.ts';
+import { GOAL_INFO, HURDLE_INFO, JOINT_LABEL, LIKE_LABEL, DIET_LABEL, ALLERGEN_LABEL, EQUIPMENT_LABEL, MUSCLE_GROUPS, ACTIVITY_LABEL } from '../model/enums.ts';
 import { addDays, dayRange, WEEKDAYS_SHORT, weekdayIndex, type Day } from '../model/dates.ts';
 import { formatDistance, formatWeight } from '../model/units.ts';
 import { ageOf, dailyTargets } from '../nutrition/targets.ts';
@@ -26,6 +26,10 @@ export function coachContext(d: Data, today: Day, now: number, share: Shares = d
     out.push(`Goals: ${p.goals.map((g) => GOAL_INFO[g].label).join(', ')}. Experience: ${p.experience}. Trains ${p.days.length} days a week for about ${p.minutes} minutes.`);
     out.push(`Equipment: ${p.equipment.length ? p.equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ') : 'none, body weight only'}.`);
     if (p.avoid.length) out.push(`Go easy on: ${p.avoid.map((j) => JOINT_LABEL[j]).join(', ')}.`);
+    if (p.careful) out.push('They asked for a gentle plan for health reasons they have not given. Suggest nothing hard, and point to their doctor for anything medical.');
+    if (p.focus.length) out.push(`Wants extra work on: ${p.focus.map((g) => MUSCLE_GROUPS[g].label.toLowerCase()).join(', ')}.`);
+    if (p.likes.length) out.push(`Likes: ${p.likes.map((x) => LIKE_LABEL[x].toLowerCase()).join(', ')}.`);
+    if (p.hurdle) out.push(`What gets in the way: ${HURDLE_INFO[p.hurdle].label.toLowerCase()}.`);
     if (age !== undefined && age >= 18) out.push(`Age ${age}.`);
   }
   if (share.nutrition) {

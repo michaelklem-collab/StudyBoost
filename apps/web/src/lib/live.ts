@@ -11,7 +11,7 @@ import { notifyNow, restAlert, restText } from './notify.ts';
 
 /** The workout in progress. It is saved to this device after every change, so closing the app loses nothing. */
 export interface Rest { from: number; until: number; label: string }
-export interface Live { id: string; w: Workout; rest?: Rest | undefined; /** Whether its screen is showing. */ open: boolean; hr?: number[]; light?: boolean }
+export interface Live { id: string; w: Workout; rest?: Rest | undefined; /** Whether its screen is showing. */ open: boolean; hr?: number[]; light?: boolean; /** One move at a time with the figure, rather than the list. */ guide?: boolean; /** The warm-up is done or skipped. */ warmed?: boolean }
 export const live = signal<Live | null>(null);
 
 // Every change is stored at once: phones close background apps without warning.
@@ -41,11 +41,13 @@ export function start(o: StartOptions) {
   unlockSound(); haptic('done');
   const now = Date.now();
   const { slots, light, ...rest } = o;
-  live.set({ id: newId(), open: true, light: !!light, w: { kind: 'strength', source: 'app', ...rest, day: toDay(now), startedAt: now, exercises: slots.map((s, i) => exerciseFrom(s, { light: !!light, ramp: i < 2 })) } });
+  live.set({ id: newId(), open: true, light: !!light, guide: settings().guide && slots.length > 0, w: { kind: 'strength', source: 'app', ...rest, day: toDay(now), startedAt: now, exercises: slots.map((s, i) => exerciseFrom(s, { light: !!light, ramp: i < 2 })) } });
 }
 export const slotsToday = (p: Program, s: ProgramSession, day = today()) => { const ph = phaseOn(p, day); return { slots: s.slots.map((x) => slotForWeek(x, ph, find(x.ex)?.tier ?? 3)), light: !!ph && ph.sets < 0 }; };
 export const startSession = (p: Program & { id: string }, s: ProgramSession) => start({ name: s.name, ...slotsToday(p, s), programId: p.id, sessionId: s.id, kind: p.goal === 'mobility' ? 'mobility' : p.goal === 'endurance' && s.slots.every((x) => x.target.sec) ? 'conditioning' : 'strength' });
 export const show = (open: boolean) => edit((l) => ({ ...l, open }));
+export const guide = (on: boolean) => edit((l) => ({ ...l, guide: on }));
+export const warmed = () => edit((l) => ({ ...l, warmed: true }));
 
 /* Rest */
 let restTimer: ReturnType<typeof setTimeout> | undefined; let tick: ReturnType<typeof setTimeout> | undefined;

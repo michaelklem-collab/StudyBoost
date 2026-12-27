@@ -20,10 +20,10 @@ import train from '../assets/site/train.webp';
 
 const MOVES = [['back-squat', 'Squat'], ['kettlebell-swing', 'Swing'], ['pull-up', 'Pull-up'], ['push-up', 'Push-up']] as const;
 const PANELS = [
-  { name: 'Train', img: train, bg: '#f0713c', title: 'Walk in knowing what to do', text: 'A programme built from your goal, your kit and your free days. It changes when you miss a session, sleep badly or get stronger.' },
+  { name: 'Train', img: train, bg: '#f0713c', title: 'Walk in knowing what to do', text: 'A plan for every day, built from your goal, your kit and what you can do now. The figure leads each set, and the plan changes when you miss a session, sleep badly or get stronger.' },
   { name: 'Fuel', img: fuel, bg: '#23b394', title: 'Eat with a plan, not a rulebook', text: '6,900 foods, 69 recipes and a week planner that writes the grocery list. You can hide calories altogether.' },
   { name: 'Recover', img: recover, bg: '#8f9df8', title: 'Know when to ease off', text: 'Sleep, soreness and stress add up to one readiness score, and you can see exactly how it was worked out.' },
-  { name: 'Progress', img: progress, bg: '#e0ab3a', title: 'See what is changing', text: 'Strength trends, records, habits and a weekly report. Nobody is ranked against anybody.' },
+  { name: 'Progress', img: progress, bg: '#e0ab3a', title: 'See what is changing', text: 'Strength trends, records, a weekly report, and progress photos that never leave your device. Nobody is ranked against anybody.' },
 ];
 const wide = 'mx-auto w-full max-w-[77.5rem] px-5 sm:px-8';
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

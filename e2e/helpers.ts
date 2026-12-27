@@ -8,10 +8,10 @@ export async function setUp(page: Page) {
   await next(page);
   await page.getByLabel('Year of birth').fill('1990');
   await next(page);
+  await next(page);
+  await next(page);
   await page.getByText('No equipment', { exact: true }).click();
-  await next(page);
-  await next(page);
-  await next(page);
+  for (let i = 0; i < 6; i++) await next(page);
   await page.getByRole('button', { name: 'Start this plan' }).click();
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
 }

@@ -5,13 +5,14 @@ import { cues } from '@tensile/core/motion/teach.ts';
 import { Button, Card, Empty, Head, IconButton, List, Meter, More, Note, Page, Row, type Tone } from '../ui/kit.tsx';
 import { Sheet } from '../ui/sheet.tsx';
 import { Ring } from '../charts/charts.tsx';
-import { CheckinSheet, dateText, HabitRow, Hero, ReadyWhy, SessionCard, useReadiness, Water, WeekStrip } from './bits.tsx';
+import { CheckinSheet, dateText, HabitRow, ReadyWhy, useReadiness, Water, WeekStrip } from './bits.tsx';
+import { DayPlan } from './day.tsx';
 import { FollowRow } from './posters.tsx';
 import { Thumb } from '../figure/demo.tsx';
-import { dayPlan, mealNow } from '../lib/plan.ts';
+import { mealNow } from '../lib/plan.ts';
 import { dropSample, hasSample, setSettings, useAll, useOne, useProfile, useSettings } from '../lib/store.ts';
 import { syncState } from '../lib/session.ts';
-import { useData, useFmt, useLibrary, useMedia, useProgram, useTargets, useToday } from '../lib/use.ts';
+import { useData, useFmt, useLibrary, useMedia, useTargets, useToday } from '../lib/use.ts';
 
 function Ready() {
   const t = useToday(); const r = useReadiness(); const c = useOne('checkins', t); const [open, set] = useState(false);
@@ -24,14 +25,7 @@ function Ready() {
     </Card>
   );
 }
-function Session() {
-  const t = useToday(); const p = useProgram(); useData(); const plan = dayPlan(t, p); const open = plan.items.filter((i) => !i.done); const did = [...plan.items.flatMap((i) => (i.done ? [i.done] : [])), ...plan.other];
-  if (p && open[0]) return <SessionCard p={p} s={open[0].session} from={open[0].from} day={t} />;
-  const next = p && Array.from({ length: 14 }, (_, i) => addDays(t, i + 1)).map((d) => dayPlan(d, p)).find((d) => d.items.length);
-  if (did.length) return <Card><Head title="Today’s training is done" note={did.map((w) => w.name).join(', ')} /><div className="flex flex-wrap gap-2"><Button to={`/train/workout/${did[0]!.id}`}>See how it went</Button><Button look="ghost" to="/recover">Cool down</Button></div></Card>;
-  if (p) return <Card pad={false} className="overflow-hidden"><Hero hue="recover" moves={['worlds-greatest-stretch', 'cat-cow', 'downward-dog']} title={plan.activities.length ? 'Done for today' : 'Rest day'} note={next ? `Next up is ${next.items[0]!.session.name}, ${dateText(next.day, { weekday: 'long' })}.` : 'Muscles adapt between sessions, so today counts too.'} /><div className="flex flex-wrap gap-2 p-4 pt-0 sm:p-5 sm:pt-0"><Button look="main" to="/recover/routine/full-body">Loosen up</Button><Button to="/train/quick">Train anyway</Button></div></Card>;
-  return <Card pad={false} className="overflow-hidden"><Hero hue="train" moves={['back-squat', 'push-up', 'kettlebell-swing']} title="Ready to train?" note="Get a session built around what’s recovered, or a full programme." /><div className="flex flex-wrap gap-2 p-4 pt-0 sm:p-5 sm:pt-0"><Button look="main" to="/train/quick">Build today’s session</Button><Button to="/train/program/new">Set up a programme</Button></div></Card>;
-}
+const Plan = () => <DayPlan day={useToday()} link />;
 function Fuel() {
   const t = useToday(); const logs = useAll('foodLogs').filter((l) => l.day === t); const g = useTargets(); const s = useSettings(); const n = totals(logs); const b = plateBalance(logs, g);
   return (
@@ -65,7 +59,7 @@ function Move() {
 }
 function Coach() { return <Card><Head title="Ask your coach" /><div className="flex flex-wrap gap-2">{STARTERS.general!.slice(0, 3).map((q) => <Button key={q} size="sm" look="line" className="whitespace-normal text-left" to={`/coach?ask=${encodeURIComponent(q)}`}>{q}</Button>)}</div></Card>; }
 
-const CARDS: Record<string, { name: string; tone?: Tone; el: () => ReactNode }> = { session: { name: 'Today’s session', el: () => <Session /> }, ready: { name: 'Readiness', el: () => <Ready /> }, along: { name: 'Follow along', el: () => <Along /> }, fuel: { name: 'Food and water', el: () => <Fuel /> }, week: { name: 'This week', el: () => <Week /> }, habits: { name: 'Habits', el: () => <Habits /> }, move: { name: 'Move of the day', el: () => <Move /> }, goals: { name: 'Goals', el: () => <Goal /> }, insight: { name: 'Worth knowing', el: () => <Insight /> }, coach: { name: 'Coach', el: () => <Coach /> } };
+const CARDS: Record<string, { name: string; tone?: Tone; el: () => ReactNode }> = { session: { name: 'Today’s plan', el: () => <Plan /> }, ready: { name: 'Readiness', el: () => <Ready /> }, along: { name: 'Follow along', el: () => <Along /> }, fuel: { name: 'Food and water', el: () => <Fuel /> }, week: { name: 'This week', el: () => <Week /> }, habits: { name: 'Habits', el: () => <Habits /> }, move: { name: 'Move of the day', el: () => <Move /> }, goals: { name: 'Goals', el: () => <Goal /> }, insight: { name: 'Worth knowing', el: () => <Insight /> }, coach: { name: 'Coach', el: () => <Coach /> } };
 export function Today() {
   const s = useSettings(); const p = useProfile(); const t = useToday(); const wide = useMedia('(min-width: 64rem)'); const [edit, setEdit] = useState(false); const sync = syncState.use(); useAll('workouts');
   const order = [...s.cards.filter((c) => CARDS[c]), ...Object.keys(CARDS).filter((c) => !s.cards.includes(c))]; const shown = order.filter((c) => !s.hiddenCards.includes(c)); const hour = new Date().getHours();

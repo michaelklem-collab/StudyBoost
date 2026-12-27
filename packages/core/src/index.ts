@@ -27,6 +27,7 @@ export * from './body/geo.ts';
 export * from './body/heart.ts';
 export * from './wellness/routines.ts';
 export * from './wellness/learn.ts';
+export * from './training/daily.ts';
 export * from './ics/index.ts';
 export * from './ai/schemas.ts';
 export * from './ai/context.ts';

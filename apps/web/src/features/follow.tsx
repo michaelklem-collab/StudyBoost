@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
-import { beatSeconds, FOLLOW, FOLLOW_FOCUS, followById, followWorkout, gentler, newId, ownPlan, paced, timeline, workoutSets, type FollowFocus, type FollowPlan, type FollowRecord, type Pace } from '@tensile/core';
+import { beatSeconds, FOLLOW, FOLLOW_FOCUS, followById, gentler, newId, ownPlan, paced, timeline, type FollowFocus, type FollowPlan, type FollowRecord, type Pace } from '@tensile/core';
 import { Button, Card, Chip, Empty, Field, glow, Head, IconButton, Input, List, Note, Page, Row, Segmented, Stepper, Toggle } from '../ui/kit.tsx';
 import { toast } from '../ui/sheet.tsx';
 import { Demo, Thumb } from '../figure/demo.tsx';
 import { ExercisePicker } from './pickers.tsx';
 import { FOCUS_HUE, FollowTile, minutes } from './posters.tsx';
 import { Player, type Turn } from './player.tsx';
-import { chime, haptic, unlockSound } from '../lib/device.ts';
-import { autoShare } from '../lib/social.ts';
+import { saveFollow } from './run.tsx';
+import { unlockSound } from '../lib/device.ts';
 import { all, one, put, remove, setSettings, useAll, useOne, useProfile, useSettings } from '../lib/store.ts';
-import { find, library, plural, today } from '../lib/use.ts';
+import { find, library, plural } from '../lib/use.ts';
 
 const planOf = (id: string): FollowPlan | undefined => { const own = one('follows', id); return own ? ownPlan(own) : followById(id); };
 export function Follow() {
@@ -30,7 +30,7 @@ export function FollowPage() {
   const beats = useMemo(() => (plan ? timeline(plan, find, { pace, warm, cool, ...(rounds ? { rounds } : {}), swap: (x) => swaps.get(x) ?? x }) : []), [plan, pace, warm, cool, rounds, swaps]); const moves = plan ? plan.moves.map((x) => swaps.get(x) ?? x) : [];
   useEffect(() => { if (on) return undefined; const t = setInterval(() => setPeek((n) => n + 1), 5200); return () => clearInterval(t); }, [on]);
   if (!plan) return <Page title="Follow along" back="/train/follow"><Empty title="That session isn’t here" action={<Button to="/train/follow">See all sessions</Button>} /></Page>;
-  const finish = (done: Turn[], startedAt: number) => { const w = followWorkout(plan.name, own ? 'own' : plan.focus, done, find, { day: today(), startedAt, endedAt: Date.now(), newId }); const key = newId(); put('workouts', key, w); chime('win'); haptic('big'); void autoShare({ type: 'workout', name: w.name, minutes: Math.min(1000, Math.round((w.endedAt! - w.startedAt) / 60_000)), sets: workoutSets(w), exercises: [] }); void go(`/train/workout/${key}?done=1`); };
+  const finish = (done: Turn[], startedAt: number) => void go(`/train/workout/${saveFollow(plan.name, own ? 'own' : plan.focus, done, startedAt)}?done=1`);
   const e = find(moves[peek % moves.length]!); const w = paced(plan, pace); const loads = ease ? swaps.size : 0;
   return <Page title={plan.name} back="/train/follow" sub={plan.blurb || undefined} action={own && <><IconButton icon={Pencil} label="Edit" to={`/train/follow/edit/${id}`} /></>}>
     <Card pad={false} className="overflow-hidden"><div className="relative h-[min(21rem,44dvh)]" style={glow(FOCUS_HUE[plan.focus])}>{e && !on && <Demo e={e} plain className="h-full" />}<p key={e?.id} className="cue absolute top-4 left-5 max-w-40 text-lg leading-tight font-bold" aria-hidden>{e?.name}</p></div><dl className="grid grid-cols-3 divide-x divide-line text-center">{([['Minutes', minutes(beats)], ['Moves', new Set(moves).size], ['Rounds', rounds ?? plan.rounds]] as const).map(([l, v]) => <div key={l} className="flex flex-col-reverse py-3.5"><dt className="mt-1 text-[0.8125rem] text-ink2">{l}</dt><dd className="big text-3xl">{v}</dd></div>)}</dl></Card>

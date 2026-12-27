@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowDown, ArrowUp, Bluetooth, Check, CircleHelp, Dumbbell, Link2, Minus, MoreHorizontal, NotebookPen, Plus, Repeat, SkipForward, SlidersHorizontal, Timer, Trash2, Trophy, Unlink2, X, ChevronDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bluetooth, Check, CircleHelp, Dumbbell, Link2, Minus, MoreHorizontal, NotebookPen, PersonStanding, Plus, Repeat, SkipForward, SlidersHorizontal, Timer, Trash2, Trophy, Unlink2, X, ChevronDown } from 'lucide-react';
 import { cooldownFor, estimatedMax, formatDuration, levelFor, performances, platesFor, PR_LABEL, prHistory, substitutes, warmupFor, workoutSets, workoutVolume, zoneOf, zonesFor, type AdjustKind, type Exercise, type PrKind, type SetEntry, type Workout, type WorkoutExercise } from '@tensile/core';
 import { Area, Button, Card, Chip, cx, Empty, IconButton, List, Note, NumInput, Pill, Row, Segmented, Stat } from '../ui/kit.tsx';
 import { confirmThat, Sheet, toast } from '../ui/sheet.tsx';
@@ -9,9 +9,10 @@ import * as L from '../lib/live.ts';
 import { connectHeart, heart, heartSupported } from '../lib/heart.ts';
 import { keepAwake, unlockSound } from '../lib/device.ts';
 import { autoShare } from '../lib/social.ts';
-import { all, patch, useAll, useProfile, useSettings } from '../lib/store.ts';
+import { all, patch, setSettings, useAll, useProfile, useSettings } from '../lib/store.ts';
 import { age, find, plural, useFmt, useLibrary, useTick } from '../lib/use.ts';
 import { ExercisePicker } from './pickers.tsx';
+import { Guided } from './guided.tsx';
 
 const KIND = { work: 'Working set', warmup: 'Warm-up', drop: 'Drop set', failure: 'To failure' } as const;
 const mark = (s: SetEntry, n: number) => ({ work: String(n), warmup: 'W', drop: 'D', failure: 'F' })[s.kind];
@@ -81,7 +82,7 @@ function HeartLine() { const h = heart.use(); const p = useProfile(); const s = 
 
 export function LiveScreen() {
   const l = L.live.use(); const go = useNavigate(); const [add, setAdd] = useState(false); const [adj, setAdj] = useState(false); const [openId, setOpen] = useState<string | null | undefined>(undefined); const p = useProfile();
-  const isOpen = !!l?.open;
+  const isOpen = !!l?.open; const guided = !!l?.guide && l.w.exercises.length > 0;
   useEffect(() => (isOpen ? keepAwake() : undefined), [isOpen]);
   useEffect(() => { if (!l?.id) return undefined; const t = setInterval(() => { const h = heart.get(); if (h.state === 'on' && h.bpm && Date.now() - (h.at ?? 0) < 8000) L.addHeart(h.bpm); }, 10_000); return () => clearInterval(t); }, [l?.id]);
   const up = l ? L.nextUp(l) : undefined; const auto = l?.rest ? l.w.exercises.find((x) => x.name === l.rest!.label)?.id : undefined;
@@ -98,9 +99,9 @@ export function LiveScreen() {
   const ready = [...new Set(xs.flatMap((x) => find(x.ex)?.pattern ?? []))]; const [warm, setWarm] = useState(false); const warmups = useMemo(() => warmupFor(ready, p.avoid, new Set(p.equipment)), [warm]); // eslint-disable-line react-hooks/exhaustive-deps
   const cool = useMemo(() => cooldownFor([...new Set(xs.flatMap((x) => find(x.ex)?.primary ?? []))], p.avoid), [adj]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Sheet open={isOpen} onClose={() => L.show(false)} full label="Workout in progress">
-      {l && <div className="mx-auto max-w-2xl">
-        <div className="sticky top-0 z-10 -mx-5 bg-bg/92 px-5 pt-[max(0.5rem,var(--sat))] backdrop-blur-xl"><div className="flex items-center gap-1 pb-2"><IconButton icon={ChevronDown} label="Minimise. The workout keeps going" size={24} className="-ml-3" onClick={() => L.show(false)} /><div className="min-w-0 flex-1"><h2 className="truncate">{l.w.name}</h2><p className="flex items-center gap-2 text-[0.8125rem] text-ink2"><Clock from={l.w.startedAt} /><span className="num">{did}/{total} sets</span></p></div><HeartLine /><Button look={did === total && total ? 'main' : 'soft'} size="sm" onClick={() => void end()}>Finish</Button></div><div className="mb-3 h-1 overflow-hidden rounded-full bg-well" aria-hidden><div className="h-full rounded-full bg-train transition-[width] duration-500" style={{ width: `${total ? (did / total) * 100 : 0}%` }} /></div><RestBar /></div>
+    <Sheet open={isOpen} onClose={() => L.show(false)} full bare={guided} label="Workout in progress">
+      {guided ? <Guided onEnd={() => void end()} onAdjust={() => setAdj(true)} /> : l && <div className="mx-auto max-w-2xl">
+        <div className="sticky top-0 z-10 -mx-5 bg-bg/92 px-5 pt-[max(0.5rem,var(--sat))] backdrop-blur-xl"><div className="flex items-center gap-1 pb-2"><IconButton icon={ChevronDown} label="Minimise. The workout keeps going" size={24} className="-ml-3" onClick={() => L.show(false)} /><div className="min-w-0 flex-1"><h2 className="truncate">{l.w.name}</h2><p className="flex items-center gap-2 text-[0.8125rem] text-ink2"><Clock from={l.w.startedAt} /><span className="num">{did}/{total} sets</span></p></div><HeartLine />{xs.length > 0 && <IconButton icon={PersonStanding} label="Show one move at a time" onClick={() => { setSettings({ guide: true }); L.guide(true); }} />}<Button look={did === total && total ? 'main' : 'soft'} size="sm" onClick={() => void end()}>Finish</Button></div><div className="mb-3 h-1 overflow-hidden rounded-full bg-well" aria-hidden><div className="h-full rounded-full bg-train transition-[width] duration-500" style={{ width: `${total ? (did / total) * 100 : 0}%` }} /></div><RestBar /></div>
         <div className="grid gap-2.5 pb-6">
           {!did && l.w.kind === 'strength' && xs.length > 0 && <Card className="flex items-center gap-3"><div className="flex-1"><h3>Warm up first</h3><p className="text-[0.8125rem] text-ink2">{plural(warmups.length, 'move')}, about five minutes</p></div><Button size="sm" onClick={() => setWarm(true)}>Show me</Button></Card>}
           {xs.map((x, i) => <ExerciseCard key={x.id} x={x} i={i} n={xs.length} open={shown === x.id} onOpen={() => setOpen(shown === x.id ? null : x.id)} />)}

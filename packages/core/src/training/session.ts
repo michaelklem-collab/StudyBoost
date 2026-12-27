@@ -3,7 +3,7 @@ import { MUSCLE_GROUPS } from '../model/enums.ts';
 import type { Profile, Slot, WorkoutExercise } from '../model/records.ts';
 import { newId } from '../model/ids.ts';
 import { canDo, EXERCISES, exerciseById, levelFor, type Exercise, type Pattern } from '../exercises/index.ts';
-import { pickExercise, schemeFor, slotMinutes, type PickContext, type Prefs } from './program.ts';
+import { fitted, PATTERNS_FOR, pickExercise, schemeFor, slotMinutes, spared, type PickContext, type Prefs } from './program.ts';
 import { READY, type MuscleState } from './recovery.ts';
 
 const LOWER: Pattern[] = ['squat', 'lunge', 'hinge', 'bridge', 'knee-extension', 'knee-flexion', 'calf', 'hip-abduction', 'hip-adduction'];
@@ -38,13 +38,9 @@ export function cooldownFor(muscles: readonly Muscle[], avoid: readonly Joint[] 
 }
 
 export interface QuickInput {
-  profile: Pick<Profile, 'experience' | 'equipment' | 'avoid' | 'minutes'>; goal: Goal; minutes?: number; groups?: readonly MuscleGroup[]; recovery?: Record<Muscle, MuscleState>;
+  profile: Pick<Profile, 'experience' | 'equipment' | 'avoid' | 'minutes'> & Partial<Pick<Profile, 'able' | 'careful'>>; goal: Goal; minutes?: number; groups?: readonly MuscleGroup[]; recovery?: Record<Muscle, MuscleState>;
   prefs?: Prefs; library?: readonly Exercise[]; seed?: number; equipment?: readonly Equipment[]; age?: number;
 }
-const PATTERNS_FOR: Record<MuscleGroup, Pattern[]> = {
-  chest: ['press', 'incline-press', 'fly'], back: ['row', 'pulldown', 'lat-isolation'], shoulders: ['overhead-press', 'side-delt', 'rear-delt'], arms: ['curl', 'triceps', 'forearm'],
-  legs: ['squat', 'lunge', 'knee-flexion', 'knee-extension', 'calf'], glutes: ['hinge', 'bridge', 'hip-abduction'], core: ['core-stability', 'core-flexion', 'core-rotation'],
-};
 
 /** One-off session for today, leaning toward whatever is most recovered unless told otherwise. */
 export function quickSession(input: QuickInput): { name: string; slots: Slot[]; why: string } {
@@ -64,7 +60,7 @@ export function quickSession(input: QuickInput): { name: string; slots: Slot[]; 
     why = tired.length ? `You asked for this, so here it is. Your ${tired.join(' and ')} may still be recovering; go a little lighter if the first sets feel heavy.` : 'These muscles look ready to work.';
   }
   const library = input.library ?? EXERCISES;
-  const ctx: PickContext = { have: new Set(input.equipment ?? input.profile.equipment), level: levelFor(input.profile.experience), avoid: input.profile.avoid, goal: input.goal, seed: input.seed ?? Math.floor(Math.random() * 1e6), prefs: input.prefs ?? {}, library };
+  const ctx: PickContext = { have: new Set(input.equipment ?? input.profile.equipment), level: levelFor(input.profile.experience), avoid: input.profile.avoid, goal: input.goal, seed: input.seed ?? Math.floor(Math.random() * 1e6), prefs: input.prefs ?? {}, library, ...(input.profile.able ? { able: input.profile.able } : {}) };
   const slots: Slot[] = [];
   const used = new Set<string>();
   let time = 5;
@@ -74,7 +70,7 @@ export function quickSession(input: QuickInput): { name: string; slots: Slot[]; 
     const role = (round === 0 && g !== 'core' && g !== 'arms' ? 1 : round < 2 ? 2 : 3) as 1 | 2 | 3;
     const e = pickExercise({ p: [p], role }, ctx, used) ?? pickExercise({ p: pats, role }, ctx, used);
     if (!e || slots.length >= 10) continue;
-    const target = schemeFor(input.goal, role, input.profile.experience, e, input.age);
+    const plain = fitted(e, schemeFor(input.goal, role, input.profile.experience, e, input.age), input.profile.able); const target = input.profile.careful ? spared(e, plain) : { ...plain };
     const cost = slotMinutes({ target }, e.unilateral);
     if (time + cost > minutes + 2) { if (slots.length >= 2) continue; target.sets = 2; }
     time += cost;
@@ -143,20 +139,5 @@ const lighter = (kg: number, by: number, e: Exercise | undefined, step?: (e: Exe
   const v = Math.round((kg * by) / s) * s;
   return v >= kg ? Math.max(0, kg - s) : Math.round(v * 1000) / 1000;
 };
-
-/** Pair small exercises that don't share a muscle, so one rests while the other works. */
-export function pairAccessories(slots: readonly Slot[], find: (id: string) => Exercise | undefined): Slot[] {
-  const out = slots.map((s) => ({ ...s }));
-  let letter = 65;
-  for (let i = 0; i < out.length - 1; i++) {
-    const [a, b] = [find(out[i]!.ex), find(out[i + 1]!.ex)];
-    if (!a || !b || out[i]!.group || out[i + 1]!.group || a.tier === 1 || b.tier === 1) continue;
-    if (a.primary.some((m) => b.primary.includes(m) || b.secondary.includes(m))) continue;
-    const g = String.fromCharCode(letter++);
-    out[i]!.group = g; out[i + 1]!.group = g;
-    i++;
-  }
-  return out;
-}
 
 export const canDoAll = (slots: readonly Slot[], have: ReadonlySet<Equipment>, find: (id: string) => Exercise | undefined) => slots.every((s) => { const e = find(s.ex); return !e || canDo(e.needs, have); });

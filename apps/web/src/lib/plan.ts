@@ -3,7 +3,7 @@ import { all, commit, one, patch, profile, put, remove } from './store.ts';
 import { age, data, isMinor, library, prefs, today } from './use.ts';
 
 /* Programmes */
-export const buildProgram = (p: Profile, goal: Goal, o: { days?: number[]; minutes?: number; weeks?: number; seed?: number; startDay?: Day; focus?: Parameters<typeof generateProgram>[0]['focus'] } = {}): Program => { const a = age(); return generateProgram({ goal, experience: p.experience, days: o.days ?? p.days, minutes: o.minutes ?? p.minutes, equipment: p.equipment, avoid: p.avoid, startDay: o.startDay ?? today(), library: library(), prefs: prefs(), ...(o.weeks ? { weeks: o.weeks } : {}), ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.focus ? { focus: o.focus } : {}), ...(a !== undefined ? { age: a } : {}) }); };
+export const buildProgram = (p: Profile, goal: Goal, o: { days?: number[]; minutes?: number; weeks?: number; seed?: number; startDay?: Day; focus?: Parameters<typeof generateProgram>[0]['focus'] } = {}): Program => { const a = age(); return generateProgram({ goal, experience: p.experience, days: o.days ?? p.days, minutes: o.minutes ?? p.minutes, equipment: p.equipment, avoid: p.avoid, startDay: o.startDay ?? today(), library: library(), prefs: prefs(), ...(o.weeks ? { weeks: o.weeks } : {}), ...(o.seed !== undefined ? { seed: o.seed } : {}), focus: o.focus ?? p.focus, likes: p.likes, able: p.able, careful: p.careful, ...(p.hurdle ? { hurdle: p.hurdle } : {}), ...(p.lately !== undefined ? { lately: p.lately } : {}), ...(a !== undefined ? { age: a } : {}) }); };
 /** Makes a programme the active one. The previous one is kept, paused. */
 export function adoptProgram(p: Program): string {
   const id = newId();
@@ -24,7 +24,7 @@ export function dayPlan(day: Day, p = data().programs.find((x) => x.status === '
 }
 
 /* Goals and habits */
-export function startGoal(goal: Goal, measure: GoalRecord['measure'], title: string) { const id = newId(); put('goals', id, newGoal(goal, measure, title, goalPlan(goal, profile(), isMinor()), today())); return id; }
+export function startGoal(goal: Goal, measure: GoalRecord['measure'], title: string, o: { weeks?: number; why?: string } = {}) { const id = newId(); put('goals', id, newGoal(goal, measure, title, goalPlan(goal, profile(), isMinor()), today(), o)); return id; }
 export type HabitIdea = ReturnType<typeof planHabits>[number];
 export function addHabit(h: Pick<Habit, 'name' | 'perWeek'> & Partial<Omit<Habit, 'createdDay'>>) { const id = newId(); put('habits', id, { icon: 'sparkles', kind: 'check', target: 1, archived: false, order: all('habits').length, ...h, createdDay: today() }); return id; }
 export const habitFrom = (h: HabitIdea) => addHabit({ name: h.name, icon: h.icon, kind: h.kind, perWeek: h.perWeek, cue: h.cue, ...(h.auto ? { auto: h.auto } : {}), ...(h.target ? { target: h.target } : {}), ...(h.unit ? { unit: h.unit } : {}) });

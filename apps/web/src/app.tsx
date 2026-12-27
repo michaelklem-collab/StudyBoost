@@ -85,6 +85,7 @@ const follow = () => import('./features/follow.tsx'); const fuel = () => import(
 const prog = () => import('./features/progress.tsx'); const you = () => import('./features/you.tsx'); const acct = () => import('./features/account.tsx'); const soc = () => import('./features/community.tsx'); const goals = () => import('./features/goals.tsx'); const integ = () => import('./features/integrations.tsx');
 const routes: RouteObject[] = [{ element: <Shell />, errorElement: <Broken />, children: [
   { path: '/', element: <Today /> },
+  page('/plan', () => import('./features/day.tsx'), 'MyPlan'),
   page('/coach', () => import('./features/coach.tsx'), 'Coach'),
   page('/train', train, 'Train'), page('/train/record', () => import('./features/record.tsx'), 'Record'), page('/train/library', lib, 'Library'), page('/train/exercise/new', lib, 'NewExercise'), page('/train/exercise/:id', lib, 'ExercisePage'),
   page('/train/follow', follow, 'Follow'), page('/train/follow/edit/:id', follow, 'FollowEdit'), page('/train/follow/:id', follow, 'FollowPage'),
@@ -92,7 +93,7 @@ const routes: RouteObject[] = [{ element: <Shell />, errorElement: <Broken />, c
   page('/train/history', hist, 'History'), page('/train/workout/:id', hist, 'WorkoutPage'), page('/train/activity/:id', hist, 'ActivityPage'),
   page('/fuel', fuel, 'Fuel'), page('/fuel/nutrients', fuel, 'Nutrients'), page('/fuel/add', add, 'FoodAdd'), page('/fuel/recipes', cook, 'Recipes'), page('/fuel/recipe/new', cook, 'RecipeNew'), page('/fuel/recipe/:id', cook, 'RecipePage'), page('/fuel/plan', cook, 'MealPlanner'), page('/fuel/groceries', cook, 'Groceries'),
   page('/recover', rec, 'Recover'), page('/recover/routine/:id', rec, 'RoutinePage'), page('/recover/breathe/:id', rec, 'Breathe'), page('/learn', rec, 'Learn'), page('/learn/:id', rec, 'ArticlePage'),
-  page('/progress', prog, 'Progress'), page('/progress/report', prog, 'Report'), page('/progress/photos', prog, 'Photos'), page('/progress/badges', prog, 'Badges'),
+  page('/progress', prog, 'Progress'), page('/progress/report', prog, 'Report'), page('/progress/photos', () => import('./features/photos.tsx'), 'Photos'), page('/progress/badges', prog, 'Badges'),
   page('/goals', goals, 'Goals'), page('/habits', goals, 'Habits'),
   page('/you', you, 'You'), page('/you/profile', you, 'ProfilePage'), page('/you/settings', you, 'SettingsPage'), page('/you/notifications', you, 'Notifications'), page('/you/privacy', you, 'Privacy'), page('/you/integrations', integ, 'Integrations'), page('/you/account', acct, 'Account'), page('/reset', acct, 'Reset'),
   ...LEGAL_PAGES.map((id) => page(`/${id}`, () => import('./features/legal.tsx'), 'Legal')), page('/community', soc, 'Community'), page('/community/friends', soc, 'Friends'), page('/community/groups/:id', soc, 'GroupPage'),
