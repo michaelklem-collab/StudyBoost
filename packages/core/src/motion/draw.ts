@@ -70,7 +70,18 @@ const f2 = (n: number) => (Math.abs(n) < 0.0005 ? '0' : n.toFixed(3).replace(/\.
 
 interface P2 { x: number; y: number; z: number; r: number }
 
-export class Scene {
+/** What equipment is drawn with: flat shapes here, solid ones in the 3D view. */
+export interface Brush {
+  view(p: V3): { z: number };
+  limb(a: V3, ra: number, b: V3, rb: number, part: Part, near?: number, bias?: number): void;
+  dot(a: V3, r: number, part: Part, near?: number, bias?: number): void;
+  hull(ps: [V3, number][], part: Part, near?: number, bias?: number): void;
+  poly(ps: V3[], part: Part, bias?: number, near?: number): void;
+  line(ps: V3[], w: number, part: Part, bias?: number): void;
+  disc(c: V3, axis: V3, r: number, thick: number, part: Part, bias?: number): void;
+}
+
+export class Scene implements Brush {
   shapes: Shape[] = [];
   private R: V3;
   private U: V3;
@@ -268,8 +279,9 @@ export function drawBody(sc: Scene, k: Skeleton) {
 }
 
 /** Draw equipment. `ph` is the clip phase, for things that spin or sway. */
-export function drawEquip(sc: Scene, k: Skeleton, list: readonly Equip[], ph = 0) {
+export function drawEquip(sc: Brush, k: Skeleton, list: readonly Equip[], ph = 0) {
   const grip = (i: 0 | 1): V3 => {
+    if (k.grip) return k.grip[i];
     const e = k.elbow[i];
     const w = k.wrist[i];
     return add(w, mul(norm(sub(w, e)), 0.045));
@@ -529,7 +541,7 @@ export function drawEquip(sc: Scene, k: Skeleton, list: readonly Equip[], ph = 0
       }
       case 'platform': {
         const d = norm(q.dir as V3);
-        const c = add(lerp(k.ankle[0], k.ankle[1], 0.5), mul(d, 0.085));
+        const [r, l] = k.ankle; const c = add(Math.abs(r[1] - l[1]) > 0.2 ? [...(r[1] > l[1] ? r : l).slice(0, 2), 0] as unknown as V3 : lerp(r, l, 0.5), mul(d, 0.1)); // One leg can work while the other rests on the floor.
         const up: V3 = [-d[1], d[0], 0];
         const w: V3 = [0, 0, 0.3];
         sc.hull([1, -1].flatMap((i) => [1, -1].map((j): [V3, number] => [add(add(c, mul(up, 0.2 * i)), mul(w, j)), 0.018])), 'frame', 1, -0.05);
@@ -568,6 +580,8 @@ export function drawEquip(sc: Scene, k: Skeleton, list: readonly Equip[], ph = 0
           const n = norm(cross(k.pelvis.r, shin));
           return add(add(k.ankle[i], mul(shin, -0.04)), add(mul(n, q.side === 'front' ? 0.075 : -0.075), [0, 0, z]));
         };
+        const one = Math.abs(k.ankle[0][1] - k.ankle[1][1]) > 0.12 ? (k.ankle[0][1] > k.ankle[1][1] ? 0 : 1) : -1;
+        if (one >= 0) sc.limb(out(one as 0 | 1, 0.09), 0.042, out(one as 0 | 1, -0.09), 0.042, 'pad', 1, 0.05); else
         sc.limb(out(0, 0.09), 0.042, out(1, -0.09), 0.042, 'pad', 1, 0.05);
         break;
       }

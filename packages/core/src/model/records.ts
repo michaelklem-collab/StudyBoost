@@ -53,6 +53,10 @@ export const settingsSchema = z.object({
   sounds: z.boolean().default(true),
   haptics: z.boolean().default(true),
   keepAwake: z.boolean().default(true),
+  /** Spoken cues in guided workouts and step-by-step demonstrations. */
+  voice: z.boolean().default(true),
+  /** Who demonstrates: a different person for each exercise, or one the person puts together. */
+  figure: z.object({ who: z.enum(['mix', 'a', 'b']).default('mix'), skin: num(0, 5).default(2), hair: num(0, 5).default(1) }).prefault({}),
   askEffort: z.boolean().default(true),
   /** When off, food screens show balance and variety with no calorie numbers. */
   showCalories: z.boolean().default(true),

@@ -20,13 +20,15 @@ export interface Clip {
   alt?: boolean;
   cam?: readonly [number, number];
   equip?: readonly Equip[];
+  /** Hands turned palm up or toward you: curls, chin-ups, underhand rows. */
+  under?: boolean;
   /** Where in the movement (0–1) the still thumbnail is taken. */
   still?: number;
 }
 
 // ---- Arm positions reused across families ---------------------------------------------
-const RACK: Pose = { Hc: [-0.05, -0.03, 0.17], e: [-0.45, -1, 0.2] };
-const FRONT_RACK: Pose = { Hc: [0.1, 0.05, 0.05], e: [1, -0.75, 0.15] };
+const RACK: Pose = { Hc: [-0.115, -0.06, 0.2], e: [-0.45, -1, 0.2] };
+const FRONT_RACK: Pose = { Hc: [0.125, -0.05, 0.05], e: [1, -0.45, 0.15] };
 const GOBLET: Pose = { Hc: [0.17, -0.1, -0.13], e: [-0.1, -1, 0.35] };
 const HIPS: Pose = { Hc: [0.05, -0.37, -0.03], e: [-0.5, 0, 1] };
 const HEAD: Pose = { Hc: [-0.02, 0.2, -0.06], e: [0.15, 0.2, 1] };
@@ -330,13 +332,13 @@ export const CLIPS = {
   'lateral-raise': { keys: [{ ...STAND, t: 4, H: [0.04, 0.89, 0.25], e: [-1, 0, 0.4] }, { H: [0.08, 1.4, 0.68], e: [-1, 0.2, 0.1] }], equip: [DBN], cam: [72, 8] },
   'cable-lateral': {
     keys: [{ ...STAND, H: [0.12, 0.85, 0.02], HL: [0.02, 0.98, -0.26], e: [-1, 0, 0.4], eL: [-0.5, 0, 1] }, { H: [0.08, 1.39, 0.68], e: [-1, 0.2, 0.1] }],
-    equip: [{ k: 'cable', from: [0.02, 0.15, -0.95], to: 'R' }], alt: true, cam: [72, 8],
+    equip: [{ k: 'cable', from: [0.34, 0.15, -0.95], to: 'R' }], alt: true, cam: [72, 8],
   },
   'front-raise': { keys: [{ ...STAND, H: [0.14, 0.88, 0.2] }, { H: [0.52, 1.42, 0.18], e: [-0.3, -1, 0.4] }], equip: [DB], cam: [34, 8] },
   'rear-fly': { keys: [{ ...HINGE, t: 74, H: [0.22, 0.58, 0.1], e: [-1, 0, 0.6] }, { H: [0.2, 1.05, 0.68], e: [-1, 0, 0.1] }], equip: [DBN], cam: [-48, 16] },
   'reverse-pec-deck': { keys: [{ ...SEATED, t: 4, Hc: [0.5, 0, -0.1], e: [0, -0.2, 1] }, { Hc: [0.0, 0, 0.5], e: [-0.4, -0.2, 1] }], equip: [SEAT, { k: 'pad', a: [0.17, 0.66, 0], b: [0.18, 1.1, 0], w: 0.22 }, { k: 'handles', from: [0.5, 1.6, 0.2] }], cam: [-50, 14] },
   'upright-row': { keys: [{ ...STAND, H: [0.13, 0.87, 0.13] }, { H: [0.14, 1.27, 0.15], e: [0, 0.6, 1] }], equip: [BB], cam: [60, 8] },
-  shrug: { keys: [{ ...STAND, H: [0.04, 0.85, 0.26], s: -0.01 }, { H: [0.04, 0.93, 0.26], s: 0.075 }], equip: [DBN], sec: 0.7, cam: [-46, 8] },
+  shrug: { keys: [{ ...STAND, H: [0.04, 0.85, 0.26], s: -0.01 }, { H: [0.04, 0.91, 0.26], s: 0.055 }], equip: [DBN], sec: 0.7, cam: [-46, 8] },
   'face-pull': {
     keys: [{ ...STAND, t: -4, F: [0.1, 0.08, 0.1], FL: [-0.16, 0.08, -0.1], H: [0.5, 1.5, 0.08], e: [0, 0, 1] }, { t: -8, H: [0.1, 1.62, 0.26], e: [-0.5, 0.1, 1] }],
     equip: [{ k: 'cable', from: [1.15, 1.62, 0] }], cam: [-38, 10],
@@ -353,7 +355,7 @@ export const CLIPS = {
     keys: [{ h: [-0.02, 1.11, 0], t: 0, Fc: [-0.26, -0.72, 0], H: [0, 2.1, 0.31], e: [0.1, -1, 0.8], k: [1, 0, 0] }, { h: [-0.1, 1.46, 0], t: -10, n: -8 }],
     equip: [PULLBAR], cam: [-40, 4],
   },
-  chinup: {
+  chinup: { under: true,
     keys: [{ h: [-0.02, 1.1, 0], t: 0, Fc: [-0.26, -0.72, 0], H: [0, 2.1, 0.19], e: [0.8, -1, 0.1], k: [1, 0, 0] }, { h: [-0.1, 1.46, 0], t: -12, n: -8 }],
     equip: [PULLBAR], cam: [38, 4],
   },
@@ -417,16 +419,16 @@ export const CLIPS = {
     equip: [SEAT, { k: 'cable', from: [0.2, 2.15, 0.16], to: 'R' }], alt: true, cam: [-42, 8],
   },
   // ---- Arms -----------------------------------------------------------------------------
-  curl: { keys: [{ ...STAND, H: [0.08, 0.89, 0.24], e: [-1, 0, 0.1] }, { Hc: [0.2, -0.05, 0.05], e: [-0.2, -1, 0.05] }], equip: [DB] },
-  'curl-barbell': { keys: [{ ...STAND, H: [0.12, 0.89, 0.22], e: [-1, 0, 0.1] }, { Hc: [0.21, -0.05, 0.03], e: [-0.2, -1, 0.05] }], equip: [{ k: 'barbell', len: 0.6, r: 0.13 }] },
+  curl: { under: true, keys: [{ ...STAND, H: [0.08, 0.89, 0.24], e: [-1, 0, 0.1] }, { Hc: [0.2, -0.05, 0.05], e: [-0.2, -1, 0.05] }], equip: [DB] },
+  'curl-barbell': { under: true, keys: [{ ...STAND, H: [0.12, 0.89, 0.22], e: [-1, 0, 0.1] }, { Hc: [0.21, -0.05, 0.03], e: [-0.2, -1, 0.05] }], equip: [{ k: 'barbell', len: 0.6, r: 0.13 }] },
   'curl-hammer': { keys: [{ ...STAND, H: [0.06, 0.89, 0.25], e: [-1, 0, 0.1] }, { Hc: [0.2, -0.05, 0.05], e: [-0.2, -1, 0.05] }], equip: [DBN] },
-  'curl-cable': { keys: [{ ...STAND, H: [0.16, 0.89, 0.2], e: [-1, 0, 0.1] }, { Hc: [0.21, -0.05, 0.03], e: [-0.2, -1, 0.05] }], equip: [{ k: 'cable', from: [0.9, 0.12, 0], bar: 0.28 }] },
-  'curl-incline': { keys: [{ ...INCLINE, H: [-0.34, 0.33, 0.24], e: [-1, 0, 0.1] }, { Hc: [0.22, -0.06, 0.05], e: [-0.4, -1, 0.05] }], equip: [INC, DB], cam: [28, 10] },
-  'curl-preacher': {
+  'curl-cable': { under: true, keys: [{ ...STAND, H: [0.16, 0.89, 0.2], e: [-1, 0, 0.1] }, { Hc: [0.21, -0.05, 0.03], e: [-0.2, -1, 0.05] }], equip: [{ k: 'cable', from: [0.9, 0.12, 0], bar: 0.28 }] },
+  'curl-incline': { under: true, keys: [{ ...INCLINE, H: [-0.34, 0.33, 0.24], e: [-1, 0, 0.1] }, { Hc: [0.22, -0.06, 0.05], e: [-0.4, -1, 0.05] }], equip: [INC, DB], cam: [28, 10] },
+  'curl-preacher': { under: true,
     keys: [{ ...SEATED, h: [-0.05, 0.56, 0], t: 14, H: [0.5, 0.72, 0.18], e: [0.4, -1, 0] }, { H: [0.3, 1.12, 0.18], e: [0.4, -1, 0] }],
     equip: [{ k: 'pad', a: [-0.22, 0.44, 0], b: [0.12, 0.44, 0], w: 0.3 }, { k: 'pad', a: [0.16, 0.92, 0], b: [0.42, 0.62, 0], w: 0.5 }, { k: 'barbell', len: 0.5, r: 0.12 }], cam: [28, 10],
   },
-  'curl-concentration': {
+  'curl-concentration': { under: true,
     keys: [{ h: [-0.02, 0.54, 0], t: 38, F: [0.32, 0.08, 0.32], k: [1, 0.4, 0.6], H: [0.3, 0.33, 0.12], HL: [0.3, 0.6, -0.26], e: [-0.4, -1, 0.3], n: 14 }, { H: [0.36, 0.76, 0.1], e: [-0.4, -1, 0.3] }],
     equip: [{ k: 'box', x: -0.1, h: 0.42, d: 0.4, w: 0.4 }, { k: 'dumbbells', only: 'R' }], alt: true, cam: [56, 10],
   },
@@ -434,7 +436,7 @@ export const CLIPS = {
   'triceps-overhead': { keys: [{ ...STAND, t: 0, H: [-0.2, 1.55, 0.06], e: [0.4, 1, 0.3] }, { H: [0.0, 1.93, 0.06], e: [0.8, 0.4, 0.4] }], equip: [{ k: 'goblet' }], cam: [-24, 8] },
   skullcrusher: { keys: [{ ...BENCH_LIE, H: [-0.46, 1.05, 0.14], e: [0.2, 0.2, 0.6] }, { H: [-0.74, 0.74, 0.14], e: [1, 0.2, 0.2] }], equip: [FLAT, { k: 'barbell', len: 0.5, r: 0.12 }], cam: [32, 12] },
   'triceps-kickback': { keys: [{ ...HINGE, t: 66, Hc: [0.2, -0.27, 0.03], e: [-1, -0.2, 0] }, { Hc: [-0.08, -0.52, 0.03], e: [-1, 0.4, 0] }], equip: [DBN], cam: [20, 10] },
-  'wrist-curl': {
+  'wrist-curl': { under: true,
     keys: [{ h: [-0.02, 0.54, 0], t: 32, F: [0.42, 0.08, 0.15], k: [1, 0.4, 0.1], H: [0.5, 0.56, 0.15], e: [-0.6, -1, 0.2], n: 14 }, { H: [0.47, 0.63, 0.15] }],
     equip: [{ k: 'box', x: -0.1, h: 0.42, d: 0.4, w: 0.5 }, DB], sec: 0.6, cam: [30, 10],
   },
@@ -692,7 +694,7 @@ export const CLIPS = {
   },
   'supine-twist': { keys: [{ ...SUPINE, H: [-0.44, 0.05, 0.68], Fc: [0.4, -0.4, 0], k: [1, 0.3, 0] }, { h: [0, 0.15, 0], turn: 78, w: -72, n: 0 }], equip: [{ k: 'mat', x0: -0.95, x1: 0.75, z: 0.55 }], sec: 1.8, alt: true, cam: [42, 28] },
   'thread-needle': { keys: [{ ...QUAD, H: [0.46, 0.05, 0.16], HL: [0.46, 0.05, -0.17] }, { h: [-0.06, 0.5, 0], t: 104, w: -34, H: [0.46, 0.07, -0.42], e: [0, 0, 1], HL: [0.62, 0.05, -0.2], n: 8 }], equip: [MATQ], sec: 1.6, alt: true, cam: [38, 16] },
-  'thoracic-extension': { keys: [{ ...SUPINE, h: [0.06, 0.16, 0], t: -86, ...HEAD, c: 8 }, { c: -26, n: -6 }], equip: [MAT, { k: 'roller', at: [-0.24, 0.07, 0] }], sec: 1.5, cam: [22, 12] },
+  'thoracic-extension': { keys: [{ ...SUPINE, h: [0.06, 0.16, 0], t: -86, ...HEAD, c: 8 }, { h: [0.06, 0.18, 0], c: -14, n: -2 }], equip: [MAT, { k: 'roller', at: [-0.24, 0.07, 0] }], sec: 1.5, cam: [22, 12] },
   'doorway-pec': { keys: [{ ...STAND, h: [0, 0.915, 0], F: [0.16, 0.08, 0.09], FL: [-0.2, 0.09, -0.09], qL: 12, Hc: [0.02, 0.24, 0.24], e: [0, -0.2, 1] }, { h: [0.09, 0.9, 0], t: 6, Hc: [-0.14, 0.24, 0.24] }], equip: [{ k: 'doorframe' }], sec: 1.6, cam: [50, 8] },
   'cross-body': { keys: [{ ...STAND, Hc: [0.32, 0, -0.42], e: [0.4, -0.3, 1], HcL: [0.3, -0.05, -0.02], eL: [0, -1, 0.6] }], alt: true, cam: [58, 8] },
   'triceps-stretch': { keys: [{ ...STAND, Hc: [-0.13, -0.03, -0.14], e: [0.15, 1, 0.2], HcL: [-0.03, 0.27, -0.27], eL: [0, 0.3, 1], n: 6 }], alt: true, cam: [-58, 8] },

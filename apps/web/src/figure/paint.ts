@@ -78,15 +78,14 @@ const tone = (s: Shape, ink: FigureInk, lit: Lit, glow: number): RGB => {
   }
 };
 
-/** Paint one frame into a square canvas. `glow` 0–1 lights the working muscles. */
+/** Where the figure goes: pixels per metre, the point it is centred on, and how far that is from the middle of the canvas. */
+export interface Place { k: number; x: number; y: number; ox: number; oy: number }
+/** Paint one frame into the middle of a canvas. `glow` 0–1 lights the working muscles. */
 export function paintFigure(
-  ctx: CanvasRenderingContext2D, fig: Figure, sec: number, cam: Camera, px: number, ink: FigureInk, lit: Lit, glow = 1, floor = true,
+  ctx: CanvasRenderingContext2D, fig: Figure, sec: number, cam: Camera, w: number, h: number, at: Place, ink: FigureInk, lit: Lit, glow = 1, floor = true,
 ) {
-  const view = fig.view(cam);
-  const k = px / view.size;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, px, px);
-  ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
+  const { k } = at;
+  ctx.setTransform(k, 0, 0, k, w / 2 + at.ox - at.x * k, h / 2 + at.oy - at.y * k);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const shapes = fig.shapes(sec, cam);

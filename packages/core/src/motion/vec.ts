@@ -41,8 +41,8 @@ export const local = (o: V3, fr: Frame, p: V3): V3 =>
   add(o, add(add(mul(fr.f, p[0]), mul(fr.u, p[1])), mul(fr.r, p[2])));
 export const dir = (fr: Frame, p: V3): V3 => add(add(mul(fr.f, p[0]), mul(fr.u, p[1])), mul(fr.r, p[2]));
 
-/** Two-bone IK. Returns the middle joint and the reachable end point. */
-export const ik = (a: V3, target: V3, l1: number, l2: number, pole: V3): { mid: V3; end: V3 } => {
+/** Two-bone IK. Returns the middle joint, the reachable end point, and the way the middle joint points. */
+export const ik = (a: V3, target: V3, l1: number, l2: number, pole: V3): { mid: V3; end: V3; way: V3 } => {
   const to = sub(target, a);
   const d = Math.min(Math.max(len(to), Math.abs(l1 - l2) + 0.02), l1 + l2 - 0.002);
   const n = norm(to);
@@ -51,5 +51,5 @@ export const ik = (a: V3, target: V3, l1: number, l2: number, pole: V3): { mid: 
   let p = sub(pole, mul(n, dot(pole, n)));
   if (len(p) < 1e-4) p = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   p = norm(p);
-  return { mid: add(add(a, mul(n, x)), mul(p, h)), end: add(a, mul(n, d)) };
+  return { mid: add(add(a, mul(n, x)), mul(p, h)), end: add(a, mul(n, d)), way: p };
 };

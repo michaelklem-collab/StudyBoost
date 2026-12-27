@@ -78,6 +78,11 @@
 @utility tick { font-variant-numeric: tabular-nums; }
 @utility big { font-weight: 640; font-stretch: 108%; letter-spacing: -0.03em; line-height: 1; }
 @utility face { background: var(--face); border: 1px solid var(--line); box-shadow: var(--shade); }
+/* Where the figure stands: a soft light from above. */
+@utility stage { background: radial-gradient(120% 90% at 50% 8%, color-mix(in oklab, var(--raise), white 5%) 0%, var(--card) 62%); }
+@utility cue { animation: cue 0.35s var(--ease-out); }
+@utility breath-in { animation: breath 1.5s ease-in-out both; }
+@utility breath-out { animation: breath 1.5s ease-in-out reverse both; }
 @utility heat-text { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @utility press { transition: transform 0.18s var(--ease-out), background-color 0.18s, border-color 0.18s, color 0.18s, opacity 0.18s; &:active:not(:disabled) { transform: scale(0.97); } }
 @utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
@@ -85,6 +90,8 @@
 @utility bleed { margin-inline: calc(var(--gutter, 1rem) * -1); padding-inline: var(--gutter, 1rem); }
 
 .boot { position: fixed; inset: 0; margin: auto; width: 3rem; height: 3rem; border-radius: 50%; background: conic-gradient(from 0deg, #0000 30%, #ecca7a, #a1517a, #3f86ca); -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 4px), #000 0); mask: radial-gradient(farthest-side, #0000 calc(100% - 4px), #000 0); animation: turn 0.9s linear infinite; }
+@keyframes cue { from { opacity: 0; transform: translateY(6px); } }
+@keyframes breath { from { transform: scale(0.6); } to { transform: scale(1.5); } }
 @keyframes turn { to { transform: rotate(1turn); } }
 
 /* Sheets: from the bottom on phones, centred on larger screens. */

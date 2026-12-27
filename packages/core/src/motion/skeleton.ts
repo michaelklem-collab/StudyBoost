@@ -1,4 +1,4 @@
-import { add, cross, dir, ik, lerp, local, mix, mul, norm, rot, sub, type Frame, type V3 } from './vec.ts';
+import { add, cross, dir, dot, ik, lerp, local, mix, mul, norm, rot, sub, type Frame, type V3 } from './vec.ts';
 
 /**
  * A pose is a handful of targets, not a list of joint angles: where the hips are, how the
@@ -65,6 +65,13 @@ export interface Skeleton {
   ankle: [V3, V3];
   heel: [V3, V3];
   toe: [V3, V3];
+  /** The way each elbow and knee points, which stays defined when the limb is straight. */
+  elbowWay: [V3, V3];
+  kneeWay: [V3, V3];
+  /** How far each heel is lifted, in degrees. */
+  lift: [number, number];
+  /** Where the hands hold something, when that is worked out more finely than from the wrist. */
+  grip?: [V3, V3];
 }
 
 export const BODY = {
@@ -158,11 +165,22 @@ function frames(a: FullPose, b: FullPose, t: number) {
   return { pelvis, chest, headF: { f: hf, u: hu, r: cross(hf, hu) } as Frame };
 }
 
-/** Blend two key poses and solve the skeleton. */
+/** Turns a bent elbow about the line from shoulder to wrist until it is off the floor. */
+function clear(arm: ReturnType<typeof ik>, from: V3): ReturnType<typeof ik> {
+  if (arm.mid[1] >= 0.036) return arm;
+  const axis = norm(sub(arm.end, from)); const c = add(from, mul(axis, dot(sub(arm.mid, from), axis))); const r = Math.hypot(...sub(arm.mid, c)); const u0 = sub([0, 1, 0], mul(axis, axis[1])); if (r < 1e-3 || Math.hypot(...u0) < 0.05) return arm;
+  const u = norm(u0); const v = cross(axis, u); const up = Math.min(1, (0.036 - c[1]) / (r * u[1])); const w = add(mul(u, up), mul(v, (dot(sub(arm.mid, c), v) < 0 ? -1 : 1) * Math.sqrt(Math.max(0, 1 - up * up)))); return { ...arm, mid: add(c, mul(w, r)), way: w };
+}
+/** Blend two key poses and solve the skeleton. Knees that would go through the floor lift the hips instead. */
 export function solve(a: FullPose, b: FullPose, t: number): Skeleton {
+  let lift = 0; let k = solveAt(a, b, t, 0);
+  for (let i = 0; i < 4; i++) { const need = 0.044 - Math.min(k.knee[0][1], k.knee[1][1]); if (need < 0.001 || need > 0.3) break; lift += need * 1.25; k = solveAt(a, b, t, lift); }
+  return k;
+}
+function solveAt(a: FullPose, b: FullPose, t: number, raise: number): Skeleton {
   const { pelvis, chest, headF } = frames(a, b, t);
   const num = (k: 's' | 'p' | 'q' | 'o') => mix(a[k] ?? 0, b[k] ?? 0, t);
-  const hip = lerp(v3(a.h), v3(b.h), t);
+  const hip = add(lerp(v3(a.h), v3(b.h), t), [0, raise, 0]);
   const mid = local(hip, pelvis, [0, BODY.spineLow, 0]);
   const neck = local(mid, chest, [0, BODY.spineHigh, 0]);
   const head = local(neck, headF, [0.015, BODY.headUp, 0]);
@@ -198,7 +216,7 @@ export function solve(a: FullPose, b: FullPose, t: number): Skeleton {
   };
 
   const arms = both((s) =>
-    ik(shoulder[s], lerp(hand(a, s), hand(b, s), t), BODY.upperArm, BODY.foreArm, dir(chest, lerp(pole(a, 'e', s), pole(b, 'e', s), t))),
+    clear(ik(shoulder[s], lerp(hand(a, s), hand(b, s), t), BODY.upperArm, BODY.foreArm, dir(chest, lerp(pole(a, 'e', s), pole(b, 'e', s), t))), shoulder[s]),
   );
   const legs = both((s) =>
     ik(hipJ[s], lerp(foot(a, s), foot(b, s), t), BODY.thigh, BODY.shank, dir(pelvis, lerp(pole(a, 'k', s), pole(b, 'k', s), t))),
@@ -235,5 +253,7 @@ export function solve(a: FullPose, b: FullPose, t: number): Skeleton {
     elbow: [arms[0].mid, arms[1].mid], wrist: [arms[0].end, arms[1].end],
     knee: [legs[0].mid, legs[1].mid], ankle: [legs[0].end, legs[1].end],
     heel: [feet[0].heel, feet[1].heel], toe: [feet[0].toe, feet[1].toe],
+    lift: [num('q'), mix(a.qL ?? a.q ?? 0, b.qL ?? b.q ?? 0, t)],
+    elbowWay: [arms[0].way, arms[1].way], kneeWay: [legs[0].way, legs[1].way],
   };
 }

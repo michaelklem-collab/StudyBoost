@@ -6,7 +6,8 @@ import { Area, Button, Card, Chips, Empty, Field, Head, IconButton, Input, List,
 import { confirmThat, toast } from '../ui/sheet.tsx';
 import { ChartCard, LineChart } from '../charts/charts.tsx';
 import { BodyMap } from '../body/map.tsx';
-import { Demo, Thumb } from '../figure/demo.tsx';
+import { Thumb } from '../figure/demo.tsx';
+import { Lesson } from '../figure/lesson.tsx';
 import { ExerciseLine, FilterBar, Grow, NO_FILTERS, useFiltered, type Filters } from './pickers.tsx';
 import { dateText, dayName } from './bits.tsx';
 import { addExercises, live, setText, show } from '../lib/live.ts';
@@ -36,9 +37,9 @@ export function ExercisePage() {
       <div className="flex flex-wrap gap-1.5"><Pill>{LEVEL_LABEL[e.level]}</Pill><Pill>{PATTERN_LABEL[e.pattern]}</Pill><Pill>{needsLabel(e.needs) || 'No equipment'}</Pill>{e.custom && <Pill tone="sun">Yours</Pill>}{pref?.hidden && <Pill icon={Ban}>Not suggested</Pill>}</div>
       <Segmented label="View" value={tab} onChange={setTab} options={[{ id: 'how', label: 'How to' }, { id: 'mine', label: 'My history' }]} />
       {tab === 'mine' ? <Mine e={e} /> : <>
-        {!e.custom && <Card pad={false} className="overflow-hidden"><Demo e={e} className="h-[min(26rem,58dvh)] p-2" /></Card>}
+        {!e.custom && <Lesson e={e} />}
         {l && <Button look="main" icon={Plus} onClick={() => { addExercises([e.id]); show(true); }}>Add to current workout</Button>}
-        {e.steps.length > 0 && <Card><Head title={e.custom ? 'Your notes' : 'Step by step'} /><ol className="grid gap-3">{e.steps.map((x, i) => <li key={i} className="flex gap-3"><span className="num grid size-7 shrink-0 place-items-center rounded-full bg-well text-sm font-semibold">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol></Card>}
+        {e.steps.length > 0 && <Card><Head title={e.custom ? 'Your notes' : 'All the steps'} /><ol className="grid gap-3">{e.steps.map((x, i) => <li key={i} className="flex gap-3"><span className="num grid size-7 shrink-0 place-items-center rounded-full bg-well text-sm font-semibold">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol></Card>}
         <Card><Head title="Muscles worked" /><div className="grid items-center gap-4 sm:grid-cols-2"><BodyMap level={level} height={230} label={`Works ${e.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}`} /><dl className="grid gap-3 text-sm"><div><dt className="text-ink2">Main</dt><dd className="font-medium">{e.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}</dd></div>{e.secondary.length > 0 && <div><dt className="text-ink2">Also working</dt><dd className="font-medium">{e.secondary.map((m) => MUSCLE_LABEL[m]).join(', ')}</dd></div>}<div><dt className="text-ink2">Good for</dt><dd className="font-medium">{e.goals.map((g) => GOAL_INFO[g].label).join(', ')}</dd></div></dl></div></Card>
         {e.mistakes.length > 0 && <Card><Head title="Common mistakes" icon={TriangleAlert} /><ul className="grid gap-2">{e.mistakes.map((m) => <li key={m} className="flex gap-2.5"><X size={17} className="mt-0.5 text-crit-t" aria-hidden />{m}</li>)}</ul></Card>}
         {e.tips.length > 0 && <Card><Head title="Tips" icon={Lightbulb} /><ul className="grid list-disc gap-2 pl-5 marker:text-ink3">{e.tips.map((m) => <li key={m}>{m}</li>)}</ul></Card>}

@@ -54,7 +54,7 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
     } },
     crossOriginEmbedderPolicy: false, strictTransportSecurity: config.APP_URL?.startsWith('https:') ? { maxAge: 31_536_000 } : false, referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
-  await app.register(compress, { threshold: 1024, encodings: ['br', 'gzip'] });
+  await app.register(compress, { threshold: 1024, encodings: ['br', 'gzip'], customTypes: /^text\/(?!event-stream)|(?:\+|\/)json(?:;|$)|(?:\+|\/)xml(?:;|$)|javascript|wasm|manifest|octet-stream/ }); // The last one is the 3D figure.
   app.addHook('onSend', async (_req, reply) => { void reply.header('permissions-policy', 'camera=(self), geolocation=(self), bluetooth=(self), screen-wake-lock=(self), microphone=(), payment=()'); });
 
   app.decorateRequest('user', null);
