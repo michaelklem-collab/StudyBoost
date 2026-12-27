@@ -79,7 +79,7 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
       if (!same) throw new Problem(403, 'wrong-origin', 'This request came from another site.');
     }
     req.user = await findUser(ctx, req);
-    if (!req.user && !route.public && req.routeOptions.url) throw new Problem(401, 'signed-out', 'Please sign in again.');
+    if (!req.user && !route.public && req.routeOptions.url) throw new Problem(401, 'signed-out', 'Please log in again.');
     return undefined;
   });
   await app.register(rateLimit, {

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Copy, Dumbbell, Flag, HandHeart, Lock, MessageCircle, MoreHorizontal, Plus, Settings2, Trash2, Trophy, UserPlus, UserRoundX, UsersRound } from 'lucide-react';
-import { BADGES, newId, startOfWeek, WEEKDAYS_SHORT, type CommentView, type FriendView, type GroupView, type InboxItem, type Person, type PostView, type SocialProfile } from '@tensile/core';
+import { BADGES, newId, startOfWeek, WEEKDAYS_SHORT, type CommentView, type FriendView, type GroupView, type InboxItem, type Person, type PersonView, type PostView, type SocialProfile } from '@tensile/core';
 import { CHALLENGE_KINDS, DAILY_CAP, type ChallengeKind } from '@tensile/core/api.ts';
 import { Area, Button, Card, cx, Empty, Field, Head, IconButton, Input, List, Meter, Note, Page, Pill, Row, Select, Spinner, Stepper, Toggle } from '../ui/kit.tsx';
 import { confirmThat, Sheet, toast } from '../ui/sheet.tsx';
 import { iconFor } from '../ui/icons.tsx';
+import { Avatar } from '../ui/avatar.tsx';
 import { bodyText } from './share.tsx';
 import { dateText } from './bits.tsx';
 import { del, get, post, problemText, putTo } from '../lib/api.ts';
@@ -23,14 +24,14 @@ function useLoad<T>(path: string | null) {
 }
 const say = (e: unknown) => toast(problemText(e), { bad: true });
 const ago = (at: number, now: number) => { const m = Math.max(0, Math.round((now - at) / 60_000)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
-const Face = ({ p, size = 40 }: { p: Person; size?: number }) => <span className="grid shrink-0 place-items-center rounded-full bg-well font-semibold" style={{ width: size, height: size }} aria-hidden>{p.name[0]?.toUpperCase()}</span>;
+const Face = ({ p, size = 40 }: { p: Person; size?: number }) => <Link to={`/community/people/${p.id}`} aria-label={`${p.name}’s profile`} className="press shrink-0 rounded-full"><Avatar name={p.name} id={p.id} size={size} /></Link>;
 
 /** Everything social sits behind an account and a deliberate opt-in. */
 function Gate({ title, back, children }: { title: string; back: string; children: React.ReactNode }) {
-  const { me } = session.use(); const s = social.use(); const [err, setErr] = useState(''); useEffect(() => { if (me) loadSocial().catch((e) => setErr(problemText(e))); }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { me } = session.use(); const s = social.use(); const loc = useLocation(); const here = encodeURIComponent(loc.pathname + loc.search); const [err, setErr] = useState(''); useEffect(() => { if (me) loadSocial().catch((e) => setErr(problemText(e))); }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (__PAGE__) return <Page title={title} back={back}><Card><Empty icon={UsersRound} title="Community needs the full app">Friends, partners, groups and shared challenges run on the app’s server, so they aren’t part of this preview.</Empty></Card></Page>;
   if (!SERVER) return <Page title={title} back={back}><Card><Empty icon={UsersRound} title="Not part of this app">This version keeps everything on your phone, so there is no community in it.</Empty></Card></Page>;
-  if (!me) return <Page title={title} back={back}><Card><Empty icon={UsersRound} title="Train alongside people you know" action={<Button look="main" to="/you/account">Sign in or create an account</Button>}>Completely optional. Everything else works without it.</Empty></Card></Page>;
+  if (!me) return <Page title={title} back={back}><Card><Empty icon={UsersRound} title="Train alongside people you know" action={<><Button look="main" to={`/signup?next=${here}`}>Sign up</Button><Button to={`/login?next=${here}`}>Log in</Button></>}>Completely optional. Everything else works without it.</Empty></Card></Page>;
   if (err && !s) return <Page title={title} back={back}><Note tone="bad" action={<Button size="sm" onClick={() => loadSocial().then(() => setErr('')).catch(say)}>Retry</Button>}>{err}</Note></Page>; if (!s) return <Page title={title} back={back}><div className="py-16 text-center"><Spinner /></div></Page>;
   if (!s.profile) return <Page title="Join the community" back={back}><Card><ul className="grid gap-2.5 text-ink2"><li>You’re private. Nobody can find you unless you share your invite link or choose to be findable.</li><li>Nothing is posted unless you post it.</li><li>There are no leaderboards, and no posts about body weight or shape.</li></ul><p className="mt-4 text-sm text-ink2">There’s no tolerance for abuse or objectionable posts. By joining you agree to the <Link to="/terms" className="underline">terms and community rules</Link>.</p></Card><ProfileForm minor={s.minor} /></Page>; return <>{children}</>;
 }
@@ -84,6 +85,17 @@ function People() {
     {of('outgoing').length > 0 && <Card><Head title="Asked" /><List>{of('outgoing').map((p) => <Row key={p.id} lead={<Face p={p} />} title={p.name} end={<Button size="sm" onClick={() => void act(() => del(`/social/friends/${p.id}`))}>Cancel</Button>} />)}</List></Card>}
     <Card className="grid gap-4"><Head title="Invite someone" note="Anyone with this link can send you a request" /><Button icon={Copy} look="main" onClick={async () => { if (native) try { await shareText(url); return; } catch { /* Copy it instead. */ } toast((await copy(url)) ? 'Invite link copied' : url); }}>{native ? 'Send my invite link' : 'Copy my invite link'}</Button><Button size="sm" look="ghost" onClick={() => void act(() => post('/social/invite').then(loadSocial), 'Old link switched off')}>Make a new link</Button><form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); get<{ person: FriendView | null }>(`/social/find?handle=${encodeURIComponent(h)}`).then((r) => setFound(r.person)).catch(say); }}><div className="flex-1"><Field label="Or look up a username">{(a) => <Input {...a} autoCapitalize="none" value={h} onChange={(e) => setH(e.target.value)} />}</Field></div><Button type="submit" disabled={h.length < 3}>Find</Button></form></Card><Blocks /><Note icon={Lock}>Partners see which days you planned and trained this week. Nothing else, and only once you both agree.</Note>
     {menu && <Sheet open onClose={() => setMenu(null)} title={menu.name}><List><Row icon={UserRoundX} title="Remove friend" chevron={false} onClick={() => { void act(() => del(`/social/friends/${menu.id}`), 'Removed'); setMenu(null); }} /><Row icon={Flag} title="Report or block" onClick={() => { setMenu(null); setTimeout(() => setMore(menu), 200); }} /></List></Sheet>}{more && <Options open onClose={() => setMore(null)} kind="person" id={more.id} who={more} mine={false} onGone={load} />}</Page>;
+}
+export const PersonPage = () => <Gate title="Profile" back="/community"><Someone /></Gate>;
+/** Another person's page: what they chose to say about themselves, and the posts you can already see. */
+function Someone() {
+  const { id = '' } = useParams(); const { d, err, load } = useLoad<PersonView>(`/social/people/${encodeURIComponent(id)}`); const { me } = session.use(); const [menu, setMenu] = useState(false); const go = useNavigate(); const act = async (f: () => Promise<unknown>, text: string) => { try { await f(); toast(text); load(); void loadSocial(); } catch (e) { say(e); } };
+  if (!d) return <Page title="Profile" back="/community">{err ? <Card><Empty icon={UsersRound} title="Can’t show this profile">{err}</Empty></Card> : <div className="py-16 text-center"><Spinner /></div>}</Page>;
+  const p = d.person; const mine = p.id === me?.id; const first = p.name.split(' ')[0];
+  return <Page title={p.name} back="/community" action={!mine && <IconButton icon={MoreHorizontal} label={`Options for ${p.name}`} onClick={() => setMenu(true)} />}><Card><div className="flex items-center gap-4"><Avatar name={p.name} id={p.id} size={76} /><div className="min-w-0"><p className="truncate font-semibold">@{p.handle}</p><p className="text-sm text-ink2">Here since {new Date(d.joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>{p.state === 'friend' && <p className="mt-1.5"><Pill tone="fuel">{p.partner?.mine && p.partner.theirs ? 'Training partners' : 'Friends'}</Pill></p>}</div></div>{p.bio && <p className="mt-4 text-[1.0625rem]">{p.bio}</p>}
+      {d.groups.length > 0 && <p className="mt-3 text-sm text-ink2">You’re both in {d.groups.map((g, i) => <span key={g.id}>{i ? ', ' : ''}<Link className="underline" to={`/community/groups/${g.id}`}>{g.name}</Link></span>)}.</p>}
+      {p.state === 'incoming' && <div className="mt-4 flex gap-2"><Button look="main" onClick={() => void act(() => post('/social/friends', { id: p.id }), 'You’re now friends')}>Accept request</Button><Button onClick={() => { del(`/social/friends/${p.id}`).then(() => { void loadSocial(); void go('/community/friends', { replace: true }); }).catch(say); }}>Decline</Button></div>}{p.state === 'outgoing' && <p className="mt-4 text-sm text-ink2">You’ve asked to be friends.</p>}{p.state === 'none' && !mine && <p className="mt-4 text-sm text-ink2">To become friends, ask {first} for an invite link.</p>}{mine && <div className="mt-4"><Button to="/you">See my full profile</Button></div>}</Card>
+    <Feed path={`/social/feed?by=${encodeURIComponent(p.id)}`} empty={mine ? 'Things you post show up here.' : `Nothing from ${first} that you can see yet.`} />{menu && <Options open onClose={() => setMenu(false)} kind="person" id={p.id} who={p} mine={false} onGone={() => void go('/community', { replace: true })} />}</Page>;
 }
 export function GroupPage() { return <Gate title="Group" back="/community"><Group /></Gate>; }
 function Group() {

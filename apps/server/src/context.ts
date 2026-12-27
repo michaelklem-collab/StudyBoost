@@ -5,7 +5,7 @@ import type { Hub } from './hub.ts';
 import type { Mailer } from './mail.ts';
 import type { Pusher } from './push.ts';
 
-export interface User { id: string; email: string; name: string; birthYear: number; createdAt: number; premiumUntil: number; session: string }
+export interface User { id: string; email: string; name: string; birthYear: number; createdAt: number; premiumUntil: number; recovery: boolean; session: string }
 
 export interface Ctx {
   config: Config;

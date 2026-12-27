@@ -47,6 +47,38 @@ describe('accounts', () => {
     expect(rows.some((r) => Object.values(c.cookies).includes(r.token_hash))).toBe(false);
   });
 
+  it('gets back in with the recovery code, once', async () => {
+    const c = s.guest(); const old = { email: 'rec@example.com', password: 'a long password' };
+    const made = (await c.post('/api/auth/register', { ...old, name: 'Rec', birthYear: 1990 })).body;
+    expect(made.recovery).toMatch(/^[A-Z2-9]{16}$/); expect(made.me.recovery).toBe(true);
+    const [u] = await s.db.query('select recovery from users where email = $1', [old.email]);
+    expect(u!.recovery).not.toContain(made.recovery);
+    const d = s.guest(); const next = 'another long password';
+    expect((await d.post('/api/auth/recover', { email: old.email, code: 'AAAA-BBBB-CCCC-DDDD', password: next })).body.error).toBe('wrong-code');
+    expect((await d.post('/api/auth/recover', { email: 'nobody@example.com', code: made.recovery, password: next })).body.error).toBe('wrong-code');
+    expect((await d.post('/api/auth/recover', { email: old.email, code: 'short', password: next })).body.fields.code).toBeTruthy();
+    // Typed with dashes and in small letters.
+    const r = await d.post('/api/auth/recover', { email: old.email, code: made.recovery.toLowerCase().match(/.{4}/g).join('-'), password: next });
+    expect(r.status).toBe(200); expect(r.body.recovery).not.toBe(made.recovery);
+    expect((await d.get('/api/auth/me')).body.me.email).toBe(old.email);
+    // Everyone else is signed out, and the old code and password are finished.
+    expect((await c.get('/api/auth/me')).body.me).toBeNull();
+    expect((await c.post('/api/auth/recover', { email: old.email, code: made.recovery, password: next })).status).toBe(401);
+    expect((await c.post('/api/auth/login', old)).status).toBe(401);
+    expect((await d.post('/api/auth/recovery', { password: 'not it' })).status).toBe(403);
+    const again = await d.post('/api/auth/recovery', { password: next });
+    expect(again.body.recovery).toMatch(/^[A-Z2-9]{16}$/); expect(again.body.recovery).not.toBe(r.body.recovery);
+    expect((await d.get('/api/auth/export')).body.account).not.toHaveProperty('recovery');
+  });
+
+  it('changes a name and email, with the password', async () => {
+    const a = await s.person('Deet'); const b = await s.person('Taken'); const mail = (await b.get('/api/auth/me')).body.me.email; const password = 'correct horse battery';
+    expect((await a.post('/api/auth/details', { name: 'New', email: 'new@example.com', password: 'wrong' })).status).toBe(403);
+    expect((await a.post('/api/auth/details', { name: 'New', email: mail, password })).body.fields.email).toBeTruthy();
+    expect((await a.post('/api/auth/details', { name: 'New', email: 'New@example.com', password })).body.me).toMatchObject({ name: 'New', email: 'new@example.com' });
+    expect((await s.guest().post('/api/auth/login', { email: 'new@example.com', password })).status).toBe(200);
+  });
+
   it('blocks guessing', async () => {
     const c = s.guest();
     let last = 0;

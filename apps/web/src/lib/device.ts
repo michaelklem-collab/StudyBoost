@@ -59,4 +59,12 @@ export async function shrink(file: Blob, max = 1400, quality = 0.84): Promise<Bl
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); img.close();
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('That picture couldn’t be read.'))), 'image/jpeg', quality));
 }
+/** A small square cut from the middle of a picture, as text that fits in a profile. */
+export async function squarePicture(file: Blob, side = 256): Promise<string> {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('That picture couldn’t be opened. Try a JPEG or PNG.'); });
+  const w = Math.min(img.width, img.height); const c = document.createElement('canvas'); c.width = c.height = side; const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, side, side);
+  g.drawImage(img, (img.width - w) / 2, (img.height - w) / 2, w, w, 0, 0, side, side); img.close();
+  for (const q of [0.85, 0.7, 0.5]) { const url = c.toDataURL('image/jpeg', q); if (url.startsWith('data:image/jpeg') && url.length < 58_000) return url; }
+  throw new Error('That picture couldn’t be made small enough. Try another.');
+}
 export const base64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };

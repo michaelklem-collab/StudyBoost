@@ -4,6 +4,8 @@ declare const __FILES__: { url: string; rev: string }[];
 declare const __BUILD__: string;
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `app-${__BUILD__}`;
+/** Large files most people never need. They are kept from the first time they are used. */
+const LATER = new Set(['/data/dishes.bin']);
 
 sw.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
@@ -12,6 +14,7 @@ sw.addEventListener('install', (e) => e.waitUntil((async () => {
   await Promise.all(__FILES__.map(async ({ url, rev }) => {
     const key = `${url}?rev=${rev}`;
     for (const o of old) { const hit = await o.match(key); if (hit) { await cache.put(key, hit); return; } }
+    if (LATER.has(url)) return;
     const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(url);
     await cache.put(key, r);
   }));
@@ -25,7 +28,13 @@ sw.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
   const path = REV.has(u.pathname) ? u.pathname : e.request.mode === 'navigate' ? '/' : undefined;
   if (path === undefined) return;
-  e.respondWith((async () => (await (await caches.open(CACHE)).match(`${path}?rev=${REV.get(path)}`)) ?? fetch(e.request))());
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE); const key = `${path}?rev=${REV.get(path)}`;
+    const hit = await cache.match(key); if (hit) return hit;
+    const r = await fetch(e.request);
+    if (r.ok && LATER.has(path)) await cache.put(key, r.clone()).catch(() => undefined);
+    return r;
+  })());
 });
 
 sw.addEventListener('push', (e) => {

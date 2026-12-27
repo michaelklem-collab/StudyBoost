@@ -89,4 +89,6 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   ],
   // Whether a subscription stops at the end of the paid period instead of renewing.
   ['alter table users add column premium_ends boolean not null default false'],
+  // A one-time code for getting back in. Only its hash is kept.
+  ['alter table users add column recovery text'],
 ];

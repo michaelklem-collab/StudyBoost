@@ -1,8 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Bell, CloudOff, Eye, EyeOff, Lightbulb, Plus, SlidersHorizontal, Sparkles, Target } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, CloudOff, Eye, EyeOff, Lightbulb, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Link } from 'react-router';
 import { addDays, formatMinutes, goalProgress, patterns, plateBalance, quietGroups, recentPrs, MUSCLE_GROUPS, STARTERS, totals } from '@tensile/core';
 import { cues } from '@tensile/core/motion/teach.ts';
 import { Button, Card, Empty, Head, IconButton, List, Meter, More, Note, Page, Row, type Tone } from '../ui/kit.tsx';
+import { Avatar } from '../ui/avatar.tsx';
 import { Sheet } from '../ui/sheet.tsx';
 import { Ring } from '../charts/charts.tsx';
 import { CheckinSheet, dateText, HabitRow, ReadyWhy, useReadiness, Water, WeekStrip } from './bits.tsx';
@@ -11,7 +13,8 @@ import { FollowRow } from './posters.tsx';
 import { Thumb } from '../figure/demo.tsx';
 import { mealNow } from '../lib/plan.ts';
 import { dropSample, hasSample, setSettings, useAll, useOne, useProfile, useSettings } from '../lib/store.ts';
-import { syncState } from '../lib/session.ts';
+import { session, syncState } from '../lib/session.ts';
+import { SERVER } from '../lib/where.ts';
 import { useData, useFmt, useLibrary, useMedia, useTargets, useToday } from '../lib/use.ts';
 
 function Ready() {
@@ -67,11 +70,14 @@ export function Today() {
   const cols = wide ? [shown.filter((_, i) => i % 2 === 0), shown.filter((_, i) => i % 2 === 1)] : [shown];
   return (
     <Page wide title={`${hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${p.name ? `, ${p.name}` : ''}`} sub={dateText(t, { weekday: 'long', day: 'numeric', month: 'long' })}
-      action={<>{sync.state === 'offline' && <span title="Offline. Changes sync when you’re back." className="grid size-11 place-items-center text-ink3"><CloudOff size={19} aria-label="Offline" /></span>}<IconButton icon={SlidersHorizontal} label="Customise this screen" onClick={() => setEdit(true)} /><IconButton icon={Sparkles} label="Coach" to="/coach" className="lg:hidden" /><IconButton icon={Bell} label="Notifications" to="/you/notifications" className="hidden xs:grid" /><ButtonAvatar name={p.name} /></>}>
+      action={<>{sync.state === 'offline' && <span title="Offline. Changes sync when you’re back." className="grid size-11 place-items-center text-ink3"><CloudOff size={19} aria-label="Offline" /></span>}<IconButton icon={SlidersHorizontal} label="Customise this screen" onClick={() => setEdit(true)} /><IconButton icon={Sparkles} label="Coach" to="/coach" className="lg:hidden" /><IconButton icon={Bell} label="Notifications" to="/you/notifications" className="hidden xs:grid" /><Me name={p.name} photo={p.photo} /></>}>
       {hasSample() && <div data-sample><Note icon={Eye} action={<Button size="sm" look="main" onClick={() => void dropSample()}>Start my own</Button>}>You’re looking at made-up sample data. Nothing here is synced or shared.</Note></div>}
+      <Keep />
       <div className="grid items-start gap-4 lg:grid-cols-2">{cols.map((c, i) => <div key={i} className="grid min-w-0 gap-4">{c.map((id, j) => <div key={id} className="min-w-0 animate-rise empty:hidden" style={{ animationDelay: `${j * 45}ms` }}>{CARDS[id]!.el()}</div>)}</div>)}</div>
       <Sheet open={edit} onClose={() => setEdit(false)} title="Customise Today"><List>{order.map((id, i) => { const off = s.hiddenCards.includes(id); const n = CARDS[id]!.name; return <div key={id} className="flex min-h-13 items-center"><span className={off ? 'flex-1 text-ink3' : 'flex-1 font-medium'}>{n}</span><IconButton icon={ArrowUp} size={18} label={`Move ${n} up`} disabled={i === 0} onClick={() => move(i, -1)} /><IconButton icon={ArrowDown} size={18} label={`Move ${n} down`} disabled={i === order.length - 1} onClick={() => move(i, 1)} /><IconButton icon={off ? EyeOff : Eye} size={18} label={off ? `Show ${n}` : `Hide ${n}`} onClick={() => setSettings({ hiddenCards: off ? s.hiddenCards.filter((x) => x !== id) : [...s.hiddenCards, id] })} /></div>; })}</List></Sheet>
     </Page>
   );
 }
-export const ButtonAvatar = ({ name }: { name: string }) => <Button to="/you" aria-label="You: profile, goals and settings" className="size-10 min-h-0 px-0 lg:hidden">{name ? name[0]!.toUpperCase() : <Target size={18} aria-hidden />}</Button>;
+const Me = ({ name, photo }: { name: string; photo: string | undefined }) => <Link to="/you" aria-label="You: profile, goals and settings" className="press grid size-11 place-items-center rounded-full lg:hidden"><Avatar name={name} photo={photo} size={38} /></Link>;
+/** Offered once, after setup. Closing it is remembered on every device. */
+function Keep() { const { me, ready } = session.use(); const s = useSettings(); if (!SERVER || !ready || me || hasSample() || s.hiddenCards.includes('account')) return null; return <Card className="flex flex-wrap items-center gap-x-4 gap-y-3"><div className="min-w-52 flex-1"><p className="font-semibold">Keep your progress safe</p><p className="text-sm text-ink2">Everything is on this device only. A free account backs it up.</p></div><div className="flex gap-1.5"><Button size="sm" look="main" to="/signup">Sign up</Button><Button size="sm" to="/login">Log in</Button><IconButton icon={X} size={18} label="Not now" onClick={() => setSettings({ hiddenCards: [...s.hiddenCards, 'account'] })} /></div></Card>; }

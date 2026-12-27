@@ -29,7 +29,7 @@ export const aiState = (): AiState => {
   if (__PAGE__) return pageAi.get() ? { ready: true, photos: pageAi.get()!.images, reason: '' } : { ready: false, photos: false, reason: 'Claude isn’t available in this view, so the built-in coach answers.' };
   if (!SERVER) return { ready: false, photos: false, reason: 'This is the built-in coach. It works from your own logs, on your phone.' };
   if (!features().ai) return { ready: false, photos: false, reason: 'AI isn’t set up on this server yet, so the built-in coach answers.' };
-  if (!session.get().me) return { ready: false, photos: false, reason: 'Sign in to use the AI coach.', fix: 'sign-in' };
+  if (!session.get().me) return { ready: false, photos: false, reason: 'Log in to use the AI coach.', fix: 'sign-in' };
   return { ready: true, photos: true, reason: '' };
 };
 export const useAi = (): AiState => { session.use(); pageAi.use(); return aiState(); };
@@ -41,7 +41,7 @@ const context = () => coachContext(data(), today(), Date.now());
 const pageError = (e: unknown) => {
   const { code } = (e ?? {}) as { code?: string };
   if (code === 'cancelled') return new ApiFail(0, 'cancelled', '');
-  const say: Record<string, string> = { not_granted: 'Claude wasn’t allowed for this page, so only the built-in coach can answer.', sampling_disabled: 'Claude isn’t available for this account.', rate_limited: 'You’ve reached a Claude usage limit. Try again later.', session_expired: 'Sign in to Claude again to carry on.', refused: 'Claude declined to answer that. Try asking in a different way.', image_rejected: 'That picture couldn’t be used. Try a JPEG or PNG.', invalid_json: 'The answer came back garbled. Try again.' };
+  const say: Record<string, string> = { not_granted: 'Claude wasn’t allowed for this page, so only the built-in coach can answer.', sampling_disabled: 'Claude isn’t available for this account.', rate_limited: 'You’ve reached a Claude usage limit. Try again later.', session_expired: 'Log in to Claude again to carry on.', refused: 'Claude declined to answer that. Try asking in a different way.', image_rejected: 'That picture couldn’t be used. Try a JPEG or PNG.', invalid_json: 'The answer came back garbled. Try again.' };
   if (code === 'not_granted' || code === 'sampling_disabled') pageAi.set(null);
   return new ApiFail(502, code ?? 'ai-down', say[code ?? ''] ?? 'Claude couldn’t answer just now. Try again.');
 };

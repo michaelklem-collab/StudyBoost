@@ -73,6 +73,16 @@ describe('friends', () => {
     s.clock.t += 14 * 86_400_000;
     expect((await see()).week).toBeUndefined();
   });
+  it('shows someone’s page only to people who know them', async () => {
+    const a = await member('Pat', { bio: 'Early runs' }); const b = await member('Quinn'); const c = await member('Stranger');
+    await befriend(a, b); await note(a, 'A run'); await note(b, 'A swim');
+    const r = await b.get(`/api/social/people/${a.id}`);
+    expect(r.body).toMatchObject({ person: { name: 'Pat', bio: 'Early runs', state: 'friend' }, groups: [] }); expect(r.body.joined).toBeGreaterThan(0);
+    expect((await feed(b, `?by=${a.id}`)).map((p) => p.text)).toEqual(['A run']);
+    expect((await c.get(`/api/social/people/${a.id}`)).status).toBe(404); expect(await feed(c, `?by=${a.id}`)).toEqual([]);
+    expect((await a.get(`/api/social/people/${a.id}`)).status).toBe(200);
+    await a.post(`/api/social/blocks/${b.id}`); expect((await b.get(`/api/social/people/${a.id}`)).status).toBe(404);
+  });
   it('blocking hides both people from each other everywhere', async () => {
     const [a, b, c] = [await member('Bly', { findable: true }), await member('Cyr'), await member('Dee')];
     await befriend(a, b); await befriend(a, c); await befriend(b, c);

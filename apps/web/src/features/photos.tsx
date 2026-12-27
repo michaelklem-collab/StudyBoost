@@ -8,7 +8,7 @@ import { addPhoto, changePhoto, dropPhoto, POSES, POSE_LABEL, usePhotos, type Ph
 import { setSettings, useSettings } from '../lib/store.ts';
 import { find, isMinor, plural, useData, useToday } from '../lib/use.ts';
 import { dateText, dayName } from './bits.tsx';
-import { FilePick } from './food-add.tsx';
+import { FilePick } from './food-bits.tsx';
 
 const useUrl = (b: Blob | undefined) => { const [url, set] = useState(''); useEffect(() => { if (!b) { set(''); return undefined; } const u = URL.createObjectURL(b); set(u); return () => URL.revokeObjectURL(u); }, [b]); return url; };
 const Shot = ({ p, className }: { p: Photo; className?: string }) => { const url = useUrl(p.blob); return url ? <img src={url} alt={`${p.pose ? `${POSE_LABEL[p.pose]} photo` : 'Photo'} from ${dateText(p.day)}`} className={className} /> : <div className={className} />; };

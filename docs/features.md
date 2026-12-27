@@ -14,7 +14,7 @@
 | **Guided workouts** | Any planned session led one move at a time: warm-up, each set with the figure, cues and a voice, timed sets and rests that count themselves down, cool-down. The list view is one tap away | | |
 | **Programmes** | Generated from goal, level, recent training, what someone can do today, kit, days, time, likes, focus areas, what gets in the way, sore areas and a gentle option; says what each answer changed; adapts to results, effort, sleep and missed days; lighter weeks; swap anything | | |
 | **Technique library** | A 3D figure for every exercise that says what to do as it moves, goes through it step by step with a voice, and shows 137 of them done wrong next to right; choose who demonstrates; tips, easier and safer options | | Filmed video |
-| **Food** | 6,900 USDA foods, recipes, saved meals, 29 nutrients where data exists, water, day and week views, calories can be hidden | Barcodes and packaged foods from Open Food Facts (needs internet access from the server), USDA branded foods (key), meal photos and label reading (Claude) | |
+| **Food** | 6,900 USDA foods, recipes, saved meals, 29 nutrients where data exists, water, day and week views, calories can be hidden, food photos recognised on the device (about 2,000 dishes) with the picture kept in the diary | Barcodes and packaged foods from Open Food Facts (needs internet access from the server), USDA branded foods (key), amounts judged from a photo and label reading (Claude) | |
 | **Meals** | 69 recipes, week planner and grocery list by diet, allergy, budget and time, ingredient swaps | Claude suggestions | |
 | **Goals and habits** | Eight goal types, suggested goals sized to the person (sessions, reps or holds, lifts, distances, sleep; never weight or looks), a self-test, a plan across training, food, sleep and habits, milestones, habits without streak-shaming | | |
 | **Progress** | Consistency, strength trends, volume, records, badges, weekly report, progress photos kept only on the device, with a timer, line-up guide, reminder and then-and-now view | Report written by Claude | |
@@ -23,7 +23,7 @@
 | **Notifications** | Nine kinds, quiet hours, each optional, encrypted push on the website, scheduled by the phone itself in the iPhone and Android apps | | Push from the server to the phone apps |
 | **Integrations** | Bluetooth heart rate (Chrome and Edge, and the phone apps), Apple Health export file, GPX, TCX and FIT files, Strong and Hevy history, calendar file and feed, playlist links | | Live Apple Health, Health Connect, Garmin Connect, Fitbit, watch apps |
 | **iPhone and Android apps** | Same features as the website, with native reminders, rest-timer alerts, haptics, sharing, secure sign-in storage and a second copy of the logs. Works with or without a server | Store accounts, signing keys and a few decisions: see [release.md](release.md) | Watch apps, in-app purchases |
-| **Accounts** | Sign-up, devices, live sync, export, deletion | Password reset (SMTP) | Email verification, passkeys, two-step sign-in |
+| **Accounts** | Log in and sign up pages, a recovery code for lost passwords, changing name, email and password, a profile with picture, totals, goals and milestones, friends’ profiles, devices, live sync, export, deletion | Password reset by email (SMTP) | Email verification, passkeys, two-step sign-in |
 | **Payments** | None: everything is free | | The server can take subscriptions through Stripe, but the site has nothing to sell and no page for it |
 
 ## Not tested against the live service

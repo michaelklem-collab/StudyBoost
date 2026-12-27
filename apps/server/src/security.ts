@@ -22,6 +22,10 @@ export const newToken = (bytes = 32): string => randomBytes(bytes).toString('bas
 /** Only hashes of tokens are stored, so a copy of the database can't be used to sign in. */
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('base64url');
 
+/** Letters and digits that are hard to mix up when read aloud or copied by hand. */
+const CLEAR = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const newCode = (length: number): string => { let s = ''; while (s.length < length) for (const n of randomBytes(length)) if (n < 248 && s.length < length) s += CLEAR[n % 31]; return s; };
+
 /** A short label for the list of signed-in devices. The full browser string is not kept. */
 export function deviceName(ua = '', app = false): string {
   const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';

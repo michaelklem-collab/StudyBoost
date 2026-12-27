@@ -1,8 +1,8 @@
-import { changePasswordSchema, confirmSchema, forgotSchema, loginSchema, newId, registerSchema, resetSchema, type Me, type SessionInfo } from '@tensile/core';
+import { changePasswordSchema, confirmSchema, detailsSchema, forgotSchema, loginSchema, newId, recoverSchema, registerSchema, resetSchema, type Me, type SessionInfo } from '@tensile/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { isPremium, me, type Ctx, type Routes, type User } from '../context.ts';
 import { check, Problem } from '../problem.ts';
-import { deviceName, hashPassword, hashToken, newToken, verifyPassword } from '../security.ts';
+import { deviceName, hashPassword, hashToken, newCode, newToken, verifyPassword } from '../security.ts';
 import { cancelSubscription } from './billing.ts';
 
 const DAY = 86_400_000;
@@ -30,14 +30,14 @@ export async function findUser(ctx: Ctx, req: FastifyRequest): Promise<User | nu
   if (!token) return null;
   const hash = hashToken(token);
   const now = ctx.now();
-  const [r] = await ctx.db.query('select s.id as session, s.last_seen, u.id, u.email, u.name, u.birth_year, u.created_at, u.premium_until from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > $2', [hash, now]);
+  const [r] = await ctx.db.query('select s.id as session, s.last_seen, u.id, u.email, u.name, u.birth_year, u.created_at, u.premium_until, u.recovery is not null as recovery from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > $2', [hash, now]);
   if (!r) return null;
   if (now - r.last_seen > 3_600_000) await ctx.db.query('update sessions set last_seen = $2, expires_at = $3 where token_hash = $1', [hash, now, now + LIFETIME]);
-  return { id: r.id, email: r.email, name: r.name, birthYear: r.birth_year, createdAt: r.created_at, premiumUntil: r.premium_until, session: r.session };
+  return { id: r.id, email: r.email, name: r.name, birthYear: r.birth_year, createdAt: r.created_at, premiumUntil: r.premium_until, recovery: r.recovery, session: r.session };
 }
 
-const view = (ctx: Ctx, u: User): Me => ({ id: u.id, email: u.email, name: u.name, premium: isPremium(ctx, u), createdAt: u.createdAt });
-// Counted by address even when signed in, so having many accounts doesn't buy more guesses.
+const view = (ctx: Ctx, u: User): Me => ({ id: u.id, email: u.email, name: u.name, premium: isPremium(ctx, u), createdAt: u.createdAt, recovery: u.recovery });
+// Counted by address even when logged in, so having many accounts doesn't buy more guesses.
 const strict = (max: number, timeWindow: string) => ({ public: true, rateLimit: { max, timeWindow, keyGenerator: (req: FastifyRequest) => req.ip } });
 
 export const authRoutes: Routes = (app, ctx) => {
@@ -46,7 +46,7 @@ export const authRoutes: Routes = (app, ctx) => {
   const decoy = hashPassword(newToken(), config.SCRYPT_LOG_N);
   const load = async (id: string, session: string): Promise<User> => {
     const [u] = await db.query('select * from users where id = $1', [id]);
-    return { id: u!.id, email: u!.email, name: u!.name, birthYear: u!.birth_year, createdAt: u!.created_at, premiumUntil: u!.premium_until, session };
+    return { id: u!.id, email: u!.email, name: u!.name, birthYear: u!.birth_year, createdAt: u!.created_at, premiumUntil: u!.premium_until, recovery: u!.recovery !== null, session };
   };
   const enter = async (req: FastifyRequest, reply: FastifyReply, id: string) => { const { session, token } = await signIn(ctx, req, reply, id); return { me: view(ctx, await load(id, session)), ...(token ? { token } : {}) }; };
   const confirm = async (id: string, password: string) => {
@@ -57,10 +57,11 @@ export const authRoutes: Routes = (app, ctx) => {
   app.post('/api/auth/register', { config: strict(10, '1 hour') }, async (req, reply) => {
     const b = check(registerSchema, req.body);
     if (new Date(ctx.now()).getUTCFullYear() - b.birthYear <= config.MIN_AGE) throw new Problem(403, 'too-young', `Accounts are for people over ${config.MIN_AGE}. We only ask for your birth year, so if you turned ${config.MIN_AGE} this year you can sign up from January.`, { birthYear: `You need to be over ${config.MIN_AGE}.` });
-    const id = newId();
-    const made = await db.query('insert into users (id, email, name, password, birth_year, created_at) values ($1, $2, $3, $4, $5, $6) on conflict (email) do nothing returning id', [id, b.email, b.name, await hashPassword(b.password, config.SCRYPT_LOG_N), b.birthYear, ctx.now()]);
-    if (!made.length) throw new Problem(409, 'email-taken', 'There is already an account with this email. Sign in instead?', { email: 'This email already has an account.' });
-    return enter(req, reply, id);
+    const id = newId(); const recovery = newCode(16);
+    const made = await db.query('insert into users (id, email, name, password, birth_year, created_at, recovery) values ($1, $2, $3, $4, $5, $6, $7) on conflict (email) do nothing returning id', [id, b.email, b.name, await hashPassword(b.password, config.SCRYPT_LOG_N), b.birthYear, ctx.now(), hashToken(recovery)]);
+    if (!made.length) throw new Problem(409, 'email-taken', 'There is already an account with this email. Log in instead?', { email: 'This email already has an account.' });
+    // Shown once. After this, only its hash exists.
+    return { ...(await enter(req, reply, id)), recovery };
   });
 
   app.post('/api/auth/login', { config: strict(10, '10 minutes') }, async (req, reply) => {
@@ -118,6 +119,40 @@ export const authRoutes: Routes = (app, ctx) => {
     });
     await ctx.hub.cut(user);
     return enter(req, reply, user);
+  });
+
+  /** Choosing a new password with the recovery code. The code is used up, and a new one takes its place. */
+  app.post('/api/auth/recover', { config: strict(10, '1 hour') }, async (req, reply) => {
+    const b = check(recoverSchema, req.body);
+    const password = await hashPassword(b.password, config.SCRYPT_LOG_N); const recovery = newCode(16);
+    const user = await db.tx(async (q) => {
+      const [u] = await q.query('update users set password = $3, recovery = $4 where email = $1 and recovery = $2 returning id', [b.email, hashToken(b.code), password, hashToken(recovery)]);
+      if (!u) throw new Problem(401, 'wrong-code', 'That email and recovery code don’t match. Each code works once, and making a new one replaces the old one.');
+      await q.query('delete from sessions where user_id = $1', [u.id]);
+      await q.query('delete from password_resets where user_id = $1', [u.id]);
+      return u.id as string;
+    });
+    await ctx.hub.cut(user);
+    return { ...(await enter(req, reply, user)), recovery };
+  });
+
+  /** Swaps the recovery code for a new one, for anyone who has lost theirs. */
+  app.post('/api/auth/recovery', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+    const u = me(req); const recovery = newCode(16);
+    await confirm(u.id, check(confirmSchema, req.body).password);
+    await db.query('update users set recovery = $2 where id = $1', [u.id, hashToken(recovery)]);
+    return { recovery, me: view(ctx, await load(u.id, u.session)) };
+  });
+
+  app.post('/api/auth/details', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+    const u = me(req); const b = check(detailsSchema, req.body);
+    await confirm(u.id, b.password);
+    const taken = () => new Problem(409, 'email-taken', 'Another account uses this email.', { email: 'Another account uses this email.' });
+    if ((await db.query('select 1 as x from users where email = $1 and id <> $2', [b.email, u.id])).length) throw taken();
+    try { await db.query('update users set email = $2, name = $3 where id = $1', [u.id, b.email, b.name]); } catch (e) { if ((e as { code?: string }).code === '23505') throw taken(); throw e; }
+    // A reset link sent to the old address must not work any more.
+    if (b.email !== u.email) await db.query('delete from password_resets where user_id = $1', [u.id]);
+    return { me: view(ctx, await load(u.id, u.session)) };
   });
 
   app.get('/api/auth/sessions', async (req): Promise<{ sessions: SessionInfo[] }> => {

@@ -1,13 +1,14 @@
 /** A few lines over IndexedDB. Everything is best effort: private windows and some browsers refuse storage. */
-type StoreName = 'records' | 'outbox' | 'kv' | 'photos' | 'track';
+type StoreName = 'records' | 'outbox' | 'kv' | 'photos' | 'meals' | 'track';
 
 let opening: Promise<IDBDatabase | null> | undefined;
 const open = (): Promise<IDBDatabase | null> => (opening ??= new Promise((resolve) => {
   try {
-    const r = indexedDB.open('app-data', 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open('app-data', 2);
+    r.onupgradeneeded = (e) => {
       const db = r.result;
-      db.createObjectStore('records'); db.createObjectStore('outbox'); db.createObjectStore('kv'); db.createObjectStore('photos'); db.createObjectStore('track', { autoIncrement: true });
+      if (e.oldVersion < 1) { db.createObjectStore('records'); db.createObjectStore('outbox'); db.createObjectStore('kv'); db.createObjectStore('photos'); db.createObjectStore('track', { autoIncrement: true }); }
+      db.createObjectStore('meals');
     };
     r.onsuccess = () => {
       const db = r.result;

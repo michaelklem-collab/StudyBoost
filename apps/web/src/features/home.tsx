@@ -21,7 +21,7 @@ import train from '../assets/site/train.webp';
 const MOVES = [['back-squat', 'Squat'], ['kettlebell-swing', 'Swing'], ['pull-up', 'Pull-up'], ['push-up', 'Push-up']] as const;
 const PANELS = [
   { name: 'Train', img: train, bg: '#f0713c', title: 'Walk in knowing what to do', text: 'A plan for every day, built from your goal, your kit and what you can do now. The figure leads each set, and the plan changes when you miss a session, sleep badly or get stronger.' },
-  { name: 'Fuel', img: fuel, bg: '#23b394', title: 'Eat with a plan, not a rulebook', text: '6,900 foods, 69 recipes and a week planner that writes the grocery list. You can hide calories altogether.' },
+  { name: 'Fuel', img: fuel, bg: '#23b394', title: 'Eat with a plan, not a rulebook', text: 'Take a picture of your plate and it names the dish. Plus 6,900 foods, 69 recipes and a week planner that writes the grocery list.' },
   { name: 'Recover', img: recover, bg: '#8f9df8', title: 'Know when to ease off', text: 'Sleep, soreness and stress add up to one readiness score, and you can see exactly how it was worked out.' },
   { name: 'Progress', img: progress, bg: '#e0ab3a', title: 'See what is changing', text: 'Strength trends, records, a weekly report, and progress photos that never leave your device. Nobody is ranked against anybody.' },
 ];
@@ -54,8 +54,8 @@ export function Home({ start, explore, busy }: { start: () => void; explore: () 
   return <div className="text-base">
     <header className="sticky top-0 z-30 border-b border-line bg-bg/80 pt-[var(--sat)] backdrop-blur-xl"><div className={cx(wide, 'flex min-h-16 items-center gap-1')}>
       <button type="button" onClick={() => scrollTo({ top: 0, behavior: 'smooth' })} aria-label={`${BRAND.name}, back to the top`} className="press mr-auto flex min-h-11 items-center"><Wordmark className="text-[1.35rem]" /></button>
-      <nav aria-label="Site" className="flex items-center">{([['along', 'Follow along'], ['learn', 'Learn a move'], ['features', 'What it does'], ['questions', 'Questions']] as const).map(([id, l]) => <button key={id} type="button" className={cx(top, 'hidden md:inline-flex')} onClick={() => jump(id)}>{l}</button>)}{SERVER && <Link to="/you/account" className="press inline-flex min-h-11 items-center rounded-full px-3.5 font-medium whitespace-nowrap text-ink2 hov:text-ink">{me ? 'My account' : 'Sign in'}</Link>}</nav>
-      <div className="ml-1"><Button look="main" size="sm" onClick={start}>Start</Button></div></div></header>
+      <nav aria-label="Site" className="flex items-center">{([['along', 'Follow along'], ['learn', 'Learn a move'], ['features', 'What it does'], ['questions', 'Questions']] as const).map(([id, l]) => <button key={id} type="button" className={cx(top, 'hidden md:inline-flex')} onClick={() => jump(id)}>{l}</button>)}{SERVER && <Link to={me ? '/you/account' : '/login'} className="press inline-flex min-h-11 items-center rounded-full px-3.5 font-medium whitespace-nowrap text-ink2 hov:text-ink">{me ? 'My account' : 'Log in'}</Link>}</nav>
+      <div className="ml-1">{SERVER && !me ? <Button look="main" size="sm" to="/signup">Sign up</Button> : <Button look="main" size="sm" onClick={start}>Start</Button>}</div></div></header>
     <main id="main">
       <div className="relative overflow-hidden"><div aria-hidden className="absolute inset-0 transition-colors duration-700" style={{ background: `radial-gradient(60% 75% at 72% 45%, color-mix(in oklab, var(--${HUES[move]}) 58%, var(--bg)), color-mix(in oklab, var(--${HUES[move]}) 12%, var(--bg)) 70%, var(--bg))`, maskImage: 'linear-gradient(#000 72%, #0000)' }} />
         <div className={cx(wide, 'relative grid items-center gap-2 pt-10 pb-10 lg:min-h-[min(50rem,calc(100dvh-4rem))] lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:py-6')}>
@@ -75,6 +75,8 @@ export function Home({ start, explore, busy }: { start: () => void; explore: () 
       <section id="questions" className={cx(wide, 'grid scroll-mt-20 gap-6 py-12 lg:grid-cols-[1fr_1.6fr] lg:gap-16 lg:py-20')}><h2 className={big} style={wideType}>Questions</h2><div className="border-b border-line2">
         <Ask q="What happens to my data?">{SERVER ? 'It is saved on your device. If you make an account, it is also kept on our server so your other devices stay in step. There are no ads and no trackers, and nothing is sold. You can export or delete all of it yourself.' : 'It is saved in this browser and nowhere else. There are no ads and no trackers. You can export or delete all of it yourself.'}</Ask>
         <Ask q="What does it cost?">Nothing. Everything here is free to use, and nothing is locked.</Ask>
+        {SERVER && <Ask q="Do I need an account?">No. Everything works without one and stays on your device. Sign up when you want a backup, a second device or friends to train with.</Ask>}
+        <Ask q="How do food photos work?">Take a picture and the app names the dish on your own device, without sending the photo anywhere. You check it, choose how much you had, and it goes in your diary. It can’t weigh food or spot allergens.</Ask>
         <Ask q="Do I need equipment?">No. Tell it what you have, even if that’s nothing, and it only suggests exercises you can do.</Ask>
         <Ask q="Does it work with my watch?">Not live. You can bring in an Apple Health export, GPX, TCX and FIT files from most watches, and your history from Strong or Hevy. A Bluetooth heart-rate strap connects directly in Chrome and Edge.</Ask>
         {!__PAGE__ && <Ask q="Can I have it on my phone?">Yes. Open this site in your phone’s browser and choose Add to Home Screen. It opens like an app and works without a connection.</Ask>}

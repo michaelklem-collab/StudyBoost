@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { register, setUp } from './helpers.ts';
+import { logIn, register, setUp } from './helpers.ts';
 
 /** The iPhone and Android builds in a browser. The phone's own features are stood in for by Capacitor's web versions. */
 const PORT = Number(process.env.E2E_PORT ?? 8099);
@@ -18,11 +18,7 @@ test.describe('with a server', () => {
     expect(await page.context().cookies(`http://localhost:${PORT}`)).toEqual([]);
 
     const web = await browser.newPage({ baseURL: `http://localhost:${PORT}` });
-    await web.goto('/you/account');
-    await web.getByRole('button', { name: 'I already have an account' }).click();
-    await web.getByLabel('Email').fill(email);
-    await web.getByLabel('Password').fill('correct horse battery');
-    await web.getByRole('button', { name: 'Sign in' }).click();
+    await logIn(web, email);
     await expect(web.getByRole('heading', { name: /^Good/ })).toBeVisible();
     await page.goto('/habits');
     await web.goto('/habits');
@@ -39,8 +35,8 @@ test.describe('with a server', () => {
     await expect(page.getByText('Community', { exact: true })).toBeVisible();
     await expect(page.getByText('Premium', { exact: true })).toHaveCount(0);
     await page.goto('/you/account');
-    await page.getByText('Sign out', { exact: true }).first().click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+    await page.getByText('Log out', { exact: true }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Log out' }).click();
     await expect(page.getByRole('button', { name: 'Get started' })).toBeVisible();
     expect(bad).toEqual([]);
   });
@@ -62,13 +58,14 @@ test.describe('without a server', () => {
     const bad = problems(page); const calls: string[] = [];
     page.on('request', (r) => { if (!r.url().startsWith(OFFLINE) && r.url().startsWith('http')) calls.push(r.url()); });
     await page.goto('/');
-    await expect(page.getByText('I already have an account')).toHaveCount(0);
+    for (const name of ['Log in', 'Sign up']) await expect(page.getByText(name, { exact: true })).toHaveCount(0);
     await setUp(page);
     await page.goto('/you');
     for (const name of ['Community', 'Premium', 'Back up and sync']) await expect(page.getByText(name, { exact: true })).toHaveCount(0);
     await page.goto('/fuel/add');
     await expect(page.getByRole('button', { name: 'Barcode' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Photo' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Photo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Label' })).toHaveCount(0);
     await page.goto('/you/privacy');
     await page.getByText('Privacy policy').click();
     await expect(page.getByText('There are no accounts.', { exact: false })).toBeVisible();

@@ -46,3 +46,29 @@ test('plans a week of meals and turns it into a grocery list', async ({ page }) 
   await page.goto('/fuel/groceries');
   await expect(page.getByRole('checkbox').first()).toBeVisible();
 });
+
+test('a food photo is recognised on the device, checked and kept in the diary', async ({ page }) => {
+  await setUp(page);
+  const sent: string[] = []; page.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
+  await page.goto('/fuel');
+  await page.getByRole('link', { name: 'Take a picture of your food' }).click();
+  // A made-up pattern stands in for a plate. The app may be unsure of it, and then it has to ask.
+  const picture = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d')!; const d = g.createImageData(192, 192); for (let y = 0, i = 0; y < 192; y++) for (let x = 0; x < 192; x++) { d.data[i++] = (x * 7 + y * 3) % 256; d.data[i++] = (x * y) % 256; d.data[i++] = (y * 5) % 256; d.data[i++] = 255; } g.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]!; });
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+  await expect(page.getByText(/Is it one of these|Couldn’t tell what that is|Counted as|Values from|No values for this dish/).first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: /Something else|Pick the food yourself|Add another food/ }).first().click();
+  await page.getByRole('dialog').getByRole('searchbox').fill('lasagna');
+  await page.getByRole('dialog').getByRole('button', { name: /Lasagna with meat/ }).first().click();
+  await expect(page.getByText('Values from Lasagna with meat')).toBeVisible();
+  await page.getByRole('radio', { name: 'Large' }).last().click();
+  await page.getByRole('button', { name: 'Looks right, save' }).click();
+  await expect(page).toHaveURL(/\/fuel$/);
+  await expect(page.getByText('Lasagna with meat').first()).toBeVisible();
+  const photo = page.getByRole('img', { name: / photo$/ });
+  await expect(photo).toBeVisible();
+  await page.reload();
+  await photo.click();
+  await page.getByRole('button', { name: 'Delete this photo' }).click();
+  await expect(photo).toHaveCount(0);
+  expect(sent).toEqual([]);
+});

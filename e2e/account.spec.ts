@@ -1,16 +1,12 @@
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { register, setUp } from './helpers.ts';
+import { logIn, register, setUp } from './helpers.ts';
 
 test('data follows an account to another device, live', async ({ page, browser, baseURL }) => {
   await setUp(page);
   const email = await register(page, 'Ada');
   const other = await browser.newPage({ baseURL: baseURL! });
-  await other.goto('/you/account');
-  await other.getByRole('button', { name: 'I already have an account' }).click();
-  await other.getByLabel('Email').fill(email);
-  await other.getByLabel('Password').fill('correct horse battery');
-  await other.getByRole('button', { name: 'Sign in' }).click();
+  await logIn(other, email);
   await expect(other.getByRole('heading', { name: /^Good .*Ada|^Good/ })).toBeVisible();
 
   await other.goto('/habits');
@@ -42,6 +38,11 @@ test('two people become friends and partners', async ({ page, browser, baseURL }
   await two.getByRole('button', { name: 'Post to friends' }).click();
   await page.goto('/community');
   await expect(page.getByText('First week done!')).toBeVisible();
+  await page.getByRole('link', { name: 'Bea’s profile' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bea' })).toBeVisible();
+  await expect(page.getByText('Training partners')).toBeVisible();
+  await expect(page.getByText('First week done!')).toBeVisible();
+  await page.goBack();
   await page.getByRole('button', { name: /Cheer/ }).click();
   await expect(page.getByRole('button', { name: /Cheered/ })).toBeVisible();
   await two.close();
@@ -72,12 +73,64 @@ test('a food photo shows ranges and saves nothing until confirmed', async ({ pag
   await register(page, 'Dee');
   await page.goto('/fuel/add?mode=photo&meal=dinner');
   await page.getByLabel('Choose a photo').setInputFiles({ name: 'meal.png', mimeType: 'image/png', buffer: png() });
+  await page.getByText('Let Claude judge the amounts').click();
   await page.getByRole('button', { name: 'Identify foods' }).click();
   await page.getByRole('button', { name: 'Agree and continue' }).click();
-  await expect(page.getByText('Check each food and amount')).toBeVisible();
   await expect(page.getByText('Not certain')).toBeVisible();
   await expect(page.getByText('Likely range')).toBeVisible();
   await page.getByRole('button', { name: 'Looks right, save' }).click();
   await expect(page).toHaveURL(/\/fuel$/);
   await expect(page.getByText(/chicken/i).first()).toBeVisible();
+});
+
+test('a lost password is replaced with the recovery code', async ({ page, browser, baseURL }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign up' }).click();
+  const email = `lost-${process.pid}-${Date.now()}@example.com`;
+  await page.getByLabel('Name').fill('Ivy'); await page.getByLabel('Year of birth').fill('1990'); await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('short'); await expect(page.getByText('5 more characters')).toBeVisible();
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const code = (await page.locator('[data-code]').textContent())!;
+  // It can't be skipped by accident.
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await page.getByText('I’ve saved my code').click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'What are you here for?' })).toBeVisible();
+
+  const other = await browser.newPage({ baseURL: baseURL! });
+  await logIn(other, email, 'not my password');
+  await expect(other.getByText('That email and password don’t match.')).toBeVisible();
+  await other.getByRole('link', { name: 'Forgot your password?' }).click();
+  await other.getByLabel('Email').fill(email); await other.getByLabel('Recovery code').fill(code.toLowerCase()); await other.getByLabel('New password').fill('a brand new password');
+  await other.getByRole('button', { name: 'Save and log in' }).click();
+  await expect(other.locator('[data-code]')).toBeVisible();
+  expect(await other.locator('[data-code]').textContent()).not.toBe(code);
+  await other.close();
+});
+
+test('a profile has a picture and words that follow the account', async ({ page, browser, baseURL }) => {
+  await setUp(page);
+  const email = await register(page, 'Oona');
+  await page.goto('/you');
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  await page.getByLabel('Add a picture', { exact: true }).setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png() });
+  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await page.getByLabel('About you').fill('Slow runs, good coffee');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('main img[src^="data:image/jpeg"]').first()).toBeVisible();
+  // Name and email are changed with the password.
+  await page.goto('/you/account');
+  await page.getByRole('button', { name: /Name and email/ }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Oona B'); await page.getByLabel('Your password').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Oona B')).toBeVisible();
+
+  const other = await browser.newPage({ baseURL: baseURL! });
+  await logIn(other, email);
+  await expect(other.getByRole('heading', { level: 1, name: /^Good/ })).toBeVisible();
+  await other.goto('/you');
+  await expect(other.getByText('Slow runs, good coffee')).toBeVisible();
+  await expect(other.locator('main img[src^="data:image/jpeg"]').first()).toBeVisible();
+  await other.close();
 });

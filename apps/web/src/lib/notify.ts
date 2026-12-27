@@ -52,7 +52,7 @@ const bytes = (s: string) => Uint8Array.from(atob(s.replaceAll('-', '+').replace
 export async function enablePush() {
   const key = features().push;
   if (!key) throw new Error('This server doesn’t send push messages.');
-  if (!session.get().me) throw new Error('Sign in first, so the server knows where to send them.');
+  if (!session.get().me) throw new Error('Log in first, so the server knows where to send them.');
   if ((await askPermission()) !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in your browser settings.');
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));

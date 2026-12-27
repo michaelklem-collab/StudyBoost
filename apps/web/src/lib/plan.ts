@@ -34,8 +34,8 @@ export function award(): string[] { const d = data(); const have = new Set(d.bad
 
 /* Food */
 export const itemOf = (f: Food, grams: number, label?: string, qty?: number): MealItem => ({ name: f.name.slice(0, 140), ...(f.id ? { foodId: f.id.slice(0, 200) } : {}), group: f.group, grams: Math.round(grams * 10) / 10, ...(label ? { label: label.slice(0, 60) } : {}), ...(qty !== undefined ? { qty } : {}), n: scale(f.per100, grams / 100), ...(isProduce(f.group) ? { produce: grams } : {}) });
-export function logFood(day: Day, meal: Meal, items: readonly MealItem[], source: FoodLog['source'], extra: Partial<FoodLog>[] = []) {
-  const now = Date.now(); const ids = items.map(() => newId());
+export function logFood(day: Day, meal: Meal, items: readonly MealItem[], source: FoodLog['source'], extra: Partial<FoodLog>[] = [], ids = items.map(() => newId())) {
+  const now = Date.now();
   commit(items.map((x, i) => ({ c: 'foodLogs', id: ids[i]!, d: { ...x, day, meal, at: now + i, source, ...extra[i] } })));
   return () => commit(ids.map((id) => ({ c: 'foodLogs', id, d: null })));
 }

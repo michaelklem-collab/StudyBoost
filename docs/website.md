@@ -26,6 +26,6 @@ On Railway, set `TRUST_PROXY=2`: it puts two relays in front of the site, and wi
 
 ## 2. Optional
 
-`ANTHROPIC_API_KEY` turns on the AI coach, photo logging and Claude's weekly report. `SMTP_URL` and `MAIL_FROM` turn on password-reset emails.
+`ANTHROPIC_API_KEY` turns on the AI coach, amounts judged from food photos, and Claude's weekly report. Naming the dish in a photo works without it. `SMTP_URL` and `MAIL_FROM` turn on password-reset emails.
 
 Leave `STRIPE_SECRET_KEY` empty. The server can still take subscriptions, but the pages for buying one are gone from the site, so setting it would limit people with no way to pay.

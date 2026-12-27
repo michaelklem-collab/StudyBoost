@@ -60,7 +60,7 @@ export function Onboarding() {
       </div>
       <div className="grid gap-2.5"><Button look="main" size="lg" onClick={start}>Get started <ArrowRight size={18} aria-hidden /></Button>
         <Button size="lg" busy={busy} onClick={explore}>Explore with sample data</Button>
-        {SERVER && <Button look="ghost" to="/you/account">I already have an account</Button>}
+        {SERVER && <div className="grid grid-cols-2 gap-2"><Button to="/login">Log in</Button><Button to="/signup">Sign up</Button></div>}
         <p className="mt-1 text-center text-xs text-ink3">No account needed. {SERVER ? 'Your data stays on this device unless you sign up to sync it.' : 'Your data stays on this phone.'}</p></div>
     </main>
   );

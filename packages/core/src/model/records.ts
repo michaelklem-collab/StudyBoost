@@ -16,6 +16,9 @@ export const nutritionSchema = z.partialRecord(z.enum(NUTRIENT_KEYS), z.number()
 
 export const profileSchema = z.object({
   name: text(60).default(''),
+  /** A small square picture. It goes to the person's own devices and nobody else's. */
+  photo: z.string().max(60_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).optional(),
+  about: text(160).default(''),
   birthYear: z.number().int().min(1900).max(2100).optional(),
   /** Only used in the energy estimate. */
   sex: z.enum(['female', 'male', 'unspecified']).default('unspecified'),

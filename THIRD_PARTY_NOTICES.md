@@ -3,6 +3,7 @@
 - **Body outlines** in `apps/web/src/body/paths.json` come from react-native-body-highlighter, used under the MIT licence below.
 - **Food data** in `packages/core/src/foods/common.json` and `apps/web/public/data/foods.json` comes from USDA FoodData Central (public domain), by way of the MIT-licensed `pyfooda` package.
 - **Barcode products** come from Open Food Facts, available under the Open Database License. The app credits it where products are shown.
+- **Dish recogniser** in `apps/web/public/data/dishes.bin` holds the weights of Google's AIY food classifier (food_V1, MobileNet), repacked for `apps/web/src/lib/dish-net.ts`. The copy came from the MIT-licensed `suryapamungkas/food-lens` project. Google is understood to publish the model under the Apache License 2.0, but its own page could not be opened when this was added, so check it before selling anything built on this.
 - **Mona Sans** is used under the SIL Open Font License 1.1.
 - **Capacitor** and its plugins, which run the iPhone and Android apps, are used under the MIT and ISC licences.
 - Other packages keep their own licences, found in `node_modules`.

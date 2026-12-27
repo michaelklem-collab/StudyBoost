@@ -5,8 +5,7 @@ import { addDays, AISLES, ALLERGEN_LABEL, DIET_LABEL, filterFrom, findRecipes, f
 import { Area, Button, Card, Chip, Chips, cx, Empty, Field, Head, IconButton, Input, List, Note, NumInput, Page, Pill, Row, SearchBox, Segmented, Stepper, Unit, Why } from '../ui/kit.tsx';
 import { confirmThat, Sheet, toast } from '../ui/sheet.tsx';
 import { Bowl } from './bowl.tsx';
-import { Facts, FoodLine, Macros, PortionSheet } from './food-bits.tsx';
-import { FoodFinder } from './food-add.tsx';
+import { Facts, FoodFinder, FoodLine, Macros, PortionSheet } from './food-bits.tsx';
 import { customItem, logFood, mealNow, recipeItem, weekPlan } from '../lib/plan.ts';
 import { copy } from '../lib/device.ts';
 import { all, commit, put, remove, useAll, useOne, useProfile, useSettings } from '../lib/store.ts';

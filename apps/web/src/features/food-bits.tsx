@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ChevronRight, Pencil } from 'lucide-react';
-import { allergensIn, ALLERGEN_LABEL, fitsDiet, FOOD_GROUPS, FOOD_GROUP_LABEL, formatNutrient, MEALS, MEAL_LABEL, newId, NUTRIENT_INFO, NUTRIENT_KEYS, scale, type Food, type FoodLog, type Meal, type MealItem, type Nutrient, type Nutrition, type Stored } from '@tensile/core';
-import { Button, Field, Input, List, Note, NumInput, Segmented, Select, Stepper, Unit } from '../ui/kit.tsx';
+import { useMemo, useRef, useState } from 'react';
+import { Camera, ChevronRight, ImageUp, Pencil } from 'lucide-react';
+import { allergensIn, ALLERGEN_LABEL, fitsDiet, FOOD_GROUPS, FOOD_GROUP_LABEL, formatNutrient, MEALS, MEAL_LABEL, newId, NUTRIENT_INFO, NUTRIENT_KEYS, scale, searchFoods, type Food, type FoodLog, type Meal, type MealItem, type Nutrient, type Nutrition, type Stored } from '@tensile/core';
+import { Button, Field, Input, List, Note, NumInput, SearchBox, Segmented, Select, Stepper, Unit } from '../ui/kit.tsx';
 import { Sheet, toast } from '../ui/sheet.tsx';
 import { itemOf } from '../lib/plan.ts';
 import { all, patch, put, remove, useProfile, useSettings } from '../lib/store.ts';
+import { useFoodTable } from '../lib/use.ts';
 
 export const FROM: Record<Food['source'], string> = { usda: 'USDA FoodData Central', off: 'Open Food Facts, added by its community', 'usda-branded': 'USDA branded foods', custom: 'Added by you', recipe: 'Your recipe', ai: 'AI estimate' };
 export const mine = (): Food[] => all('foods').map((f) => ({ ...f }) as Food);
@@ -43,3 +44,5 @@ export function LogSheet({ log, onClose }: { log: Stored<'foodLogs'> | null; onC
 }
 export const FoodLine = ({ name, note, onClick, end }: { name: string; note: React.ReactNode; onClick: () => void; end?: React.ReactNode }) => <div className="flex items-center"><button type="button" onClick={onClick} className="press flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left"><span className="min-w-0 flex-1"><span className="line-clamp-2 font-medium">{name}</span><span className="block truncate text-[0.8125rem] text-ink2">{note}</span></span>{!end && <ChevronRight size={17} className="text-ink3" aria-hidden />}</button>{end}</div>;
 export { List };
+export function FoodFinder({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (f: Food) => void }) { const [t, setT] = useState(''); const table = useFoodTable(); const hits = t ? searchFoods(t, { table, mine: mine(), limit: 25 }) : []; return <Sheet open={open} onClose={onClose} title="Choose a food" full><div className="mx-auto max-w-xl"><SearchBox auto placeholder="Search foods" value={t} onChange={setT} /><List className="mt-2">{hits.map((f) => <FoodLine key={f.id} name={f.name} note={<><Macros n={f.per100} /> per 100 g</>} onClick={() => { setT(''); onPick(f); }} />)}</List></div></Sheet>; }
+export const FilePick = ({ label, onFile, camera, look = 'ghost' }: { label: string; onFile: (f: File) => void | Promise<void>; camera?: boolean; look?: 'ghost' | 'main' | 'soft' }) => { const ref = useRef<HTMLInputElement>(null); return <><input ref={ref} type="file" accept="image/*" {...(camera ? { capture: 'environment' as const } : {})} className="sr-only" tabIndex={-1} aria-label={label} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} /><Button look={look} icon={camera ? Camera : ImageUp} onClick={() => ref.current?.click()}>{label}</Button></>; };

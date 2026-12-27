@@ -12,8 +12,11 @@ export const forgotSchema = z.object({ email: emailSchema });
 export const resetSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
 export const changePasswordSchema = z.object({ current: z.string().min(1).max(200), next: passwordSchema });
 export const confirmSchema = z.object({ password: z.string().min(1).max(200) });
+/** The code shown when an account is made. It is the way back in without a password, and works once. */
+export const recoverSchema = z.object({ email: emailSchema, code: z.string().max(60).transform((c) => c.toUpperCase().replace(/[^A-Z0-9]/g, '')).pipe(z.string().length(16, 'A recovery code has 16 letters and numbers.')), password: passwordSchema });
+export const detailsSchema = z.object({ email: emailSchema, name: z.string().trim().min(1, 'Enter a name.').max(60), password: z.string().min(1).max(200) });
 
-export interface Me { id: string; email: string; name: string; premium: boolean; createdAt: number }
+export interface Me { id: string; email: string; name: string; premium: boolean; createdAt: number; /** Whether a recovery code has been made. */ recovery: boolean }
 export interface Features {
   /** What this server has been set up to do. The app hides or labels anything that is off. */
   ai: boolean; push: string | null; billing: boolean; email: boolean; usda: boolean; offs: boolean;
@@ -67,6 +70,8 @@ export interface FriendView extends Person {
   /** Training partners: whether each side has said yes, and their week once both have. */
   partner?: { mine: boolean; theirs: boolean; week?: PartnerWeek };
 }
+/** What someone sees on another person's page. */
+export interface PersonView { person: FriendView; joined: number; groups: { id: string; name: string }[] }
 export interface SocialMe { profile: (SocialProfile & { invite: string }) | null; requests: number; unseen: number; minor: boolean }
 export interface InboxItem { kind: 'kudos' | 'comment' | 'friend'; who: Person; at: number; postId?: string; text?: string; seen: boolean }
 export interface PostView { id: string; author: Person; text: string; body: PostBody; at: number; kudos: number; mine: boolean; given: boolean; comments: number; group?: { id: string; name: string } }

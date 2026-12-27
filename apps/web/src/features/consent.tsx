@@ -15,4 +15,4 @@ export function ConsentSheet() {
 }
 type Ai = ReturnType<typeof settings>['ai'];
 export const AiShares = ({ value, onChange }: { value: Ai; onChange: (a: Ai) => void }) => <List>{([['training', 'Training', 'Recent sessions, records and your programme'], ['nutrition', 'Food', 'Daily totals and what you’ve eaten lately'], ['recovery', 'Recovery', 'Sleep, check-ins, heart rate if you log it'], ['profile', 'About you', 'Age range, experience, goals, equipment, diet and allergies']] as const).map(([k, t, n]) => <Toggle key={k} title={t} note={n} on={value[k]} onChange={(on) => onChange({ ...value, [k]: on })} />)}</List>;
-export const AiOff = () => { const a = useAi(); if (a.ready) return null; return <Note icon={Sparkles} action={a.fix === 'sign-in' ? <Button size="sm" to="/you/account">Sign in</Button> : undefined}>{a.reason}</Note>; };
+export const AiOff = () => { const a = useAi(); if (a.ready) return null; return <Note icon={Sparkles} action={a.fix === 'sign-in' ? <Button size="sm" to="/you/account">Log in</Button> : undefined}>{a.reason}</Note>; };

@@ -8,8 +8,8 @@ import { native } from './native.ts';
 import * as store from './store.ts';
 import { SERVER } from './where.ts';
 
-/** Who is signed in, what the server offers, and keeping this device up to date with the account. */
-export interface Session { ready: boolean; me: Me | null; config: Config | null; /** The account this device's data belongs to, even when signed out by the server. */ owner: string | null; expired: boolean }
+/** Who is logged in, what the server offers, and keeping this device up to date with the account. */
+export interface Session { ready: boolean; me: Me | null; config: Config | null; /** The account this device's data belongs to, even when logged out by the server. */ owner: string | null; expired: boolean }
 export const session = signal<Session>({ ready: false, me: null, config: null, owner: null, expired: false });
 export interface SyncState { state: 'off' | 'idle' | 'busy' | 'offline' | 'error'; pending: number; at?: number; rejected: { c: string; id: string; reason: string }[]; message?: string }
 export const syncState = signal<SyncState>({ state: 'off', pending: 0, rejected: [] });
@@ -111,8 +111,12 @@ function unfollow() { events?.(); events = undefined; }
 const claim = async (me: Me) => { await Promise.all([kvSet('owner', me.id), kvSet('me', me)]); session.set((s) => ({ ...s, me, owner: me.id, expired: false })); syncState.set((s) => ({ ...s, state: 'idle', rejected: [] })); };
 
 interface Entry { me: Me; /** Only sent to the phone apps. */ token?: string }
+interface WithCode extends Entry { recovery: string }
+/** A recovery code that has just been made and still has to be shown. The server only keeps its hash. */
+export const newRecovery = signal<string | null>(null);
 export async function register(input: { email: string; password: string; name: string; birthYear: number }) {
-  const { me, token } = await post<Entry>('/auth/register', input);
+  const { me, token, recovery } = await post<WithCode>('/auth/register', input);
+  newRecovery.set(recovery);
   await setToken(token ?? null);
   if (store.hasSample()) await store.dropSample();
   store.setProfile({ birthYear: input.birthYear, ...(store.profile().name ? {} : { name: input.name }) });
@@ -123,9 +127,11 @@ export async function register(input: { email: string; password: string; name: s
   await sync();
 }
 /** What to do with guest data that is already on this device when signing in to an existing account. */
-export async function login(input: { email: string; password: string }, guest: 'merge' | 'discard') {
+export async function login(input: { email: string; password: string }, guest: 'merge' | 'discard') { await enter(await post<Entry>('/auth/login', input), guest); }
+/** Chooses a new password with the recovery code, and signs in. The code is replaced by a new one. */
+export async function recover(input: { email: string; code: string; password: string }, guest: 'merge' | 'discard') { const e = await post<WithCode>('/auth/recover', input); newRecovery.set(e.recovery); await enter(e, guest); }
+async function enter({ me, token }: Entry, guest: 'merge' | 'discard') {
   const before = session.get().owner;
-  const { me, token } = await post<Entry>('/auth/login', input);
   await setToken(token ?? null);
   if (store.hasSample()) await store.dropSample();
   if ((before && before !== me.id) || (!before && guest === 'discard')) await store.clear();

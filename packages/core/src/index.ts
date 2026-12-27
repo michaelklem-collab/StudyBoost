@@ -5,6 +5,7 @@ export * from './model/dates.ts';
 export * from './model/units.ts';
 export * from './model/records.ts';
 export * from './foods/index.ts';
+export * from './foods/dishes.ts';
 export * from './foods/recipes.ts';
 export * from './exercises/index.ts';
 export * from './training/sets.ts';

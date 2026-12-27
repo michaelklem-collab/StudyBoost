@@ -202,7 +202,7 @@ export const onWipe = (f: () => Promise<unknown>) => { wipes.add(f); };
 export async function clear(keep: { photos?: boolean } = {}) {
   // Other copies go first. If the app is closed half way, what is left is still here to be deleted, not hidden in a copy that comes back.
   await Promise.all([...wipes].map((f) => f()));
-  await tx(['records', 'outbox', 'kv', 'photos', 'track'], 'readwrite', (s) => { s('records').clear(); s('outbox').clear(); s('kv').clear(); s('track').clear(); if (!keep.photos) s('photos').clear(); }).catch(() => undefined);
+  await tx(['records', 'outbox', 'kv', 'photos', 'meals', 'track'], 'readwrite', (s) => { s('records').clear(); s('outbox').clear(); s('kv').clear(); s('track').clear(); if (!keep.photos) { s('photos').clear(); s('meals').clear(); } }).catch(() => undefined);
   // The screens change only now, so nobody is told their data is gone before it is.
   for (const m of rows.values()) m.clear();
   times.clear(); outbox.clear(); last = 0;

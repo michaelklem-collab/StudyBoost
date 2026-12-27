@@ -1,15 +1,14 @@
 import {
   addDays, BODY_TALK, BODY_TALK_NOTE, challengeSchema, commentSchema, contributionSchema, DAILY_CAP, groupSchema, newId, partnerWeekSchema, postSchema, reportSchema, socialProfileSchema, startOfWeek, toDay,
-  type ChallengeKind, type ChallengeView, type CommentView, type FriendView, type GroupView, type InboxItem, type Person, type PostView, type SocialMe,
+  type ChallengeKind, type ChallengeView, type CommentView, type FriendView, type GroupView, type InboxItem, type Person, type PersonView, type PostView, type SocialMe,
 } from '@tensile/core';
 import { z } from 'zod';
 import { isMinor, me, type Routes, type User } from '../context.ts';
 import type { Row } from '../db.ts';
 import { check, Problem } from '../problem.ts';
-import { newToken } from '../security.ts';
+import { newCode, newToken } from '../security.ts';
 
-/** Letters and digits that are hard to mix up when read aloud. */
-const code = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
+const code = () => newCode(8);
 const person = (r: Row): Person => ({ id: r.user_id, handle: r.handle, name: r.name });
 const PAGE = 20;
 
@@ -111,6 +110,21 @@ export const socialRoutes: Routes = (app, ctx) => {
     })) };
   });
 
+  /** Someone's page. Only for people who already know of each other: friends, a request either way, or a shared group. */
+  app.get<{ Params: { id: string } }>('/api/social/people/:id', async (req): Promise<PersonView> => {
+    const u = me(req);
+    await need(u);
+    const [them] = await db.query('select * from social_profiles where user_id = $1', [req.params.id]);
+    const gone = new Problem(404, 'not-found', 'That person can’t be found.');
+    if (!them || (await apart(u.id, them.user_id))) throw gone;
+    const known = await stateWith(u.id, them);
+    const [p] = known.state === 'friend' ? await db.query('select a.partner as mine, coalesce(b.partner, false) as theirs from friendships a left join friendships b on b.user_id = a.friend_id and b.friend_id = a.user_id where a.user_id = $1 and a.friend_id = $2', [u.id, them.user_id]) : [];
+    const person: FriendView = { ...known, ...(p ? { partner: { mine: p.mine, theirs: p.theirs } } : {}) };
+    const groups = await db.query('select g.id, g.name from groups g join group_members a on a.group_id = g.id and a.user_id = $1 join group_members b on b.group_id = g.id and b.user_id = $2 order by g.name', [u.id, them.user_id]);
+    if (them.user_id !== u.id && person.state === 'none' && !groups.length) throw gone;
+    return { person, joined: them.created_at, groups: them.user_id === u.id ? [] : groups.map((g) => ({ id: g.id, name: g.name })) };
+  });
+
   app.post('/api/social/friends', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (req) => {
     const u = me(req);
     const mine = await need(u);
@@ -184,10 +198,10 @@ export const socialRoutes: Routes = (app, ctx) => {
     return p;
   };
 
-  app.get<{ Querystring: { before?: string; group?: string } }>('/api/social/feed', async (req): Promise<{ posts: PostView[]; next: number | null }> => {
+  app.get<{ Querystring: { before?: string; group?: string; by?: string } }>('/api/social/feed', async (req): Promise<{ posts: PostView[]; next: number | null }> => {
     const u = me(req);
     const before = Number(req.query.before) || ctx.now() + 60_000;
-    const rows = await db.query(`${postSql} and p.created_at < $2 and ($3::text is null or p.group_id = $3) order by p.created_at desc limit ${PAGE + 1}`, [u.id, before, req.query.group ?? null]);
+    const rows = await db.query(`${postSql} and p.created_at < $2 and ($3::text is null or p.group_id = $3) and ($4::text is null or p.user_id = $4) order by p.created_at desc limit ${PAGE + 1}`, [u.id, before, req.query.group ?? null, req.query.by ?? null]);
     return { posts: rows.slice(0, PAGE).map((r) => toPost(r, u.id)), next: rows.length > PAGE ? (rows[PAGE - 1]!.created_at as number) : null };
   });
 

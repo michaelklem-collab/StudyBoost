@@ -100,12 +100,12 @@ export const Pick = ({ on, onClick, title, note, icon: Icon, multi }: { on: bool
 export function Toggle({ on, onChange, title, note, disabled }: { on: boolean; onChange: (on: boolean) => void; title: ReactNode; note?: ReactNode; disabled?: boolean }) {
   const id = useId();
   return (
-    <div className={cx('flex min-h-14 items-center gap-4 py-2', disabled && 'opacity-50')}>
+    <label className={cx('flex min-h-14 items-center gap-4 py-2', disabled ? 'opacity-50' : 'cursor-pointer')}>
       <span className="min-w-0 flex-1"><span id={id} className="block font-medium">{title}</span>{note && <span id={`${id}n`} className="block text-[0.8125rem] leading-snug text-ink2">{note}</span>}</span>
       <button type="button" role="switch" aria-checked={on} aria-labelledby={id} aria-describedby={note ? `${id}n` : undefined} disabled={disabled} onClick={() => { haptic(); onChange(!on); }} className="press relative grid h-11 w-13 shrink-0 place-items-center">
         <span className={cx('h-7 w-12 rounded-full border transition-colors', on ? 'border-ink bg-ink' : 'border-line2 bg-well')}><span className={cx('block size-5.5 translate-y-px rounded-full transition-transform duration-200', on ? 'translate-x-5.5 bg-bg' : 'translate-x-0.5 bg-ink2')} /></span>
       </button>
-    </div>
+    </label>
   );
 }
 

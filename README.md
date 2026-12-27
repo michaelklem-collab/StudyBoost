@@ -25,7 +25,7 @@ Copy `.env.example` to `.env`. Each group is optional, and the app says plainly 
 
 | To get | Set |
 | --- | --- |
-| AI coach, meal photos, label reading | `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart` (with a sign-in, also set `AI_ENABLED=true`) |
+| AI coach, amounts from meal photos, label reading | `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart` (with a sign-in, also set `AI_ENABLED=true`) |
 | Password reset emails | `SMTP_URL`, `MAIL_FROM`, `APP_URL` |
 | Paid plans | `STRIPE_SECRET_KEY`, `PRICE_MONTHLY` and/or `PRICE_YEARLY`, `CURRENCY`, `APP_URL`. See [docs/website.md](docs/website.md) |
 | USDA branded foods in search | `USDA_API_KEY` |

@@ -24,14 +24,24 @@ export async function sample(page: Page) {
 let n = 0;
 export async function register(page: Page, name: string) {
   const email = `${name.toLowerCase()}-${process.pid}-${++n}-${Date.now()}@example.com`;
-  await page.goto('/you/account');
+  await page.goto('/signup');
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Year of birth').fill('1990');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('correct horse battery');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByText('Account made')).toBeVisible();
+  await expect(page.locator('[data-code]')).toBeVisible();
+  await page.getByText('I’ve saved my code').click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Good/ })).toBeVisible();
   return email;
+}
+/** Logs in on a page that has nobody on it. */
+export async function logIn(page: Page, email: string, password = 'correct horse battery') {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
 }
 /** Waits until the service worker controls the page and every file is stored. */
 export async function installed(page: Page) {
