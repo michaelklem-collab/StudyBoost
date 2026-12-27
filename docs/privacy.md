@@ -7,6 +7,9 @@
 | Answers from setup | Part of the profile, so on the device, and the server once signed in. For the question about health reasons to take it easy, only yes or no is kept, never which reason |
 | Progress photos | Only on the device. Never uploaded, synced or sent to AI. Hidden until asked for, no reminders for under-18s, and no scoring of bodies |
 | Heart rate from Bluetooth, imported health files | Read on the device; only the resulting records sync |
+| Camera rep counter | The picture is looked at on the device and dropped. The body tracker is served from our own address, and the part of it that reports usage to Google is removed at build time (the build fails if it comes back). The content security policy blocks it as well |
+| Street maps | Off until someone presses Show streets. Then the device loads map pictures from OpenStreetMap, which sees its internet address and the area looked at |
+| Share pictures | Drawn on the device. A route is shown as a shape without a map, and weights are left out |
 | Food photos | Recognised on the device. Kept only there, next to the meal, and only if the person wants. Sent to Claude only when "Identify foods" is pressed; not stored by this server |
 | Profile picture and the line about you | Part of the profile: on the device, and the server once logged in. Never shown to anyone else |
 | Coach messages | Sent to Claude with a short summary the person can narrow by topic; saved on the device, and synced once signed in |

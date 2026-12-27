@@ -117,3 +117,12 @@ input[type='range'].slide::-moz-range-thumb { width: 18px; height: 18px; border-
   *, *::before, *::after, ::backdrop { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 @media (forced-colors: active) { .face, button { border: 1px solid; } }
+
+/* The street map comes in daylight colours. */
+.tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.88) saturate(0.55); }
+:root[data-mode='light'] .tiles { filter: saturate(0.8); }
+/* A route that draws itself, and the bar that shows how long a recap page stays. */
+.draw { stroke-dasharray: 1; animation: draw 2.4s var(--ease-out) both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.fill-up { animation: fill-up 6.5s linear both; }
+@keyframes fill-up { from { width: 0; } }

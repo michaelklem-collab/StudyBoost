@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { acceptFix, activeEnergy, climb, decodeLine, encodeLine, exerciseById, generateProgram, haversine, parseHeartRate, programEvents, simplify, splits, timeInZones, toIcs, zoneOf, zonesFor } from '../src/index.ts';
+import { activeEnergy, climb, decodeLine, encodeLine, exerciseById, generateProgram, haversine, parseHeartRate, programEvents, simplify, splits, timeInZones, toIcs, zoneOf, zonesFor } from '../src/index.ts';
 import { parseCsv, toCsv } from '../src/import/csv.ts';
 import { importStrength, readDate } from '../src/import/strength.ts';
 import { KNOWN, matchExercise } from '../src/import/match.ts';
@@ -107,14 +107,7 @@ describe('GPS', () => {
   const line = Array.from({ length: 401 }, (_, i) => ({ lat: 51.5 + (i * 5) / 111_195, lon: -0.1 }));
   it('round-trips polylines', () => { expect(decodeLine(encodeLine([{ lat: 38.5, lon: -120.2 }, { lat: 40.7, lon: -120.95 }, { lat: 43.252, lon: -126.453 }]))).toEqual([{ lat: 38.5, lon: -120.2 }, { lat: 40.7, lon: -120.95 }, { lat: 43.252, lon: -126.453 }]); expect(encodeLine([{ lat: 38.5, lon: -120.2 }, { lat: 40.7, lon: -120.95 }, { lat: 43.252, lon: -126.453 }])).toBe('_p~iF~ps|U_ulLnnqC_mqNvxq`@'); });
   it('splits by kilometre', () => { const s = splits(line, line.map((_, i) => i * 2), 1000); expect(s).toHaveLength(2); expect(s[0]!.sec).toBeCloseTo(400, 0); expect(s[1]!.sec).toBeCloseTo(400, 0); });
-  it('ignores jitter and impossible jumps', () => {
-    const a = { lat: 51.5, lon: -0.1, t: 0, acc: 5 };
-    expect(acceptFix(a, { ...a, lat: 51.50001, t: 1000 })).toBe(false);
-    expect(acceptFix(a, { ...a, lat: 51.51, t: 1000 })).toBe(false);
-    expect(acceptFix(a, { ...a, lat: 51.50005, t: 2000, acc: 80 })).toBe(false);
-    expect(acceptFix(a, { ...a, lat: 51.50005, t: 2000 })).toBe(true);
-    expect(climb([10, 11, 10, 11, 10, 20, 19, 30])).toBe(20);
-  });
+  it('adds up climbs without the wobble', () => { expect(climb([10, 11, 10, 11, 10, 20, 19, 30])).toBe(20); });
   it('keeps corners when it thins a track', () => { const l = [...Array.from({ length: 500 }, (_, i) => ({ lat: 51, lon: i / 1e4 })), ...Array.from({ length: 500 }, (_, i) => ({ lat: 51 + i / 1e4, lon: 0.05 }))]; const s = simplify(l, 10); expect(s.length).toBeLessThanOrEqual(10); expect(s.some((p) => p.lat === 51 && p.lon > 0.0498)).toBe(true); });
 });
 

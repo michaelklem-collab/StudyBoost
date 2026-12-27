@@ -49,6 +49,12 @@ export async function shareText(text: string): Promise<boolean> {
   if (native) return native.share(text);
   try { await navigator.share({ text }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; throw e; }
 }
+/** Hands a picture to another app, or saves it where that isn't possible. */
+export async function sharePicture(name: string, blob: Blob): Promise<'shared' | 'saved' | 'no'> {
+  const file = new File([blob], name, { type: blob.type });
+  if (!native && !__PAGE__ && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if ((e as Error).name === 'AbortError') return 'no'; }
+  await saveFile(name, blob); return native ? 'shared' : 'saved';
+}
 export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
 
 /** Shrinks a picture so it uploads quickly. Drawing it to a canvas also removes location and other hidden data. */

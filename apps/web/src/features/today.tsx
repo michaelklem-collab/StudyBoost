@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Bell, CloudOff, Eye, EyeOff, Lightbulb, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Clapperboard, CloudOff, Eye, EyeOff, Lightbulb, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { addDays, formatMinutes, goalProgress, patterns, plateBalance, quietGroups, recentPrs, MUSCLE_GROUPS, STARTERS, totals } from '@tensile/core';
+import { addDays, formatMinutes, fromDay, goalProgress, patterns, plateBalance, quietGroups, recap, recentPrs, startOfMonth, MUSCLE_GROUPS, STARTERS, totals } from '@tensile/core';
 import { cues } from '@tensile/core/motion/teach.ts';
 import { Button, Card, Empty, Head, IconButton, List, Meter, More, Note, Page, Row, type Tone } from '../ui/kit.tsx';
 import { Avatar } from '../ui/avatar.tsx';
@@ -73,6 +73,7 @@ export function Today() {
       action={<>{sync.state === 'offline' && <span title="Offline. Changes sync when you’re back." className="grid size-11 place-items-center text-ink3"><CloudOff size={19} aria-label="Offline" /></span>}<IconButton icon={SlidersHorizontal} label="Customise this screen" onClick={() => setEdit(true)} /><IconButton icon={Sparkles} label="Coach" to="/coach" className="lg:hidden" /><IconButton icon={Bell} label="Notifications" to="/you/notifications" className="hidden xs:grid" /><Me name={p.name} photo={p.photo} /></>}>
       {hasSample() && <div data-sample><Note icon={Eye} action={<Button size="sm" look="main" onClick={() => void dropSample()}>Start my own</Button>}>You’re looking at made-up sample data. Nothing here is synced or shared.</Note></div>}
       <Keep />
+      <LookBack />
       <div className="grid items-start gap-4 lg:grid-cols-2">{cols.map((c, i) => <div key={i} className="grid min-w-0 gap-4">{c.map((id, j) => <div key={id} className="min-w-0 animate-rise empty:hidden" style={{ animationDelay: `${j * 45}ms` }}>{CARDS[id]!.el()}</div>)}</div>)}</div>
       <Sheet open={edit} onClose={() => setEdit(false)} title="Customise Today"><List>{order.map((id, i) => { const off = s.hiddenCards.includes(id); const n = CARDS[id]!.name; return <div key={id} className="flex min-h-13 items-center"><span className={off ? 'flex-1 text-ink3' : 'flex-1 font-medium'}>{n}</span><IconButton icon={ArrowUp} size={18} label={`Move ${n} up`} disabled={i === 0} onClick={() => move(i, -1)} /><IconButton icon={ArrowDown} size={18} label={`Move ${n} down`} disabled={i === order.length - 1} onClick={() => move(i, 1)} /><IconButton icon={off ? EyeOff : Eye} size={18} label={off ? `Show ${n}` : `Hide ${n}`} onClick={() => setSettings({ hiddenCards: off ? s.hiddenCards.filter((x) => x !== id) : [...s.hiddenCards, id] })} /></div>; })}</List></Sheet>
     </Page>
@@ -80,4 +81,8 @@ export function Today() {
 }
 const Me = ({ name, photo }: { name: string; photo: string | undefined }) => <Link to="/you" aria-label="You: profile, goals and settings" className="press grid size-11 place-items-center rounded-full lg:hidden"><Avatar name={name} photo={photo} size={38} /></Link>;
 /** Offered once, after setup. Closing it is remembered on every device. */
+/** Offers last month's recap in the first days of a new one. */
+function useRecapOffer(): { span: string; name: string } | null { const d = useData(); const t = useToday(); return useMemo(() => { if (Number(t.slice(8)) > 7) return null; const day = addDays(startOfMonth(t), -1); const span = day.slice(0, 7); return recap(d, span, t).sessions >= 3 ? { span, name: fromDay(day).toLocaleDateString(undefined, { month: 'long' }) } : null; }, [d, t]); }
+/** Last month in pictures, offered in the first week of a new one. */
+function LookBack() { const o = useRecapOffer(); const s = useSettings(); if (!o || s.hiddenCards.includes(`recap-${o.span}`)) return null; return <Card className="flex items-center gap-3"><Link to={`/progress/recap?m=${o.span}`} className="press flex min-w-0 flex-1 items-center gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-2xl text-black" style={{ background: 'var(--heat)' }}><Clapperboard size={22} aria-hidden /></span><span><span className="block font-semibold">Your {o.name} is ready</span><span className="block text-sm text-ink2">See what you did, and share it if you like</span></span></Link><IconButton icon={X} label="Hide this" onClick={() => setSettings({ hiddenCards: [...s.hiddenCards.filter((x) => !x.startsWith('recap-')), `recap-${o.span}`] })} /></Card>; }
 function Keep() { const { me, ready } = session.use(); const s = useSettings(); if (!SERVER || !ready || me || hasSample() || s.hiddenCards.includes('account')) return null; return <Card className="flex flex-wrap items-center gap-x-4 gap-y-3"><div className="min-w-52 flex-1"><p className="font-semibold">Keep your progress safe</p><p className="text-sm text-ink2">Everything is on this device only. A free account backs it up.</p></div><div className="flex gap-1.5"><Button size="sm" look="main" to="/signup">Sign up</Button><Button size="sm" to="/login">Log in</Button><IconButton icon={X} size={18} label="Not now" onClick={() => setSettings({ hiddenCards: [...s.hiddenCards, 'account'] })} /></div></Card>; }

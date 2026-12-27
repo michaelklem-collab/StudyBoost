@@ -1,5 +1,5 @@
 /** GPS maths: distance, polylines, smoothing, splits. */
-export interface Fix { lat: number; lon: number; t: number; alt?: number | null; acc?: number; hr?: number }
+export interface Fix { lat: number; lon: number; t: number; alt?: number | null; acc?: number; hr?: number; /** The line breaks before this point, because the place before it was wrong. */ cut?: boolean }
 
 const R = 6_371_008.8;
 const rad = Math.PI / 180;
@@ -23,16 +23,7 @@ export const decodeLine = (s: string): { lat: number; lon: number }[] => {
   return out;
 };
 
-/** Decides whether a new reading is real movement, using reported accuracy and a sane top speed. */
-export function acceptFix(prev: Fix | undefined, next: Fix, maxSpeed = 25): boolean {
-  if ((next.acc ?? 0) > 35) return false;
-  if (!prev) return true;
-  const dt = (next.t - prev.t) / 1000;
-  if (dt <= 0) return false;
-  const d = haversine(prev, next);
-  return d >= Math.max(2, Math.min(12, (next.acc ?? 5) * 0.4)) && d / dt <= maxSpeed;
-}
-
+/** The fastest someone normally goes, in metres a second. */
 export const TOP_SPEED: Record<string, number> = { walk: 4, hike: 5, run: 9, ride: 28, swim: 3.5, row: 7, other: 28, sport: 12 };
 
 /** Total climb, ignoring wobbles smaller than `noise` metres. */
@@ -45,7 +36,7 @@ export function climb(alts: readonly (number | null | undefined)[], noise = 3): 
 export interface Summary { m: number; sec: number; movingSec: number; up?: number; avgHr?: number; maxHr?: number }
 export function summarise(fixes: readonly Fix[]): Summary {
   let m = 0; let moving = 0;
-  for (let i = 1; i < fixes.length; i++) { const d = haversine(fixes[i - 1]!, fixes[i]!); const dt = (fixes[i]!.t - fixes[i - 1]!.t) / 1000; m += d; if (dt > 0 && dt < 30 && d / dt > 0.3) moving += dt; else if (dt > 0 && dt < 30 && d > 0) moving += Math.min(dt, d / 0.6); }
+  for (let i = 1; i < fixes.length; i++) { const d = haversine(fixes[i - 1]!, fixes[i]!); const dt = (fixes[i]!.t - fixes[i - 1]!.t) / 1000; if (fixes[i]!.cut) continue; m += d; if (dt > 0) moving += d / dt > 0.3 ? dt : Math.min(dt, d / 0.6); }
   const hr = fixes.map((f) => f.hr).filter((x): x is number => !!x);
   const hasAlt = fixes.some((f) => typeof f.alt === 'number');
   return { m, sec: fixes.length > 1 ? (fixes.at(-1)!.t - fixes[0]!.t) / 1000 : 0, movingSec: Math.round(moving), ...(hasAlt ? { up: Math.round(climb(fixes.map((f) => f.alt))) } : {}), ...(hr.length ? { avgHr: Math.round(hr.reduce((a, b) => a + b, 0) / hr.length), maxHr: Math.max(...hr) } : {}) };

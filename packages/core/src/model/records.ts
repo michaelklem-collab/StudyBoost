@@ -75,6 +75,8 @@ export const settingsSchema = z.object({
   askEffort: z.boolean().default(true),
   /** Shows a workout one move at a time with the figure, instead of as a list. */
   guide: z.boolean().default(true),
+  /** Spoken updates while a route is recorded, whether the clock waits when someone stops, and the street map, which is asked about first because its pictures come from another site. */
+  run: z.object({ voice: z.boolean().default(true), wait: z.boolean().default(false), streets: z.enum(['ask', 'on', 'off']).default('ask') }).prefault({}),
   /** Days between reminders to take a progress photo. 0 is off. */
   photoDays: num(0, 90).default(0),
   /** When off, food screens show balance and variety with no calorie numbers. */
@@ -162,6 +164,7 @@ export const activitySchema = z.object({
   m: num(0, 2_000_000).optional(), up: num(0, 30_000).optional(), avgHr: num(20, 260).optional(), maxHr: num(20, 260).optional(), kcal: num(0, 30_000).optional(),
   /** Encoded polyline (precision 5) and matching seconds, altitude and heart rate. */
   line: text(20_000).optional(), at: z.array(num(0, 1_000_000)).max(1500).optional(), alt: z.array(num(-500, 9000)).max(1500).optional(), hr: z.array(num(0, 260)).max(1500).optional(),
+  /** The guided session it followed. */ guide: text(40).optional(),
   feel: z.enum(['easy', 'right', 'hard']).optional(), note: text(2000).optional(), source: text(20).default('manual'), ext: text(120).optional(),
 });
 export type Activity = z.infer<typeof activitySchema>;

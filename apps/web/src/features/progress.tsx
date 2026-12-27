@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronLeft, ChevronRight, CircleCheck, Footprints, Lightbulb, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, CircleCheck, Clapperboard, Footprints, Lightbulb, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
 import { activeWeeks, addDays, BADGES, calendarHeat, formatMinutes, liftTrend, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, patterns, prHistory, PR_LABEL, rangeStats, reportWeek, setsByGroup, startOfMonth, startOfWeek, topLifts, volumeRange, weeklyReport, weeklyStats } from '@tensile/core';
 import { Button, Card, cx, Empty, Head, IconButton, List, Meter, Note, Page, Row, Segmented, Select, Stat } from '../ui/kit.tsx';
 import { BarChart, ChartCard, Heat, LineChart, RowBars, Spark } from '../charts/charts.tsx';
@@ -35,7 +35,7 @@ export function Progress() {
 }
 /** A way into the photos that shows none of them. */
 const PhotoCard = () => { const l = usePhotos(); const t = useToday(); if (!l || isMinor()) return null; return <Card><Row icon={Camera} tone="sun" title="Progress photos" note={l.length ? `${plural(l.length, 'photo')}, the last one ${dayName(l[0]!.day, t).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}. Only on this device.` : 'Take one now and compare it in a month. Only on this device.'} to="/progress/photos" /></Card>; };
-const Extras = () => <Card><List><Row icon={Target} tone="sun" title="Goals" to="/goals" /><Row icon={CircleCheck} tone="habit" title="Habits" to="/habits" /><Row icon={Trophy} tone="sun" title="Milestones" to="/progress/badges" /><Row icon={Camera} title="Progress photos" note="Kept only on this device" to="/progress/photos" /><Row icon={Footprints} title="Every session" to="/train/history" /></List></Card>;
+const Extras = () => <Card><List><Row icon={Target} tone="sun" title="Goals" to="/goals" /><Row icon={CircleCheck} tone="habit" title="Habits" to="/habits" /><Row icon={Trophy} tone="sun" title="Milestones" to="/progress/badges" /><Row icon={Clapperboard} tone="train" title="Your month" note="A look back, and a picture to share" to="/progress/recap" /><Row icon={Camera} title="Progress photos" note="Kept only on this device" to="/progress/photos" /><Row icon={Footprints} title="Every session" to="/train/history" /></List></Card>;
 function Explain({ facts }: { facts: () => string }) {
   const ai = useAi(); const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); if (!ai.ready) return null;
   const go = async () => { if (!(await consent())) return; setBusy(true); setErr(''); setText(''); try { const r = await ask({ task: 'explain', facts: facts(), messages: [{ role: 'user', text: 'Explain what my training dashboard shows.' }], onText: setText }); setText(r.text); } catch (e) { setErr(problemText(e)); } finally { setBusy(false); } };

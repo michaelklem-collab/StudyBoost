@@ -16,7 +16,7 @@ import { KeepAwake } from '@capacitor-community/keep-awake';
  */
 export type Permission = 'granted' | 'denied' | 'default';
 export interface Notice { id: string; title: string; body: string; url: string; at?: number }
-export interface Place { lat: number; lon: number; alt: number | null; acc: number; at: number }
+export interface Place { lat: number; lon: number; alt: number | null; acc: number; at: number; speed?: number | null }
 
 const TOKEN = 'session';
 const REST = 1;
@@ -113,7 +113,7 @@ export const bridge = {
     let late: ReturnType<typeof setTimeout> | undefined; const wait = () => { clearTimeout(late); late = setTimeout(() => { onProblem(false); wait(); }, 20_000); };
     wait();
     const id = await Geolocation.watchPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 86_400_000, interval: 1000, minimumUpdateInterval: 1000 }, (p, e) => {
-      if (p) { wait(); onPlace({ lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude ?? null, acc: p.coords.accuracy, at: p.timestamp }); }
+      if (p) { wait(); onPlace({ lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude ?? null, acc: p.coords.accuracy, at: p.timestamp, speed: p.coords.speed ?? null }); }
       else if (e) onProblem(['OS-PLUG-GLOC-0003', 'OS-PLUG-GLOC-0008'].includes((e as { code?: string }).code ?? ''));
     }).catch((e: unknown) => { clearTimeout(late); throw e; });
     return () => { clearTimeout(late); void quiet(Geolocation.clearWatch({ id })); };

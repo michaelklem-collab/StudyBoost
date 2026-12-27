@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, CircleHelp, ListChecks, Minus, Pause, Play, Plus, Repeat, SkipForward, SlidersHorizontal, Undo2, Volume2, VolumeX } from 'lucide-react';
-import { beatSeconds, cooldownFor, formatDuration, newId, slotBeats, warmupFor, type Beat, type SetEntry, type WorkoutExercise } from '@tensile/core';
+import { Check, ChevronDown, CircleHelp, ListChecks, Minus, Pause, Play, Plus, Repeat, ScanEye, SkipForward, SlidersHorizontal, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { beatSeconds, camMoveFor, cooldownFor, formatDuration, newId, slotBeats, warmupFor, type Beat, type SetEntry, type WorkoutExercise } from '@tensile/core';
 import { cues } from '@tensile/core/motion/teach.ts';
 import { Button, cx, IconButton, Stepper } from '../ui/kit.tsx';
 import { Demo } from '../figure/demo.tsx';
@@ -11,6 +11,7 @@ import { hush, say } from '../lib/voice.ts';
 import { find, today, useFmt, useTick } from '../lib/use.ts';
 import { HowTo, SwapSheet } from './live.tsx';
 import { Player } from './player.tsx';
+import { RepCam } from './camera.tsx';
 
 const TIMED = ['time', 'weight-time', 'distance-time'];
 const reps = (x: WorkoutExercise, s?: SetEntry) => { const r = s?.kind === 'warmup' && s.reps ? [s.reps, s.reps] : x.target?.reps; return r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]} to ${r[1]}`) : ''; };
@@ -35,7 +36,7 @@ export function Guided({ onEnd, onAdjust }: { onEnd: () => void; onAdjust: () =>
   const intro = !did && !l.warmed && l.w.kind === 'strength' && warm.length > 0;
 
   /* Timed sets: a few seconds to get into place, then the clock runs. Once one has been started by hand the rest start by themselves. */
-  const [run, setRun] = useState<{ sid: string; from: number; held?: number } | null>(null); const auto = useRef(false); useTick(100, !!run && !run.held); useTick(250, !!rest);
+  const [run, setRun] = useState<{ sid: string; from: number; held?: number } | null>(null); const auto = useRef(false); const [counting, setCount] = useState(false); const cam = !__PAGE__ && up ? camMoveFor(up.x.ex) : undefined; useTick(100, !!run && !run.held); useTick(250, !!rest);
   const mine = run && up?.s.id === run.sid ? run : null; const aim = up?.s.sec ?? up?.x.target?.sec ?? 30; const gone = mine ? ((mine.held ?? Date.now()) - mine.from) / 1000 : 0; const ready = mine && gone < 0;
   const perSet = !!e?.unilateral && timed && up!.x.sets.length === 2; const half = !!e?.unilateral && timed && !perSet; const side: 0 | 1 | undefined = perSet ? (up!.x.sets.indexOf(up!.s) as 0 | 1) : half && mine ? (gone > aim / 2 ? 1 : 0) : undefined;
   const speak = (t: string) => { if (voice) say(t); }; const n = up ? up.x.sets.filter((s) => s.kind !== 'warmup').indexOf(up.s) + 1 : 0; const of = up ? up.x.sets.filter((s) => s.kind !== 'warmup').length : 0; const kind = up?.s.kind === 'warmup' ? 'Warm-up set' : up?.s.kind === 'drop' ? 'Drop set' : `Set ${n} of ${of}`;
@@ -82,12 +83,13 @@ export function Guided({ onEnd, onAdjust }: { onEnd: () => void; onAdjust: () =>
                 {ready && <p className="text-sm text-ink2">Get ready</p>}
                 <div className="mt-1 grid w-full max-w-sm gap-2">{!mine && loaded && <Dial label="weight" value={kg === undefined ? 0 : f.fromKg(kg)} unit={kg ? `${f.kgUnit}${e.load === 'dumbbell' && !/one-arm|goblet/.test(e.id) ? ' each hand' : ''}` : `${f.kgUnit}. Pick one you could lift ${(up.x.target?.reps?.[1] ?? 10) + 3} times`} by={by} set={(v) => L.setPatch(up.x.id, up.s.id, { kg: f.toKg(v) })} />}{!timed && <Dial label="reps" value={count} unit="reps done" by={1} set={(v) => L.setPatch(up.x.id, up.s.id, { reps: v })} />}</div>
                 <div className="mt-3 flex w-full max-w-sm items-center gap-2"><IconButton icon={Undo2} label={skipped ? 'Bring back the skipped set' : 'Undo last set'} look="soft" className="size-13!" disabled={!last && !skipped} onClick={undo} />{!timed ? <Button look="main" size="lg" className="flex-1" icon={Check} onClick={() => { unlockSound(); finishSet({ reps: count }); }}>Done</Button> : !mine ? <Button look="main" size="lg" className="flex-1" icon={Play} onClick={() => { beat.current = -99; begin(); }}>Start</Button> : <><Button look="main" size="lg" className="flex-1" icon={mine.held ? Play : Pause} onClick={() => { hush(); setRun(mine.held ? { sid: mine.sid, from: mine.from + (Date.now() - mine.held) } : { ...mine, held: Date.now() }); }}>{mine.held ? 'Carry on' : 'Pause'}</Button>{gone > 3 && <Button size="lg" icon={Check} onClick={() => finishSet({ sec: Math.round(gone) })}>Done</Button>}</>}<IconButton icon={SkipForward} label="Skip this set" look="soft" className="size-13!" onClick={skip} /></div>
-                <div className="mt-1.5 flex justify-center gap-1"><Button size="sm" look="ghost" icon={CircleHelp} onClick={() => setHow(true)}>How to</Button><Button size="sm" look="ghost" icon={Repeat} onClick={() => setSwap(true)}>Swap</Button><Button size="sm" look="ghost" icon={SlidersHorizontal} onClick={onAdjust}>Adjust</Button></div></>}
+                <div className="mt-1.5 flex justify-center gap-1"><Button size="sm" look="ghost" icon={CircleHelp} onClick={() => setHow(true)}>How to</Button><Button size="sm" look="ghost" icon={Repeat} onClick={() => setSwap(true)}>Swap</Button>{cam && !mine && <Button size="sm" look="ghost" icon={ScanEye} onClick={() => { hush(); unlockSound(); setCount(true); }} aria-label="Count with the camera">Camera</Button>}<Button size="sm" look="ghost" icon={SlidersHorizontal} onClick={onAdjust}>Adjust</Button></div></>}
         {!autoRest && did > 0 && !rest && up && <p className="text-xs text-ink3">Rests don’t start by themselves. Change that in Settings.</p>}
       </div>
     </div>
     {play === 'warm' && <Player title="Warm-up" beats={warm} plain counts={() => false} onEnd={() => undefined} onClose={() => { setPlay(null); L.warmed(); }} />}
     {play === 'cool' && <Player title="Cool-down" beats={cool} counts={(d) => d.reduce((s, x) => s + (x.kind === 'cool' ? x.sec : 0), 0) > 20} onEnd={(d) => { put('wellness', newId(), { day: today(), at: Date.now(), kind: 'stretch', routine: 'cool-down', sec: Math.round(d.reduce((s, x) => s + x.sec, 0)) }); setPlay(null); onEnd(); }} onClose={() => setPlay(null)} />}
+    {counting && cam && up && <RepCam key={up.s.id} move={cam} aim={timed ? Math.round(aim) : up.s.reps ?? up.x.target?.reps?.[1]} onClose={() => setCount(false)} onDone={(n) => { setCount(false); if (n > 0) finishSet(timed ? { sec: n } : { reps: e?.unilateral ? Math.ceil(n / 2) : n }); }} />}
     <HowTo e={how && e ? e : null} onClose={() => setHow(false)} /><SwapSheet e={e} open={swap} onClose={() => setSwap(false)} onPick={(id) => { setRun(null); if (up) L.swapExercise(up.x.id, id); }} />
   </div>;
 }

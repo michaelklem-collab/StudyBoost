@@ -48,7 +48,7 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
   await app.register(cookie);
   await app.register(helmet, {
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'"], connectSrc: ["'self'"], mediaSrc: ["'self'", 'blob:'],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'], fontSrc: ["'self'"], connectSrc: ["'self'"], mediaSrc: ["'self'", 'blob:'],
       workerSrc: ["'self'", 'blob:'], frameSrc: ['https://open.spotify.com', 'https://embed.music.apple.com', 'https://www.youtube-nocookie.com'], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'", 'https://checkout.stripe.com', 'https://billing.stripe.com'], frameAncestors: ["'none'"],
       upgradeInsecureRequests: config.APP_URL?.startsWith('https:') ? [] : null,
     } },
@@ -117,7 +117,7 @@ export async function buildApp(config: Config, db: Db, options: Options = {}): P
   const web = findWeb(config);
   if (web) {
     await app.register(serveStatic, {
-      root: web, wildcard: false, cacheControl: false,
+      root: web, wildcard: false, cacheControl: false, preCompressed: true,
       setHeaders: (res, path) => { res.header('cache-control', /\/assets\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); },
     });
   } else app.log.warn(`No built web app found, so only the ${BRAND.name} API is available. Run "npm run build" first.`);

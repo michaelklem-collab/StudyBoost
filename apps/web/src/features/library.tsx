@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { Ban, CirclePlay, Heart, Lightbulb, Plus, TriangleAlert, X } from 'lucide-react';
-import { EQUIPMENT, EQUIPMENT_LABEL, formatDuration, GOAL_INFO, LEVEL_LABEL, levelFor, liftTrend, MUSCLES, MUSCLE_LABEL, needsLabel, newId, PATTERN_LABEL, performances, recordsOf, substitutes, type CustomExercise, type Exercise, type Muscle } from '@tensile/core';
+import { Ban, CirclePlay, Heart, Lightbulb, Plus, TriangleAlert, X, ScanEye } from 'lucide-react';
+import { camMoveFor, EQUIPMENT, EQUIPMENT_LABEL, formatDuration, GOAL_INFO, LEVEL_LABEL, levelFor, liftTrend, MUSCLES, MUSCLE_LABEL, needsLabel, newId, PATTERN_LABEL, performances, recordsOf, substitutes, type CustomExercise, type Exercise, type Muscle } from '@tensile/core';
 import { Area, Button, Card, Chips, Empty, Field, Head, IconButton, Input, List, Note, Page, Pill, Row, Segmented, Select, Stat, Toggle } from '../ui/kit.tsx';
 import { confirmThat, toast } from '../ui/sheet.tsx';
 import { ChartCard, LineChart } from '../charts/charts.tsx';
@@ -38,6 +38,7 @@ export function ExercisePage() {
       <Segmented label="View" value={tab} onChange={setTab} options={[{ id: 'how', label: 'How to' }, { id: 'mine', label: 'My history' }]} />
       {tab === 'mine' ? <Mine e={e} /> : <>
         {!e.custom && <Lesson e={e} />}
+        {!__PAGE__ && camMoveFor(e.id) && <Card pad={false}><div className="px-4"><Row icon={ScanEye} tone="train" title={camMoveFor(e.id)!.kind === 'hold' ? 'Time this with the camera' : 'Count reps with the camera'} note="It counts aloud and gives tips on form" to={`/train/camera?ex=${e.id}`} /></div></Card>}
         {l && <Button look="main" icon={Plus} onClick={() => { addExercises([e.id]); show(true); }}>Add to current workout</Button>}
         {e.steps.length > 0 && <Card><Head title={e.custom ? 'Your notes' : 'All the steps'} /><ol className="grid gap-3">{e.steps.map((x, i) => <li key={i} className="flex gap-3"><span className="num grid size-7 shrink-0 place-items-center rounded-full bg-well text-sm font-semibold">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol></Card>}
         <Card><Head title="Muscles worked" /><div className="grid items-center gap-4 sm:grid-cols-2"><BodyMap level={level} height={230} label={`Works ${e.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}`} /><dl className="grid gap-3 text-sm"><div><dt className="text-ink2">Main</dt><dd className="font-medium">{e.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}</dd></div>{e.secondary.length > 0 && <div><dt className="text-ink2">Also working</dt><dd className="font-medium">{e.secondary.map((m) => MUSCLE_LABEL[m]).join(', ')}</dd></div>}<div><dt className="text-ink2">Good for</dt><dd className="font-medium">{e.goals.map((g) => GOAL_INFO[g].label).join(', ')}</dd></div></dl></div></Card>

@@ -5,7 +5,7 @@ declare const __BUILD__: string;
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `app-${__BUILD__}`;
 /** Large files most people never need. They are kept from the first time they are used. */
-const LATER = new Set(['/data/dishes.bin']);
+const LATER = new Set(['/data/dishes.bin', '/pose/pose.task', '/pose/vision.js', '/pose/vision.wasm']);
 
 sw.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
