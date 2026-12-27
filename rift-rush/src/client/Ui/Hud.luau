@@ -31,6 +31,7 @@ Hud.pointer = nil :: { at: Vector3, text: string, color: Color3 }?
 -- Somewhere picked on the map. Shown when nothing more pressing is, until you get there.
 Hud.guide = nil :: { at: Vector3, text: string, color: Color3 }?
 Hud.driving = false
+Hud.reading = false -- an echo is open
 -- What the DRIVE button does. Set by Main, so the pieces don't need each other.
 Hud.drive = function() end
 
@@ -127,6 +128,10 @@ local function buildHome()
 	local atlas = menuButton("Map", "map", "Map", Color3.fromRGB(116, 140, 86), 2)
 	atlas.Size = UDim2.fromOffset(108, 98)
 	atlas.Parent = parts.places
+	parts.mapBadge = badge(atlas) -- until you've been down there and looked around
+	atlas.Activated:Connect(function()
+		parts.mapBadge:Destroy()
+	end)
 	parts.drive = Kit.button({ Name = "Drive", BackgroundColor3 = Kit.color.sun, Size = UDim2.fromOffset(118, 98), LayoutOrder = 3, Radius = 22, Visible = false, Parent = parts.places }, function()
 		Hud.drive()
 	end, {
@@ -334,7 +339,15 @@ local function buildBoop(onBoop: () -> ())
 	local gui = Screen.raw("Boop", 2)
 	boop = Kit.button({ Name = "Boop", BackgroundColor3 = Kit.color.sun, AnchorPoint = Vector2.new(1, 1), Radius = 60, Parent = gui }, onBoop, {
 		Kit.icon("boop", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.72, 0.72) }),
-		Kit.outlined({ Text = "BOOP", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -6), Size = UDim2.new(1, 0, 0, 22) }),
+		Kit.outlined({
+			Name = "Label",
+			Text = "BOOP",
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -6),
+			Size = UDim2.new(1, 0, 0, 22),
+		}),
 	})
 	-- Sits just left of Roblox's own jump button on touch screens.
 	local function place()
@@ -365,6 +378,10 @@ local function refreshMode()
 	homeBar.Visible = not inRift and not learning and not Hud.building and not Hud.driving
 	stats.Visible = not inRift and profile ~= nil and not Hud.driving
 	parts.places.Visible = homeBar.Visible
+	local label = boop and boop:FindFirstChild("Label")
+	if label then
+		(label :: TextLabel).Text = if Hud.driving then "HONK" else "BOOP"
+	end
 	rift.Visible = inRift
 	parts.snacks.Visible = inRift and not (State.rift and State.rift.tutorial)
 end
@@ -407,7 +424,12 @@ function Hud.start(onBoop: () -> ())
 	buildPointer()
 	buildBoop(onBoop)
 
-	State.watch({ "coins", "dust", "xp", "level", "tutorial", "daily" }, function(profile)
+	State.watch({ "coins", "dust", "xp", "level", "tutorial", "daily", "wilds" }, function(profile)
+		local places = 0
+		for _ in profile.wilds.stones do
+			places += 1
+		end
+		parts.mapBadge.Visible = places <= 1
 		parts.coins.Text = Formulas.short(profile.coins)
 		parts.dust.Text = Formulas.short(profile.dust)
 		parts.level.Text = tostring(profile.level)

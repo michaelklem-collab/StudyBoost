@@ -3,6 +3,7 @@
 -- Every event returns a function that puts everything back.
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -113,25 +114,50 @@ function effects.tiny()
 end
 
 function effects.slimefloor()
-	local old: { [BasePart]: Color3 } = {}
-	for _, model in Workspace:GetChildren() do
-		if string.sub(model.Name, 1, 4) == "Rift" then
-			for _, part in model:GetDescendants() do
-				if part:IsA("BasePart") and part.Name == "Ground" then
-					old[part] = part.Color
-					Fx.tween(part, 0.5, { Color = Color3.fromRGB(126, 255, 92), Reflectance = 0.15 })
-				end
-			end
+	-- A shivering skin of slime over every islet, sat just on top of the ground.
+	local pools: { Part } = {}
+	for _, ground in CollectionService:GetTagged("Ground") do
+		if ground:IsA("BasePart") and ground.Position.X > Game.RiftOriginX - 1500 then
+			local at = ground.CFrame * CFrame.new(ground.Size.X / 2 + 0.2, 0, 0)
+			local pool = Fx.part(Vector3.new(0.5, 1, 1), at, Color3.fromRGB(104, 214, 74), false, Enum.PartType.Cylinder)
+			pool.Material = Enum.Material.Glass
+			pool.Transparency = 0.3
+			pool.Reflectance = 0.12
+			local wide = math.min(ground.Size.Y, ground.Size.Z) * 0.94
+			Fx.tween(pool, 0.6, { Size = Vector3.new(0.5, wide, wide) })
+			table.insert(pools, pool)
 		end
 	end
 	Movement.floorBounce = 78
 	return function()
 		Movement.floorBounce = 0
-		for part, color in old do
-			if part.Parent then
-				Fx.tween(part, 0.5, { Color = color, Reflectance = 0 })
-			end
+		for _, pool in pools do
+			Fx.tween(pool, 0.6, { Size = Vector3.new(0.2, 1, 1), Transparency = 1 })
+			Debris:AddItem(pool, 0.7)
 		end
+	end
+end
+
+-- A red ring closing in on ground that is about to go, and stones shaken loose from it.
+local function warnOf(ground: BasePart)
+	local radius = (ground:GetAttribute("Radius") :: number?) or 20
+	local top = ground.Position + Vector3.new(0, ground.Size.X / 2 + 0.5, 0)
+	for i = 0, 4 do
+		task.delay(i * 0.5, function()
+			local ring = Fx.part(Vector3.new(0.4, radius * 2, radius * 2), CFrame.new(top) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(255, 74, 58), true, Enum.PartType.Cylinder)
+			ring.Transparency = 0.55
+			Fx.tween(ring, 0.48, { Transparency = 0.95 })
+			Debris:AddItem(ring, 0.5)
+		end)
+	end
+	for _ = 1, 16 do
+		local a, d = math.random() * 2 * math.pi, radius * (0.8 + math.random() * 0.3)
+		local size = 1 + math.random() * 2.4
+		local from = CFrame.new(top + Vector3.new(math.cos(a) * d, -4 - math.random() * 8, math.sin(a) * d)) * CFrame.Angles(a, a, 0)
+		local stone = Fx.part(Vector3.new(size, size * 0.8, size * 1.2), from, Color3.fromRGB(112, 100, 88))
+		stone.Material = Enum.Material.Slate
+		Fx.tween(stone, 2.4, { CFrame = from * CFrame.Angles(2, 1, 3) - Vector3.new(0, 90, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		Debris:AddItem(stone, 2.5)
 	end
 end
 
@@ -262,6 +288,10 @@ function EventFx.start()
 			if model:IsA("Model") and model:GetAttribute("Islet") == id and model:GetAttribute("Crumbling") ~= false then
 				local rift = model.Parent
 				if rift and State.rift and rift.Name == `Rift{State.rift.id}` then
+					local ground = model:FindFirstChild("Ground", true)
+					if ground and ground:IsA("BasePart") then
+						warnOf(ground)
+					end
 					for _, part in model:GetChildren() do
 						if part:IsA("BasePart") and part.Size.Magnitude > 20 then
 							Fx.tween(part, 2, { Color = Color3.fromRGB(255, 96, 86) })

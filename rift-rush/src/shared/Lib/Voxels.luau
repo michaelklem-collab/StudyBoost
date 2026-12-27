@@ -39,6 +39,8 @@ Voxels.colors = {
 	[M.Pavement] = rgb(150, 144, 134),
 } :: { [Enum.Material]: Color3 }
 
+local STREAMS = 5 -- of lava, down the sides of Emberhorn
+
 -- What the ground is made of, `deep` studs below a surface this steep.
 local function stuff(g: Land.Ground, slope: number, y: number, deep: number, x: number, z: number): Enum.Material
 	local above = g.h - SEA
@@ -48,11 +50,17 @@ local function stuff(g: Land.Ground, slope: number, y: number, deep: number, x: 
 	end
 	if g.ember > 0.4 then
 		local ex, ez = x - 640, z + 610
-		local inBowl = ex * ex + ez * ez < 40 * 40
-		-- Lava in the bowl, and running down the south face in thin streams.
-		local vein = abs(noise(x / 38, z / 90, 71)) < 0.035 and above > 60 and slope > 0.35
-		if inBowl or vein then
+		local out = math.sqrt(ex * ex + ez * ez)
+		if out < 40 then
 			return M.CrackedLava
+		elseif above > 34 then
+			-- Streams from the rim, winding downhill and thinning as they go.
+			local way = math.atan2(ez, ex) + noise(out / 46, 3.7, 71) * 0.5
+			local turn = (way / (2 * math.pi) * STREAMS) % 1
+			local off = math.min(turn, 1 - turn) / STREAMS * 2 * math.pi * out
+			if off < 6.5 - out * 0.016 + noise(x / 17, z / 17, 9) * 3 then
+				return M.CrackedLava
+			end
 		end
 		return if slope < 0.25 and speck > 0.15 then M.Ground else M.Basalt
 	elseif g.desert > 0.45 then

@@ -157,6 +157,29 @@ local dress: { [string]: (BasePart) -> () } = {
 			Transparency = grow(0.45, 1),
 		}, 3)
 	end,
+	Fire = function(p)
+		emitter(p, {
+			Texture = SPARK,
+			Color = ColorSequence.new(Color3.fromRGB(255, 214, 120), Color3.fromRGB(226, 74, 28)),
+			EmissionDirection = Enum.NormalId.Top,
+			Lifetime = NumberRange.new(0.5, 0.9),
+			Speed = NumberRange.new(3, 6),
+			SpreadAngle = Vector2.new(16, 16),
+			Size = grow(1.7, 0.2),
+			Transparency = grow(0.15, 1),
+			LightEmission = 1,
+		}, 26)
+		emitter(p, {
+			Texture = SMOKE,
+			Color = ColorSequence.new(Color3.fromRGB(120, 114, 112)),
+			EmissionDirection = Enum.NormalId.Top,
+			Lifetime = NumberRange.new(2, 3.4),
+			Speed = NumberRange.new(4, 7),
+			SpreadAngle = Vector2.new(9, 9),
+			Size = grow(1, 4.4),
+			Transparency = grow(0.65, 1),
+		}, 5)
+	end,
 	Petals = function(p)
 		emitter(p, {
 			Texture = SPARK,

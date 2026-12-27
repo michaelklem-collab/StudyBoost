@@ -136,7 +136,7 @@ end
 
 local GLIDE_SPEED, GLIDE_SINK = 56, 17
 local folded = false -- tucked in on purpose, for a dive
-local nextJump = 0
+local nextJump, lastJump = 0, 0
 local falling = 0
 -- How the wing is carrying us. Kept here instead of read back, as gravity and the walk pull at it.
 local wind, sinking = Vector3.zero, 0
@@ -170,10 +170,16 @@ function Movement.riding(): boolean
 	return humanoid ~= nil and humanoid.Sit and humanoid.SeatPart ~= nil
 end
 
--- Jumping in mid-air opens the wing, or folds it to dive.
+-- Jumping in mid-air opens the wing, or folds it to dive. Roblox repeats the request for
+-- as long as the button is held, and only the first of those is a press.
 function Movement.jumped()
 	local root, humanoid = Movement.root(), Movement.humanoid()
 	local now = os.clock()
+	local held = now - lastJump < 0.2
+	lastJump = now
+	if held then
+		return
+	end
 	if not root or not humanoid or humanoid.Sit or not canGlide() or now < nextJump or humanoid.FloorMaterial ~= Enum.Material.Air then
 		return
 	end

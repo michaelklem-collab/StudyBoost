@@ -96,8 +96,13 @@ local function stepCompanion(player: Player)
 		local actor = current.actor
 		local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
 		local riding = humanoid ~= nil and humanoid.Sit
-		-- Along for the ride: it sits up behind the driver.
-		local side = (root.CFrame * (if riding then CFrame.new(0.4, 0.2, 3.1) else CFrame.new(3.6, 0, 3.2))).Position
+		local side = (root.CFrame * CFrame.new(3.6, 0, 3.2)).Position
+		if riding and humanoid and humanoid.SeatPart then
+			-- Along for the ride: in the other seat, or up behind when a friend has that.
+			local guest = (humanoid.SeatPart.Parent :: Instance):FindFirstChild("Guest")
+			local free = guest ~= nil and guest:IsA("Seat") and guest.Occupant == nil
+			side = if free then (guest :: Seat).Position else (root.CFrame * CFrame.new(0.4, 0.2, 3.1)).Position
+		end
 		local goal = if riding then side else Vector3.new(side.X, feet.Y, side.Z)
 		actor.speed = if riding then 60 else 6
 		if (goal - actor.pos).Magnitude > 60 then
@@ -107,7 +112,10 @@ local function stepCompanion(player: Player)
 		actor.moving = (goal - actor.pos).Magnitude > 1.2
 		actor.goal = goal
 		local toward = if actor.moving then goal - actor.pos else root.Position - actor.pos
-		if Vector3.new(toward.X, 0, toward.Z).Magnitude > 0.4 and (actor.moving or offset.Magnitude < 0.05) then
+		if riding then
+			actor.moving = false
+			actor.goalYaw = math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z)
+		elseif Vector3.new(toward.X, 0, toward.Z).Magnitude > 0.4 and (actor.moving or offset.Magnitude < 0.05) then
 			actor.goalYaw = math.atan2(-toward.X, -toward.Z)
 		end
 	end

@@ -158,6 +158,7 @@ function Roam.closeEcho()
 	if card then
 		card:Destroy()
 		card = nil
+		Hud.reading = false
 	end
 end
 
@@ -176,6 +177,7 @@ function Roam.showEcho(id: string)
 		Parent = layer,
 	}, { Kit.corner(22), Kit.stroke(3, if last then Color3.fromRGB(150, 132, 220) else Color3.fromRGB(150, 116, 78)) })
 	card = paper
+	Hud.reading = true
 	local ink = if last then Color3.fromRGB(226, 218, 255) else Color3.fromRGB(70, 52, 44)
 	local faded = if last then Color3.fromRGB(164, 150, 214) else Color3.fromRGB(144, 112, 84)
 	Kit.text({

@@ -1668,7 +1668,12 @@ test("gliding: opens, steers, folds, and stays out of the rifts", function()
 	end
 	jump()
 	assert(not Movement.gliding, "jump doesn't fold it")
-	Bot.run(1)
+	for _ = 1, 20 do
+		Bot.run(1 / 30)
+		jump()
+	end
+	assert(not Movement.gliding, "holding jump counts as pressing it again")
+	Bot.run(0.3) -- let go
 	assert(a:root().AssemblyLinearVelocity.Y < -60, "that isn't a dive")
 	jump()
 	assert(Movement.gliding, "jump doesn't open it again")

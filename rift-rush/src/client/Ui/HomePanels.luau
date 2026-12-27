@@ -401,13 +401,27 @@ local function preview(kind: string, id: string, colors: { Color3 }, profile: Ty
 		return Kit.portal(colors, frame)
 	elseif kind == "aura" then
 		return Kit.sparkles(colors, frame)
-	elseif kind == "paint" or kind == "skin" then
+	elseif kind == "paint" then
+		-- A swatch: the body colour with a band of the trim.
+		local tin = Kit.box({
+			BackgroundColor3 = colors[1],
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.84, 0.84),
+			ClipsDescendants = true,
+			Parent = Kit.box(frame),
+		}, {
+			Kit.corner(16),
+			Kit.stroke(3),
+			Kit.box({ BackgroundColor3 = colors[2], AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromScale(1, 0.16) }),
+			Kit.box({ BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, Position = UDim2.fromScale(0.07, 0.12), Size = UDim2.fromScale(0.86, 0.17) }, { Kit.corner(10) }),
+		})
+		return tin.Parent :: GuiObject
+	elseif kind == "skin" then
 		-- Shown on the car it would go on.
 		local mine = profile.equipped.vehicle
-		local car = if kind == "skin" and Vehicles.byId[mine].mode ~= "land" then "buggy" else mine
-		local paint = if kind == "paint" then id else profile.equipped.paint
 		frame.Size = UDim2.fromOffset(180, 108)
-		return Atlas.picture(car, if kind == "skin" then id else profile.equipped.skin, paint, frame)
+		return Atlas.picture(if Vehicles.byId[mine].mode == "land" then mine else "buggy", id, profile.equipped.paint, frame)
 	end
 	local keys = {}
 	for i, c in colors do
@@ -526,6 +540,24 @@ local function shop(body: Frame, arg: any): () -> ()
 	end
 
 	local view: { draw: (Types.Profile) -> () } = { draw = function() end }
+	-- The hat it comes with, or the car it dresses up.
+	local function packPreview(pack: Shop.Pack, profile: Types.Profile): Instance
+		local hat, skin, paint = "", "", "sunset"
+		for _, gift in pack.gives do
+			if gift.kind == "hat" then
+				hat = gift.id
+			elseif gift.kind == "skin" then
+				skin = gift.id
+			elseif gift.kind == "paint" then
+				paint = gift.id
+			end
+		end
+		if skin ~= "" then
+			return Atlas.picture("roadster", skin, paint, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(220, 116) })
+		end
+		return preview("hat", hat, pack.colors, profile)
+	end
+
 	local function special(profile: Types.Profile)
 		-- Bundles say exactly what is in them, in full, before anyone taps.
 		for i, pack in Shop.packs do
@@ -538,7 +570,7 @@ local function shop(body: Frame, arg: any): () -> ()
 					Kit.corner(24),
 					Kit.stroke(4, pack.colors[1]),
 					Kit.shine(),
-					preview("hat", pack.gives[1].kind == "hat" and pack.gives[1].id or pack.gives[2].id, pack.colors, profile),
+					packPreview(pack, profile),
 					Kit.text({ Text = pack.name, TextSize = 27, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(8, 114), Size = UDim2.new(1, -16, 0, 32) }),
 					Kit.text({
 						Text = pack.text,
@@ -621,7 +653,7 @@ local function shop(body: Frame, arg: any): () -> ()
 				local sale = onSale(cosmetic.product)
 				if owned or cosmetic.coins > 0 or sale or cosmetic.product == nil then
 					local label = if worn
-						then "Take off"
+						then (if tab == "paint" then "On your car" else "Take off")
 						elseif owned then "Wear"
 						elseif cosmetic.coins > 0 then `{cosmetic.coins} coins`
 						elseif sale then robux(cosmetic.product :: string)
@@ -629,7 +661,9 @@ local function shop(body: Frame, arg: any): () -> ()
 					local color = if worn then Kit.color.grey elseif owned then Kit.color.mint elseif cosmetic.coins > 0 or sale then Kit.color.sun else Kit.color.cardDeep
 					local how = if cosmetic.product then "Special" elseif cosmetic.coins > 0 then Shop.kinds[cosmetic.kind] else earned[cosmetic.id] or "A reward"
 					card(i, cosmetic.name, how, preview(cosmetic.kind, cosmetic.id, cosmetic.colors, profile), label, color, function()
-						if owned then
+						if worn and tab == "paint" then
+							State.toast:fire("Pick another colour to change it", "info")
+						elseif owned then
 							State.ask("EquipCosmetic", cosmetic.kind, if worn then "" else cosmetic.id)
 						elseif cosmetic.coins > 0 then
 							State.ask("BuyCosmetic", cosmetic.id)

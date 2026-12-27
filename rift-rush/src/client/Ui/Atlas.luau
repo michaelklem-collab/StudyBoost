@@ -28,7 +28,7 @@ local Atlas = {}
 
 -- The map -----------------------------------------------------------------------------------
 
-local CELLS = 64
+local CELLS = 104
 local INKS = {
 	Color3.fromRGB(150, 168, 104),
 	Color3.fromRGB(104, 132, 80),
@@ -223,18 +223,18 @@ end
 -- A still picture of a vehicle. Its meshes may take a moment, so it fades in when ready.
 function Atlas.picture(id: string, skin: string, paint: string, props: { [string]: any }): ViewportFrame
 	props.BackgroundTransparency = 1
-	props.Ambient = Color3.fromRGB(150, 152, 160)
-	props.LightColor = Color3.fromRGB(255, 246, 230)
+	props.Ambient = Color3.fromRGB(196, 198, 206)
+	props.LightColor = Color3.fromRGB(255, 250, 240)
 	props.LightDirection = Vector3.new(-0.6, -1, 0.7)
 	local frame: ViewportFrame = Kit.new("ViewportFrame", props)
 	local info = Vehicles.byId[id]
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 24
-	local far = if info.mode == "air" then 54 else 41
+	local far = if info.mode == "air" then 44 elseif info.mode == "water" then 34 else 32
 	camera.CFrame = CFrame.lookAt(Vector3.new(0.62, 0.36, -0.8).Unit * far, Vector3.new(0, if info.mode == "air" then 1.6 else 0.4, 0))
 	camera.Parent = frame
 	frame.CurrentCamera = camera
-	task.spawn(function()
+	task.defer(function() -- by then the caller has put the frame somewhere
 		local shell = Coachwork.build(id, skin, paint)
 		if not frame.Parent then
 			shell.folder:Destroy()

@@ -98,7 +98,7 @@ function Talk.step(position: Vector3?)
 		return
 	end
 	nextLook = now + 0.15
-	local action = if Panels.open or card or Hud.building then nil else Wander.nearby() or Town.nearby()
+	local action = if Panels.open or card or Hud.building or Hud.reading then nil else Wander.nearby() or Town.nearby()
 	local key = if action then action.key .. action.label else ""
 	if key == offering then
 		return
