@@ -18,6 +18,10 @@ The site and its server are one program. It needs a host that runs a Docker imag
 
 Without `DATABASE_URL` the server keeps its data in a folder, and most hosts erase folders on every update. Always set it on a public site, and turn on the host's backups.
 
+### If the host can't read the code
+
+Every change to the site also builds a ready-made image, starts it against a real Postgres, and stores it as `ghcr.io/<owner>/sport-plus:<commit>` (see `.github/workflows/website.yml`). Point the host at that image instead of the `Dockerfile`. Nothing goes online until the host is given the new commit's image, and going back means giving it the older one.
+
 ## 2. Take payments
 
 | Setting | Value |
