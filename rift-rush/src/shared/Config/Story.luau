@@ -165,6 +165,18 @@ local creatures: { [string]: string } = {
 	jellyphant = "Remembers every single name. Remembers one creature that never gave one.",
 	kingslime = "Nobody crowned it. It found the crown in a rift, and nobody's had the heart to ask.",
 	slothunder = "Was winding up for one big note on the longest night. Still winding up.",
+	snowbun = "The Keepers' children built one the winter before the hole. It waited till nobody was looking, and has been looking for them since.",
+	penglider = "Saw the land lift off and took it as a dare.",
+	chillipede = "Carries a bit of the old hearth from the inn at Lowhum. Every leg is keeping it lit.",
+	foxicle = "Ran along the first aurora, the night the sky learned to sing without us.",
+	yakicle = "Wore the bell from the pass, so travellers could find the road. It still walks the road. The road is gone.",
+	yetiny = "Climbed the tallest mountain in Everhum to feel big. The mountain left. It stayed the same size, and minds less than it did.",
+	bytefly = "Glitch City counts its people every night. The count is always one short. This one keeps checking.",
+	toastbot = "Made breakfast for ninety on the morning of the hole. Still has it warm.",
+	trashcoon = "Keeps what the city forgets: keys, umbrellas, one very small stone with nobody's name on it.",
+	cathode = "Every screen in the city showed the same thing that night: a shape, waving. Cathode recorded it.",
+	discodile = "The music stopped, so it became the lights.",
+	bossum = "Built to be the end of the game. Decided it liked the middle.",
 	whoopsie = "It isn't a hole in the song. It's the rest. It has been waiting a very long time to be asked.",
 }
 
@@ -284,7 +296,7 @@ local folk: { Townsfolk } = {
 		opens = "Rifts",
 		action = "Open a rift",
 		talk = {
-			{ page = 0, lines = { "W00f! This gate g-goes to the jungle. Glitch City is next door. The door is st-stuck.", "Bring friends in. Rifts like c-company." } },
+			{ page = 0, lines = { "W00f! This gate g-goes to the jungle, and to Frostfall, and h-home. Glitch City, I mean. The door is unst-stuck!", "Bring friends in. Rifts like c-company." } },
 			{ page = 12, lines = { "Three minutes per r-rift. I counted. Then it f-forgets. I don't f-forget. G00d boy." } },
 		},
 	},

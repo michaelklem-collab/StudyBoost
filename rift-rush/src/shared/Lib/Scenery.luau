@@ -154,6 +154,8 @@ local function crystals(parent: Instance, cf: CFrame, tall: number, color: Color
 	Scenery.crystal(parent, cf * CFrame.new(-tall * 0.2, 0, -0.2) * CFrame.Angles(-0.25, 0.4, 0.4), tall * 0.5, shade(color, -0.12))
 end
 
+Scenery.crystals = crystals
+
 -- Something that grows. The server leaves an invisible marker (with a trunk to bump into)
 -- and every client plants the real thing on it, as detailed as that device can manage.
 local function flora(parent: Instance, cf: CFrame, kind: string, scale: number, clear: boolean?): Part
@@ -185,31 +187,93 @@ end
 
 Scenery.cone = cone
 
+-- How the rift worlds differ where one builder serves them all.
+type Look = {
+	ground: Color3,
+	groundMat: Enum.Material,
+	tile: { Color3 },
+	tileMat: Enum.Material,
+	glints: { Color3 },
+	planks: { Color3 },
+	plankMat: Enum.Material,
+	beam: Color3,
+	lamp: Color3,
+	rope: Color3,
+	water: Color3,
+}
+local LOOKS: { [string]: Look } = {
+	jungle = {
+		ground = C.stone,
+		groundMat = M.Slate,
+		tile = { C.stoneDark, C.stone, rgb(190, 158, 96) },
+		tileMat = M.Marble,
+		glints = { C.rift, C.lilac },
+		planks = { rgb(148, 112, 78), rgb(126, 94, 66), rgb(138, 104, 72) },
+		plankMat = M.WoodPlanks,
+		beam = C.bark,
+		lamp = C.glow,
+		rope = C.stem,
+		water = C.water,
+	},
+	frostfall = {
+		ground = rgb(150, 190, 216),
+		groundMat = M.Ice,
+		tile = { rgb(112, 152, 190), rgb(196, 222, 240), rgb(120, 230, 220) },
+		tileMat = M.Ice,
+		glints = { rgb(120, 214, 255), rgb(150, 150, 255) },
+		planks = { rgb(196, 214, 230), rgb(170, 194, 216), rgb(222, 234, 244) },
+		plankMat = M.WoodPlanks,
+		beam = rgb(108, 116, 136),
+		lamp = rgb(140, 236, 255),
+		rope = rgb(226, 232, 244),
+		water = rgb(168, 224, 246),
+	},
+	glitchcity = {
+		ground = rgb(56, 54, 84),
+		groundMat = M.Pavement,
+		tile = { rgb(38, 34, 66), rgb(66, 62, 104), rgb(64, 224, 255) },
+		tileMat = M.Metal,
+		glints = { rgb(255, 78, 196), rgb(64, 224, 255) },
+		planks = {},
+		plankMat = M.Metal,
+		beam = rgb(38, 34, 66),
+		lamp = rgb(255, 78, 196),
+		rope = rgb(64, 224, 255),
+		water = rgb(150, 90, 255),
+	},
+}
+
 -- A floating islet. The top surface is at `cf`. The land itself is Roblox terrain; the
 -- smooth disc on top is what you walk on, so feet and creatures never catch on a bump.
-function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: string?)
+function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: string?, world: string?)
 	local sort = kind or "home"
-	local paved = sort == "temple" or sort == "plaza"
+	local city = world == "glitchcity"
+	local look = LOOKS[world or "jungle"]
+	local paved = sort == "temple" or sort == "plaza" or city
 	local rng = rngAt(cf, 1)
-	Voxels.islet(cf.Position, radius, sort)
+	Voxels.islet(cf.Position, radius, sort, world)
 	local ground = disc(
 		parent,
 		cf,
 		radius,
 		2,
-		if sort == "temple" then C.stone else rgb(196, 184, 164),
-		{ name = "Ground", mat = if sort == "temple" then M.Slate else M.Limestone, clear = if paved then 0 else 1 }
+		if sort == "temple" or city then look.ground else rgb(196, 184, 164),
+		{ name = "Ground", mat = if sort == "temple" or city then look.groundMat else M.Limestone, clear = if paved then 0 else 1 }
 	)
+	ground:SetAttribute("Look", world)
 	ground:SetAttribute("Kind", sort)
 	ground:SetAttribute("Radius", radius)
 	CollectionService:AddTag(ground, "Ground") -- clients grow grass tufts on it
-	if paved then
-		disc(parent, cf * CFrame.new(0, -0.6, 0), radius + 1.2, 4, C.stoneDark, { mat = M.Cobblestone })
+	if city then
+		disc(parent, cf * CFrame.new(0, -0.6, 0), radius + 1.2, 4, look.tile[1], { mat = M.Concrete })
+		disc(parent, cf * CFrame.new(0, -0.35, 0), radius + 0.7, 0.4, look.glints[rng:NextInteger(1, 2)], { glow = true, solid = false })
+	elseif paved then
+		disc(parent, cf * CFrame.new(0, -0.6, 0), radius + 1.2, 4, if sort == "temple" then look.tile[1] else C.stoneDark, { mat = M.Cobblestone })
 	end
 	if radius > 10 then
 		-- Old song crystals grow where the land tore.
 		local deep = radius * 0.34 + 3
-		local color = if kind == "secret" then C.riftHot elseif rng:NextNumber() < 0.5 then C.rift else C.lilac
+		local color = if kind == "secret" then C.riftHot elseif rng:NextNumber() < 0.5 then look.glints[1] else look.glints[2]
 		for i = 1, 2 do
 			local a = rng:NextNumber(0, 2 * math.pi)
 			crystals(
@@ -227,7 +291,7 @@ function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: strin
 			flora(parent, cf * CFrame.new(math.cos(a) * (radius + 2), -1.6, math.sin(a) * (radius + 2)) * CFrame.Angles(0, a, 0), `rock{i % 3 + 1}`, rng:NextNumber(0.5, 0.9), true)
 		end
 	end
-	Scenery.ground(parent, cf, radius, kind)
+	Scenery.ground(parent, cf, radius, kind, world)
 end
 
 -- Takes an islet's land away again. The parts are the caller's to destroy.
@@ -241,22 +305,45 @@ local function paint(parent: Instance, cf: CFrame, radius: number, height: numbe
 end
 
 -- Breaks up a big flat top: patches of a second shade, or rings of tile at the temple.
-function Scenery.ground(parent: Instance, cf: CFrame, radius: number, kind: string?)
-	if kind == "temple" or kind == "plaza" then
-		local dark, pale, gold = C.stoneDark, C.stone, rgb(190, 158, 96)
+function Scenery.ground(parent: Instance, cf: CFrame, radius: number, kind: string?, world: string?)
+	local look = LOOKS[world or "jungle"]
+	local marble = look.tileMat
+	if world == "glitchcity" and kind ~= "temple" then
+		-- Streets of light, and a few paving slabs that came loose from the grid.
+		local rng = rngAt(cf, 21)
+		for i = -2, 2 do
+			local off = i * radius * 0.36
+			local long = 2 * math.sqrt(math.max(0, (radius * 0.94) ^ 2 - off * off))
+			local color = look.glints[(i % 2) + 1]
+			part(parent, Vector3.new(0.22, 0.1, long), cf * CFrame.new(off, 0.05, 0), color, { solid = false, glow = true, clear = 0.25 })
+			part(parent, Vector3.new(long, 0.1, 0.22), cf * CFrame.new(0, 0.05, off), color, { solid = false, glow = true, clear = 0.25 })
+		end
+		for _ = 1, math.floor(radius / 4) do
+			local a, d = rng:NextNumber(0, 2 * math.pi), math.sqrt(rng:NextNumber()) * radius * 0.8
+			local size = rng:NextInteger(2, 4)
+			part(
+				parent,
+				Vector3.new(size, 0.12, size),
+				cf * CFrame.new(math.round(math.cos(a) * d / 2) * 2, 0.05, math.round(math.sin(a) * d / 2) * 2),
+				if rng:NextNumber() < 0.8 then look.tile[2] else look.glints[rng:NextInteger(1, 2)],
+				{ solid = false, mat = M.Metal }
+			)
+		end
+	elseif kind == "temple" or kind == "plaza" then
+		local dark, pale, gold = look.tile[1], look.tile[2], look.tile[3]
 		if kind == "plaza" then
 			dark, pale = rgb(168, 150, 130), rgb(208, 196, 176)
 		end
-		paint(parent, cf, radius * 0.86, 0.1, dark, M.Marble)
-		paint(parent, cf, radius * 0.8, 0.14, pale, M.Marble)
+		paint(parent, cf, radius * 0.86, 0.1, dark, marble)
+		paint(parent, cf, radius * 0.8, 0.14, pale, marble)
 		-- Spokes like a sundial.
 		for i = 1, 12 do
 			local a = i / 12 * 2 * math.pi
-			part(parent, Vector3.new(radius * 0.36, 0.17, 1.1), cf * CFrame.Angles(0, a, 0) * CFrame.new(radius * 0.61, 0.085, 0), if i % 3 == 0 then gold else dark, { solid = false, mat = M.Marble })
+			part(parent, Vector3.new(radius * 0.36, 0.17, 1.1), cf * CFrame.Angles(0, a, 0) * CFrame.new(radius * 0.61, 0.085, 0), if i % 3 == 0 then gold else dark, { solid = false, mat = marble })
 		end
-		paint(parent, cf, radius * 0.42, 0.18, gold, M.Marble)
-		paint(parent, cf, radius * 0.38, 0.22, dark, M.Marble)
-		paint(parent, cf, radius * 0.3, 0.25, pale, M.Marble)
+		paint(parent, cf, radius * 0.42, 0.18, gold, marble)
+		paint(parent, cf, radius * 0.38, 0.22, dark, marble)
+		paint(parent, cf, radius * 0.3, 0.25, pale, marble)
 	end
 end
 
@@ -274,21 +361,33 @@ function Scenery.path(parent: Instance, from: CFrame, to: Vector3)
 end
 
 -- Water that runs to the edge at `cf` (facing outward, -Z) and pours off it.
-function Scenery.falls(parent: Instance, cf: CFrame, wide: number, tall: number)
-	part(parent, Vector3.new(wide, 0.3, 9), cf * CFrame.new(0, 0.12, 4), C.water, { solid = false, clear = 0.35, mat = M.Glass })
+function Scenery.falls(parent: Instance, cf: CFrame, wide: number, tall: number, world: string?)
+	local water = LOOKS[world or "jungle"].water
+	local city = world == "glitchcity" -- there, it isn't water
+	part(parent, Vector3.new(wide, 0.3, 9), cf * CFrame.new(0, 0.12, 4), water, { solid = false, clear = 0.35, mat = M.Glass, glow = city })
 	for i, bit in { { 0, 1, 0.3 }, { 0.12, 0.66, 0.12 }, { -0.1, 0.34, 0.05 } } do
 		local sheet = part(
 			parent,
 			Vector3.new(wide * bit[2], tall * (1 - i * 0.08), 0.35),
 			cf * CFrame.new(bit[1] * wide, -tall * (1 - i * 0.08) / 2 + 0.2, -0.7 - i * 0.3),
-			if i == 1 then C.water else shade(C.water, i * 0.28),
-			{ solid = false, clear = 0.25 + bit[3], mat = M.Glass, name = if i == 1 then "Falls" else nil }
+			if i == 1 then water else shade(water, i * 0.28),
+			{ solid = false, clear = 0.25 + bit[3] + (if city then 0.15 else 0), mat = M.Glass, glow = city, name = if i == 1 then "Falls" else nil }
 		)
 		if i == 1 then
 			CollectionService:AddTag(sheet, "Falls") -- clients add spray
 		end
 	end
+	if world == "frostfall" then -- the edges froze on the way down
+		for i = 1, 6 do
+			local long = tall * (0.12 + i % 3 * 0.09)
+			part(parent, Vector3.new(0.7, long, 0.6), cf * CFrame.new((i - 3.5) * wide * 0.2, -long / 2, -0.5 - i % 2 * 0.4), rgb(210, 238, 250), { solid = false, clear = 0.1, mat = M.Ice })
+		end
+	end
 	for _, side in { -1, 1 } do
+		if city then
+			part(parent, Vector3.new(0.7, 1.2, 9), cf * CFrame.new(side * (wide / 2 + 0.4), 0.5, 3.6), LOOKS.glitchcity.tile[1], { mat = M.Metal })
+			continue
+		end
 		blob(parent, cf * CFrame.new(side * (wide / 2 + 0.7), 0.3, 1), Vector3.new(2.6, 2, 3), C.stone, { mat = M.Slate })
 		blob(parent, cf * CFrame.new(side * (wide / 2 + 0.5), 0.2, 5), Vector3.new(2, 1.4, 2.4), C.stoneDark, { mat = M.Slate })
 	end
@@ -332,6 +431,7 @@ local CANOPIES = {
 	{ rgb(104, 132, 60), rgb(130, 148, 66), rgb(82, 112, 52) },
 	{ rgb(230, 168, 190), rgb(240, 194, 210), rgb(214, 146, 172) }, -- blossom
 	{ rgb(196, 128, 50), rgb(208, 152, 62), rgb(176, 98, 44) }, -- gold
+	{ rgb(150, 226, 236), rgb(176, 190, 255), rgb(140, 240, 220) }, -- frost
 }
 
 local function tree(parent: Instance, cf: CFrame, s: number, look: { Color3 }, rng: Random)
@@ -351,7 +451,7 @@ local function tree(parent: Instance, cf: CFrame, s: number, look: { Color3 }, r
 	leaves(parent, cf * CFrame.new(-2.4 * s, 11 * s, -1.6 * s), Vector3.new(4, 3, 4) * s, look[2])
 end
 
-local SORTS: { [string]: { number } } = { oak = { 1, 1.75 }, elm = { 2, 2.2 }, birch = { 2, 1.7 }, blossom = { 3, 1.15 }, autumn = { 4, 1.55 } }
+local SORTS: { [string]: { number } } = { frostbloom = { 5, 1.1 }, oak = { 1, 1.75 }, elm = { 2, 2.2 }, birch = { 2, 1.7 }, blossom = { 3, 1.15 }, autumn = { 4, 1.55 } }
 for kind: string, look: { number } in SORTS do
 	sketch[kind] = function(parent: Instance, cf: CFrame, s: number)
 		tree(parent, cf, s * look[2], CANOPIES[look[1]], rngAt(cf, 5))
@@ -1015,19 +1115,46 @@ function Scenery.launchPad(parent: Instance, cf: CFrame, target: Vector3, hidden
 	end
 end
 
-function Scenery.bridge(parent: Instance, a: Vector3, b: Vector3, wide: number?)
+-- Hard light, with a kerb of steel. Glitch City doesn't do rope.
+local function lightBridge(parent: Instance, along: CFrame, width: number, length: number)
+	local look = LOOKS.glitchcity
+	part(parent, Vector3.new(width, 0.8, length + 2), along * CFrame.new(0, -0.6, -length / 2), look.tile[2], { name = "Bridge", mat = M.Metal })
+	for _, side in { -1, 1 } do
+		part(parent, Vector3.new(0.5, 0.9, length + 2), along * CFrame.new(side * (width / 2 + 0.3), 0, -length / 2), look.tile[1], { mat = M.Metal, solid = false })
+		part(parent, Vector3.new(0.22, 0.2, length + 2), along * CFrame.new(side * (width / 2 + 0.3), 0.5, -length / 2), look.glints[if side < 0 then 1 else 2], { glow = true, solid = false })
+	end
+	for i = 1, math.floor(length / 5) do -- arrows along the middle
+		local at = along * CFrame.new(0, -0.17, -i * 5 + 1)
+		for _, side in { -1, 1 } do
+			part(parent, Vector3.new(1.6, 0.06, 0.35), at * CFrame.Angles(0, side * -0.7, 0) * CFrame.new(side * 0.6, 0, 0), look.glints[2], { glow = true, solid = false, clear = 0.2 })
+		end
+	end
+	for _, z in { 0, length } do
+		for _, side in { -1, 1 } do
+			local lamp = part(parent, Vector3.new(0.5, 4.6, 0.5), along * CFrame.new(side * (width / 2 + 0.3), 2, -z), look.tile[1], { mat = M.Metal, solid = false })
+			part(parent, Vector3.new(0.62, 1.6, 0.62), lamp.CFrame * CFrame.new(0, 1.3, 0), look.glints[if side < 0 then 1 else 2], { glow = true, solid = false })
+		end
+	end
+end
+
+function Scenery.bridge(parent: Instance, a: Vector3, b: Vector3, wide: number?, world: string?)
 	local width = wide or 8
 	local length = (b - a).Magnitude
 	local along = CFrame.lookAt(a, b)
+	if world == "glitchcity" then
+		lightBridge(parent, along, width, length)
+		return
+	end
+	local look = LOOKS[world or "jungle"]
 	-- The walkway is one part so nobody trips on a seam; the planks are for looks.
-	part(parent, Vector3.new(width, 0.8, length + 2), along * CFrame.new(0, -0.6, -length / 2), C.bark, { name = "Bridge", mat = M.Wood })
+	part(parent, Vector3.new(width, 0.8, length + 2), along * CFrame.new(0, -0.6, -length / 2), look.beam, { name = "Bridge", mat = M.Wood })
 	local planks = math.floor(length / 2.4)
 	for i = 0, planks do
 		part(
 			parent,
 			Vector3.new(width + 0.8 + i % 3 * 0.3, 0.4, 1.7),
 			along * CFrame.new(i % 2 * 0.2, -0.25, -i * length / math.max(planks, 1)),
-			({ rgb(148, 112, 78), rgb(126, 94, 66), rgb(138, 104, 72) })[i % 3 + 1],
+			look.planks[i % 3 + 1],
 			{ solid = false, mat = M.WoodPlanks }
 		)
 	end
@@ -1035,9 +1162,9 @@ function Scenery.bridge(parent: Instance, a: Vector3, b: Vector3, wide: number?)
 	for _, side in { -(width / 2 + 0.3), width / 2 + 0.3 } do
 		for i = 0, spans do
 			local z = -length * i / spans
-			part(parent, Vector3.new(0.6, 3.6, 0.6), along * CFrame.new(side, 1, z), C.barkDark, { solid = false, mat = M.Wood })
+			part(parent, Vector3.new(0.6, 3.6, 0.6), along * CFrame.new(side, 1, z), shade(look.beam, -0.2), { solid = false, mat = M.Wood })
 			if i % 2 == 0 then
-				ball(parent, along * CFrame.new(side, 3.1, z), 0.85, C.glow, { glow = true, solid = false })
+				ball(parent, along * CFrame.new(side, 3.1, z), 0.85, look.lamp, { glow = true, solid = false })
 			end
 			if i < spans then
 				-- Rope that sags between posts.
@@ -1045,7 +1172,7 @@ function Scenery.bridge(parent: Instance, a: Vector3, b: Vector3, wide: number?)
 				local p0, p1 = along * CFrame.new(side, 2.6, z), along * CFrame.new(side, 2.6, next)
 				local middle = (along * CFrame.new(side, 1.9, (z + next) / 2)).Position
 				for _, pair in { { p0.Position, middle }, { middle, p1.Position } } do
-					part(parent, Vector3.new(0.22, 0.22, (pair[2] - pair[1]).Magnitude), CFrame.lookAt((pair[1] + pair[2]) / 2, pair[2]), C.stem, { solid = false, mat = M.Fabric })
+					part(parent, Vector3.new(0.22, 0.22, (pair[2] - pair[1]).Magnitude), CFrame.lookAt((pair[1] + pair[2]) / 2, pair[2]), look.rope, { solid = false, mat = M.Fabric })
 				end
 			end
 		end

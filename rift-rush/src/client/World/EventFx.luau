@@ -1,5 +1,5 @@
 --!strict
--- Client half of the ten rift events: what you see and what it does to your character.
+-- Client half of the rift events: what you see and what it does to your character.
 -- Every event returns a function that puts everything back.
 
 local CollectionService = game:GetService("CollectionService")
@@ -238,6 +238,175 @@ end
 
 function effects.copycat()
 	return function() end
+end
+
+function effects.avalanche(payload)
+	local radius: number = payload.radius
+	type Ball = { info: any, parts: { Part }, hit: boolean, done: boolean }
+	local rolling: { Ball } = {}
+	for _, info in payload.balls do
+		local ball = Fx.part(Vector3.one * radius * 2, CFrame.new(0, -200, 0), Color3.fromRGB(242, 247, 255), false, Enum.PartType.Ball)
+		ball.Material = Enum.Material.Snow
+		-- A twig, so you can see it turning. And a hat it picked up somewhere.
+		local twig = Fx.part(Vector3.new(0.4, radius * 2.5, 0.4), CFrame.new(0, -200, 0), Color3.fromRGB(96, 70, 52))
+		twig.Material = Enum.Material.Wood
+		table.insert(rolling, { info = info, parts = { ball, twig }, hit = false, done = false })
+	end
+	Audio.play("rumble", 0.9)
+	local clear = mood("avalanche", { density = 0.42, haze = 3 })
+	local stop = eachFrame(function()
+		local parts: { BasePart }, frames: { CFrame } = {}, {}
+		local now = Workspace:GetServerTimeNow()
+		local root = Movement.root()
+		for _, ball in rolling do
+			local info = ball.info
+			local travelled = (now - info.startAt) * info.speed
+			if ball.done or travelled < -30 then
+				continue
+			end
+			local across = Vector3.new(-info.direction.Z, 0, info.direction.X)
+			local along = travelled - info.reach
+			-- Drops in at the near edge, and falls to bits three quarters of the way over.
+			local drop = math.max(0, -travelled) * 2.2
+			local at = info.at + info.direction * along + across * info.side + Vector3.new(0, radius + drop, 0)
+			if travelled > info.reach * 1.5 then
+				ball.done = true
+				Fx.burst(at, Color3.fromRGB(240, 246, 255), 34, 30)
+				Audio.play("splat", 0.7)
+				for _, p in ball.parts do
+					p:Destroy()
+				end
+				continue
+			end
+			local turn = CFrame.fromAxisAngle(across, -along / radius)
+			table.insert(parts, ball.parts[1])
+			table.insert(frames, CFrame.new(at) * turn)
+			table.insert(parts, ball.parts[2])
+			table.insert(frames, CFrame.new(at) * turn * CFrame.Angles(0.5, 0, 0.8))
+			if root and not ball.hit and (root.Position - at).Magnitude < radius + 2.4 then
+				ball.hit = true
+				Movement.knock(info.direction * 40 + Vector3.new(0, 62, 0), 0.6)
+				Fx.say(root.Position + Vector3.new(0, 4, 0), "FLUMPH", Color3.fromRGB(220, 240, 255), 32)
+				Fx.burst(root.Position, Color3.fromRGB(240, 246, 255), 26, 24)
+				Fx.shake(3)
+				Audio.play("splat", 0.8)
+			end
+		end
+		if #parts > 0 then
+			Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+	end)
+	return function()
+		stop()
+		clear()
+		for _, ball in rolling do
+			for _, p in ball.parts do
+				p:Destroy()
+			end
+		end
+	end
+end
+
+-- Named as well as coloured, so nobody has to tell pink from gold.
+local DANCE = {
+	{ name = "PINK", color = Color3.fromRGB(255, 84, 180) },
+	{ name = "BLUE", color = Color3.fromRGB(64, 190, 255) },
+	{ name = "GOLD", color = Color3.fromRGB(255, 200, 60) },
+	{ name = "LIME", color = Color3.fromRGB(130, 240, 90) },
+}
+
+local function sign(at: Vector3, text: string, color: Color3, size: number, reach: number): Part
+	local anchor = Fx.part(Vector3.one * 0.2, CFrame.new(at), color)
+	anchor.Transparency = 1
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Sign"
+	gui.Size = UDim2.fromOffset(300, 60)
+	gui.MaxDistance = reach
+	gui.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = size
+	label.TextColor3 = color
+	label.Text = text
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(42, 26, 74)
+	stroke.Parent = label
+	gui.Parent = anchor
+	return anchor
+end
+
+function effects.dance(payload)
+	local made: { BasePart } = {}
+	type Tile = { part: Part, color: number }
+	local tiles: { Tile } = {}
+	for _, floor in payload.floors do
+		for _, spot in floor.spots do
+			local look = DANCE[spot.color]
+			local disc = Fx.part(Vector3.new(0.4, 1, 1), CFrame.new(spot.pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), look.color, true, Enum.PartType.Cylinder)
+			disc.Transparency = 0.35
+			Fx.tween(disc, 0.5, { Size = Vector3.new(0.4, payload.radius * 2, payload.radius * 2) }, Enum.EasingStyle.Back)
+			table.insert(tiles, { part = disc, color = spot.color })
+			table.insert(made, disc)
+			table.insert(made, sign(spot.pos + Vector3.new(0, 1.6, 0), look.name, look.color, 20, 70))
+		end
+	end
+	local shown = 0
+	local call: { BasePart } = {}
+	local clear = mood("dance", { song = "panic" })
+	local stop = eachFrame(function()
+		local now = Workspace:GetServerTimeNow()
+		local current = 0
+		for i, round in payload.rounds do
+			if now < round.endsAt then
+				current = i
+				break
+			end
+		end
+		if current ~= shown then
+			if shown > 0 then
+				-- The moment of truth.
+				local was = payload.rounds[shown].color
+				for _, tile in tiles do
+					if tile.color == was then
+						Fx.burst(tile.part.Position + Vector3.new(0, 1, 0), DANCE[was].color, 18, 22)
+						Fx.ring(tile.part.Position, DANCE[was].color, payload.radius * 1.6, 0.5)
+					end
+				end
+				Audio.play("gem", 1.2)
+			end
+			shown = current
+			for _, p in call do
+				p:Destroy()
+			end
+			call = {}
+			local round = payload.rounds[current]
+			if round then
+				local look = DANCE[round.color]
+				for _, floor in payload.floors do
+					table.insert(call, sign(floor.center + Vector3.new(0, 14, 0), `STAND ON {look.name}!`, look.color, 38, 140))
+				end
+				Audio.play("warn", 1.6)
+			end
+		end
+		local round = payload.rounds[current]
+		for _, tile in tiles do
+			local lit = round ~= nil and tile.color == round.color
+			tile.part.Transparency = if lit then 0.12 + math.abs(math.sin(now * 6)) * 0.3 else 0.6
+		end
+	end)
+	return function()
+		stop()
+		clear()
+		for _, list in { made, call } do
+			for _, p in list do
+				p:Destroy()
+			end
+		end
+	end
 end
 
 function effects.none()

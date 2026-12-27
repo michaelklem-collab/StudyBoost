@@ -212,7 +212,7 @@ function Bot:step(dt: number)
 	local velocity = root.AssemblyLinearVelocity
 	local at = root.Position
 	local flying = self.vm.player and velocity.Y > 1
-	if self.goal and not flying and not gliding then
+	if self.goal and not flying and not gliding and not self.sliding then
 		local offset = Vector3.new(self.goal.X - at.X, 0, self.goal.Z - at.Z)
 		velocity = if offset.Magnitude > 0.8 then offset.Unit * self.speed + Vector3.new(0, velocity.Y, 0) else Vector3.new(0, velocity.Y, 0)
 	end

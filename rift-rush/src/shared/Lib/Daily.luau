@@ -9,7 +9,7 @@ local Worlds = require(script.Parent.Parent.Config.Worlds)
 
 local Daily = {}
 
-export type Day = { day: number, missions: { string }, modifier: Modifiers.Modifier, visitor: string }
+export type Day = { day: number, missions: { string }, modifier: Modifiers.Modifier, visitor: string, visitors: { [string]: string } }
 
 function Daily.of(day: number): Day
 	local rng = Random.new(day * 7919 + 17)
@@ -23,19 +23,24 @@ function Daily.of(day: number): Day
 	end
 	local missions = { order[1], order[2], order[3], Missions.social[rng:NextInteger(1, #Missions.social)].id }
 
-	-- A visitor is Uncommon to Epic: exciting, but never the rarest things.
-	local visitors: { string } = {}
-	for _, id in Worlds.byId.jungle.creatures do
-		local rarity = Creatures.byId[id].rarity
-		if rarity == "Uncommon" or rarity == "Rare" or rarity == "Epic" then
-			table.insert(visitors, id)
+	-- One visitor per world. Uncommon to Epic: exciting, but never the rarest things.
+	local visitors: { [string]: string } = {}
+	for _, world in Worlds.list do
+		local able: { string } = {}
+		for _, id in world.creatures do
+			local rarity = Creatures.byId[id].rarity
+			if rarity == "Uncommon" or rarity == "Rare" or rarity == "Epic" then
+				table.insert(able, id)
+			end
 		end
+		visitors[world.id] = able[rng:NextInteger(1, #able)]
 	end
 	return {
 		day = day,
 		missions = missions,
 		modifier = Modifiers.list[(day % #Modifiers.list) + 1],
-		visitor = visitors[rng:NextInteger(1, #visitors)],
+		visitor = visitors.jungle,
+		visitors = visitors,
 	}
 end
 

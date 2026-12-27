@@ -311,6 +311,9 @@ end, { rgb(148, 160, 74), rgb(164, 168, 80) }, { rgb(214, 208, 198), rgb(200, 19
 builders.blossom = treeOf(function(far)
 	return broadleaf(far, 47, 17, 11, 2100, 1.2, 0.72)
 end, BLOSSOM, { rgb(84, 64, 60) })
+builders.frostbloom = treeOf(function(far)
+	return broadleaf(far, 47, 17, 10, 1700, 1.05, 0.72)
+end, { rgb(150, 226, 236), rgb(176, 190, 255), rgb(140, 240, 220) }, { rgb(196, 206, 222) })
 builders.autumn = treeOf(function(far)
 	return broadleaf(far, 61, 24, 12, 1900, 1.5, 0.8)
 end, AUTUMN)
@@ -405,6 +408,7 @@ Plants.solid = {
 	elm = { 2, 18 },
 	birch = { 1.3, 13 },
 	blossom = { 1.1, 9 },
+	frostbloom = { 1.1, 9 },
 	autumn = { 1.5, 13 },
 	pine = { 1.3, 22 },
 	fir = { 1, 16 },
@@ -429,7 +433,7 @@ function Plants.kinds(): { string }
 end
 
 -- Kinds worth having a lighter version of.
-Plants.hasFar = { oak = true, elm = true, birch = true, blossom = true, autumn = true, elder = true, pine = true, fir = true, snowpine = true, palm = true } :: { [string]: boolean }
+Plants.hasFar = { oak = true, elm = true, birch = true, blossom = true, frostbloom = true, autumn = true, elder = true, pine = true, fir = true, snowpine = true, palm = true } :: { [string]: boolean }
 
 function Plants.build(kind: string, far: boolean?): { Layer }
 	return builders[kind](far == true)

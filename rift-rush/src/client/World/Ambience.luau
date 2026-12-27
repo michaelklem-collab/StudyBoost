@@ -76,6 +76,30 @@ local jungle: Mood = {
 	song = "jungle",
 }
 
+-- Blue hour, for ever, with the aurora out.
+local frostfall: Mood = {
+	clock = 5.35,
+	ambient = Color3.fromRGB(126, 142, 176),
+	sky = Color3.fromRGB(150, 186, 226),
+	haze = 1.9,
+	density = 0.33,
+	tint = Color3.fromRGB(236, 244, 255),
+	song = "frostfall",
+}
+
+-- It's always one in the morning, and nobody's gone home.
+local glitchcity: Mood = {
+	clock = 1,
+	ambient = Color3.fromRGB(116, 98, 150),
+	sky = Color3.fromRGB(124, 62, 158),
+	haze = 2.4,
+	density = 0.32,
+	tint = Color3.fromRGB(250, 238, 255),
+	song = "glitchcity",
+}
+
+local WORLDS: { [string]: Mood } = { jungle = jungle, frostfall = frostfall, glitchcity = glitchcity }
+
 -- Skyhaven sits in a long golden afternoon.
 local haven: Mood = {
 	clock = 16.4,
@@ -117,9 +141,11 @@ local function apply(key: string, mood: Mood, changing: boolean)
 	Fx.tween(Lighting, 1.2, { ClockTime = mood.clock, Ambient = mood.ambient:Lerp(Color3.new(), 0.3), OutdoorAmbient = mood.ambient })
 	Fx.tween(atmosphere, 1.2, { Color = mood.sky, Decay = mood.sky:Lerp(Color3.new(0.4, 0.45, 0.55), 0.4), Haze = mood.haze, Density = mood.density })
 	Fx.tween(correction, 1.2, { TintColor = mood.tint })
+	local world = if State.rift then State.rift.world else nil
+	Garnish.weather(world)
 	local night = mood.clock < 5 or mood.clock > 19.5
 	Garnish.air(if night then Color3.fromRGB(214, 255, 150) else mood.sky:Lerp(Color3.fromRGB(255, 250, 214), 0.7), night)
-	Skyline.tint(if night then Color3.fromRGB(104, 96, 190) else mood.sky, if night then 0.02 else 0.09)
+	Skyline.tint(if world == "glitchcity" then Color3.fromRGB(150, 60, 190) elseif night then Color3.fromRGB(104, 96, 190) else mood.sky, if night then 0.02 else 0.09)
 	Audio.song(mood.song)
 end
 
@@ -139,7 +165,7 @@ function Ambience.step()
 	local mood: Mood
 	local changing = false
 	if State.rift then
-		key, mood = "jungle", jungle
+		key, mood = State.rift.world, WORLDS[State.rift.world]
 	elseif Ambience.inWilds() then
 		key, mood, changing = "wilds", outdoors(Workspace:GetServerTimeNow()), true
 	elseif Ambience.inHaven() then

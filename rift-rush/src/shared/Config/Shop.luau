@@ -48,6 +48,7 @@ local cosmetics: { Cosmetic } = {
 	{ id = "bubbles", name = "Bubbles", kind = "aura", coins = 1200, colors = { rgb(190, 240, 255), rgb(110, 190, 255) } },
 	{ id = "fireflies", name = "Fireflies", kind = "aura", coins = 0, colors = { rgb(255, 240, 150), rgb(180, 255, 140) } }, -- story, chapter 2
 	{ id = "starlight", name = "Starlight", kind = "aura", coins = 0, product = "aura_starlight", colors = { rgb(255, 250, 210), rgb(150, 140, 255) } },
+	{ id = "snowfall", name = "Snowfall", kind = "aura", coins = 0, colors = { rgb(255, 255, 255), rgb(170, 214, 255) } }, -- 26 species
 	{ id = "hearts", name = "Heartglow", kind = "aura", coins = 0, product = "aura_hearts", colors = { rgb(255, 120, 160), rgb(255, 200, 214) } },
 	-- Trails behind you
 	{ id = "mint", name = "Mint Streak", kind = "trail", coins = 500, colors = { rgb(120, 255, 200), rgb(60, 190, 220) } },
@@ -61,6 +62,7 @@ local cosmetics: { Cosmetic } = {
 	{ id = "deepsea", name = "Deep Sea Rift", kind = "portal", coins = 800, colors = { rgb(70, 220, 255), rgb(40, 80, 220) } },
 	{ id = "voidling", name = "Voidling Rift", kind = "portal", coins = 0, colors = { rgb(70, 40, 120), rgb(64, 255, 214) } }, -- 15 species
 	{ id = "everhum", name = "Everhum Rift", kind = "portal", coins = 0, colors = { rgb(255, 236, 170), rgb(120, 255, 200), rgb(200, 170, 255) } }, -- the whole story
+	{ id = "threeworlds", name = "Three Worlds", kind = "portal", coins = 0, colors = { rgb(86, 208, 120), rgb(128, 206, 255), rgb(255, 92, 214) } }, -- every species
 	{ id = "royal", name = "Royal Rift", kind = "portal", coins = 0, product = "portal_royal", colors = { rgb(255, 205, 80), rgb(160, 60, 255) } },
 	-- Paint for whatever you drive: body first, then trim
 	{ id = "sunset", name = "Sunset", kind = "paint", coins = 0, colors = { rgb(196, 74, 40), rgb(232, 206, 158) } }, -- everybody starts with it
@@ -135,6 +137,8 @@ local milestones: { { species: number, kind: string, id: string, text: string } 
 	{ species = 10, kind = "trail", id = "stardust", text = "Trail: Stardust" },
 	{ species = 15, kind = "portal", id = "voidling", text = "Portal: Voidling Rift" },
 	{ species = 20, kind = "title", id = "Friend of Everyone", text = "Title: Friend of Everyone" },
+	{ species = 26, kind = "aura", id = "snowfall", text = "Aura: Snowfall" },
+	{ species = 32, kind = "portal", id = "threeworlds", text = "Portal: Three Worlds" },
 }
 
 local kinds: { [string]: string } =

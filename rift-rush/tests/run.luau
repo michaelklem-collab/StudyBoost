@@ -87,8 +87,8 @@ local function party(count: number, tweak: ((any) -> ())?, light: boolean?): { a
 	return bots
 end
 
-local function enter(bots: { any }, depth: number?)
-	local reply = bots[1]:ask("StartRift", "jungle", depth or 1)
+local function enter(bots: { any }, depth: number?, world: string?)
+	local reply = bots[1]:ask("StartRift", world or "jungle", depth or 1)
 	assert(reply.ok, reply.err)
 	for i = 2, #bots do
 		local joined = bots[i]:ask("JoinRift", bots[1]:rift().id)
@@ -251,9 +251,9 @@ test("content: launch scope is all there and consistent", function()
 	Mock.boot(".")
 	local Creatures, Worlds, Events = shared("Config/Creatures"), shared("Config/Worlds"), shared("Config/Events")
 	local Mutations, Islands, Rarities, Shapes = shared("Config/Mutations"), shared("Config/Islands"), shared("Config/Rarities"), shared("Config/Shapes")
-	eq(#Creatures.list, 20, "creatures")
+	eq(#Creatures.list, 32, "creatures")
 	eq(#Mutations.list, 5, "mutations")
-	eq(#Events.list, 10, "events")
+	eq(#Events.list, 12, "events")
 	eq(#Islands.tiers, 3, "island tiers")
 	local names = {}
 	for _, creature in Creatures.list do
@@ -261,9 +261,33 @@ test("content: launch scope is all there and consistent", function()
 		names[creature.name] = true
 		assert(Rarities.byId[creature.rarity], `{creature.id}: rarity`)
 		assert(Creatures.passives[creature.passive], `{creature.id}: passive`)
-		assert(table.find(Worlds.byId.jungle.creatures, creature.id), `{creature.id} can't be found anywhere`)
+		local homes = 0
+		for _, world in Worlds.list do
+			homes += if table.find(world.creatures, creature.id) then 1 else 0
+		end
+		assert(homes > 0, `{creature.id} can't be found anywhere`)
+		assert(Shapes[creature.id], `{creature.id} has no body`)
+		assert(shared("Config/Story").creatures[creature.id], `{creature.id} has no story`)
 	end
-	assert(Shapes, "shapes")
+	eq(#Worlds.list, 3, "worlds")
+	for _, world in Worlds.list do
+		assert(world.open, `{world.id} is only a promise`)
+		eq(#world.depths, 3, "depths")
+		local rarities = {}
+		for _, id in world.creatures do
+			rarities[Creatures.byId[id].rarity] = true
+		end
+		for _, rarity in Rarities.list do
+			assert(rarities[rarity.id], `{world.id} has nobody {rarity.id}`)
+		end
+		for _, id in world.fogCreatures do
+			assert(table.find(world.creatures, id), `{id} only turns up in the fog of {world.id}`)
+		end
+		-- Every world can build everything a plan may ask for.
+		for _, kind in { "mushroom", "tree", "palm", "fern", "flowers", "rock", "ruin", "crystals", "blossom", "lantern", "log", "special" } do
+			assert(shared("Lib/Realms").of(world.id).props[kind], `{world.id} can't build a {kind}`)
+		end
+	end
 end)
 
 test("daily: the same for everyone, different day to day", function()
@@ -369,14 +393,19 @@ test("tutorial: a new player gets the whole loop in about a minute", function()
 	clean()
 end)
 
-test("events: all ten start, run, stop and clean up, with two players", function()
-	local bots = party(2)
-	enter(bots)
+local function eventsIn(world: string?)
+	local bots = party(2, function(profile)
+		profile.rank = 10
+	end)
+	enter(bots, 1, world or "jungle")
 	local rift = bots[1]:rift()
 	rift.seconds = 100000
 	rift.nextEventAt = math.huge
 	local Events = shared("Config/Events")
 	for _, info in Events.list do
+		if info.world ~= world then
+			continue
+		end
 		local critters = 0
 		Mock.as(Mock.server, function()
 			Bot.server("Services/Rifts").force(bots[1].player, info.id)
@@ -402,8 +431,126 @@ test("events: all ten start, run, stop and clean up, with two players", function
 		end
 		clean()
 	end
+end
+test("events: the ten that turn up anywhere start, run, stop and clean up", function()
+	eventsIn(nil)
+end)
+test("events: each world's own start, run, stop and clean up", function()
+	eventsIn("frostfall")
+	eventsIn("glitchcity")
 end)
 
+test("worlds: ranks open them, and ice, boost pads, snowballs and the dance floor do their thing", function()
+	local bots = party(2, function(profile)
+		profile.rank = 1
+	end)
+	local a, b = bots[1], bots[2]
+	assert(not a:ask("StartRift", "frostfall", 1).ok, "rank 1 got into Frostfall")
+	Bot.run(2)
+	assert(not a:ask("StartRift", "atlantis", 1).ok, "a world nobody built")
+	Bot.run(2)
+	a:profile().rank = 7
+	enter(bots, 1, "frostfall")
+	local rift = a:rift()
+	assert(b:rift() == rift, "a friend can be taken along")
+	rift.nextEventAt = math.huge
+	for _, critter in rift.critters do
+		assert(table.find(shared("Config/Worlds").byId.frostfall.creatures, critter.creature), `{critter.creature} is lost`)
+	end
+	-- Ice: quicker than walking, and you keep going when you let go.
+	local pond: any
+	for _, prop in rift.layout.props do
+		pond = if prop.kind == "special" then prop else pond
+	end
+	assert(pond, "no pond")
+	local at = rift.origin + pond.pos
+	a:put(at + Vector3.new(-5, 3, 0))
+	Bot.run(0.2)
+	a.goal, a.sliding = at + Vector3.new(30, 0, 0), true -- the ice moves them, not their feet
+	local best = 0
+	Bot.run(0.9, function()
+		best = math.max(best, flat(a:root().AssemblyLinearVelocity).Magnitude)
+	end)
+	assert(best > 24, `ice isn't slippery ({best})`)
+	a.goal, a.sliding = nil, false
+	-- Snowballs: standing in the way hurts nothing but your dignity.
+	Mock.as(Mock.server, function()
+		Bot.server("Services/Rifts").force(a.player, "avalanche")
+	end)
+	local ball = rift.event.payload.balls[1]
+	local across = Vector3.new(-ball.direction.Z, 0, ball.direction.X)
+	a:put(ball.at + across * ball.side + Vector3.new(0, 3, 0))
+	local thrown = 0
+	local loot = 0
+	for _ in rift.loot do
+		loot += 1
+	end
+	Bot.run(16, function()
+		thrown = math.max(thrown, a:pos().Y - ball.at.Y)
+	end)
+	assert(thrown > 6, `nobody got flumphed ({thrown})`)
+	Bot.untilTrue("over", 5, function()
+		return not rift.event
+	end)
+	local after = 0
+	for _ in rift.loot do
+		after += 1
+	end
+	assert(after > loot, "snowballs are full of coins")
+	for _, bot in bots do
+		bot.goal = nil
+		bot:put(rift.origin + rift.gate + Vector3.new(0, 3, 0))
+	end
+	rift.gateOpen = true
+	Bot.untilTrue("home", 10, function()
+		return not a:rift() and not b:rift()
+	end, function()
+		for _, bot in bots do
+			if bot:rift() then
+				bot:put(rift.origin + rift.gate + Vector3.new(0, 3, 0))
+			end
+		end
+	end)
+	Bot.run(3)
+
+	enter(bots, 1, "glitchcity")
+	rift = a:rift()
+	rift.nextEventAt = math.huge
+	local pad: any
+	for _, prop in rift.layout.props do
+		pad = if prop.kind == "special" then prop else pad
+	end
+	a:put(rift.origin + pad.pos + Vector3.new(0, 3, 0))
+	best = 0
+	Bot.run(0.4, function()
+		best = math.max(best, flat(a:root().AssemblyLinearVelocity).Magnitude)
+	end)
+	assert(best > 60, `the boost pad did nothing ({best})`)
+	Bot.run(2)
+	-- The dance floor pays whoever stands on the right colour, and only them.
+	a:put(rift.origin + Vector3.new(0, 3, 6))
+	b:put(rift.origin + Vector3.new(3, 3, 6))
+	Bot.run(0.5)
+	Mock.as(Mock.server, function()
+		Bot.server("Services/Rifts").force(a.player, "dance")
+	end)
+	local payload = rift.event.payload
+	assert(#payload.rounds >= 3 and #payload.floors >= 1, "no dance floor")
+	local before = { rift.members[a.player].coins, rift.members[b.player].coins }
+	for _, round in payload.rounds do
+		for _, spot in payload.floors[1].spots do
+			if spot.color == round.color then
+				a:put(spot.pos + Vector3.new(0, 3, 0))
+			else
+				b:put(spot.pos + Vector3.new(0, 3, 0))
+			end
+		end
+		Bot.run(round.endsAt - Mock.now() + 0.15)
+	end
+	local won, lost = rift.members[a.player].coins - before[1], rift.members[b.player].coins - before[2]
+	assert(won >= lost + #payload.rounds * 10, `dancing paid {won}, standing about paid {lost}`)
+	clean()
+end)
 test("a full rift: launch pads, secret hideout, chests, drums, escape together", function()
 	local bots = party(2)
 	enter(bots)

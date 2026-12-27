@@ -534,4 +534,329 @@ creature("whoopsie", function(b)
 	box(b, v(2.9, 3.4, 1), v(0.8, 0.8, 0.8), rgb(255, 96, 96), { stage = 3, tag = "orbit" })
 end)
 
+-- Frostfall ---------------------------------------------------------------------------
+
+creature("snowbun", function(b)
+	local snow, shade, coal = rgb(244, 248, 255), rgb(204, 222, 246), rgb(46, 44, 58)
+	ball(b, v(0, 1.2, 0.3), v(3.2, 2.5, 3.2), snow)
+	ball(b, v(0, 0.5, 0.3), v(3.5, 1, 3.4), shade)
+	ball(b, v(0, 2.5, -0.5), v(2.3, 2, 2.1), snow)
+	pair(b, "ball", v(0.55, 4.2, -0.3), v(0.75, 2.5, 0.5), snow, { rot = v(-8, 0, -12), tag = "ear", pivot = v(0.45, 3.2, -0.4) })
+	pair(b, "ball", v(0.56, 4.15, -0.5), v(0.4, 1.8, 0.3), rgb(168, 208, 255), { rot = v(-8, 0, -12), tag = "ear", pivot = v(0.45, 3.2, -0.4) })
+	eyes(b, v(0.5, 2.65, -1.42), 0.68, coal)
+	-- A carrot, borrowed from someone.
+	for i = 0, 2 do
+		ball(b, v(0, 2.2, -1.6 - i * 0.24), v(0.42 - i * 0.1, 0.4 - i * 0.1, 0.44), rgb(255, 146, 62), { keep = true })
+	end
+	blush(b, v(0.85, 2.2, -1.36), 0.42)
+	ball(b, v(0, 1.4, 2), v(1.1, 1.1, 1.1), snow, { tag = "tail", pivot = v(0, 1.3, 1.6) })
+	pair(b, "ball", v(0.9, 0.3, -0.9), v(0.9, 0.5, 1.3), snow, { tag = "leg", pivot = v(0.9, 0.6, -0.6) })
+	-- A scarf, then a snowball crown.
+	cyl(b, v(0, 1.8, -0.3), 2.3, 0.45, rgb(226, 74, 92), { stage = 2 })
+	box(b, v(0.8, 1.2, -1.4), v(0.5, 1.4, 0.2), rgb(226, 74, 92), { stage = 2, tag = "sway", pivot = v(0.8, 1.8, -1.3) })
+	for i = 1, 5 do
+		local a = i / 5 * 2 * math.pi
+		ball(b, v(math.cos(a) * 2.3, 3.1, math.sin(a) * 2.3), v(0.6, 0.6, 0.6), rgb(190, 232, 255), { stage = 3, tag = "orbit", glow = true })
+	end
+end)
+
+creature("penglider", function(b)
+	local navy, belly, beak = rgb(44, 62, 104), rgb(246, 248, 255), rgb(255, 170, 60)
+	ball(b, v(0, 1.9, 0), v(2.7, 3.2, 2.5), navy)
+	ball(b, v(0, 1.65, -0.42), v(2.1, 2.5, 1.9), belly)
+	pair(b, "ball", v(0.5, 2.75, -0.86), v(1, 1, 0.7), belly)
+	eyes(b, v(0.46, 2.75, -1.2), 0.62)
+	ball(b, v(0, 2.35, -1.42), v(0.7, 0.34, 0.7), beak, { keep = true })
+	pair(b, "ball", v(1.5, 1.8, 0.05), v(0.4, 2, 1), navy, { rot = v(0, 0, 24), tag = "wing", pivot = v(1.2, 2.5, 0) })
+	pair(b, "ball", v(0.65, 0.2, -0.4), v(0.9, 0.35, 1.2), beak, { tag = "leg", pivot = v(0.65, 0.5, 0) })
+	-- The skis it takes everywhere, and goggles for when it means it.
+	pair(b, "box", v(0.7, 0.02, -0.3), v(0.5, 0.12, 3.6), rgb(226, 74, 92))
+	pair(b, "box", v(0.7, 0.2, -2.1), v(0.5, 0.12, 0.6), rgb(226, 74, 92), { rot = v(42, 0, 0) })
+	cyl(b, v(0, 3.15, 0), 2.35, 0.3, rgb(255, 204, 64), { stage = 2 })
+	pair(b, "ball", v(0.5, 3.2, -1), v(0.85, 0.65, 0.4), rgb(120, 224, 255), { stage = 2, glow = true })
+	box(b, v(0, 1.9, 1.6), v(1.5, 2, 0.7), rgb(150, 158, 178), { stage = 3 })
+	pair(b, "cyl", v(0.45, 0.7, 1.7), v(0.5, 0.8, 0.5), rgb(255, 140, 50), { stage = 3, glow = true })
+end)
+
+creature("chillipede", function(b)
+	local ice, deep, warm = rgb(150, 218, 250), rgb(92, 168, 226), rgb(255, 130, 110)
+	-- A row of ice cubes with something warm in the middle of each.
+	for i = 0, 3 do
+		local z = -0.2 + i * 1.35
+		local lift = if i % 2 == 0 then 1.05 else 1.3
+		box(
+			b,
+			v(0, lift, z),
+			v(1.55 - i * 0.12, 1.5 - i * 0.12, 1.25),
+			if i % 2 == 0 then ice else deep,
+			{ rot = v(0, (i % 2) * 8 - 4, 0), clear = 0.15, tag = if i > 0 then "tail" else nil, pivot = v(0, 1, 0) }
+		)
+		ball(b, v(0, lift, z), v(0.7, 0.7, 0.7), warm, { glow = true, tag = if i > 0 then "tail" else nil, pivot = v(0, 1, 0) })
+		pair(b, "cyl", v(0.95 - i * 0.05, 0.32, z), v(0.24, 0.8, 0.24), warm, { rot = v(0, 0, 28), tag = if i % 2 == 0 then "leg" else "legB", pivot = v(0.7, 0.7, z) })
+	end
+	box(b, v(0, 1.5, -1.6), v(2, 1.8, 1.6), ice, { clear = 0.1 })
+	eyes(b, v(0.52, 1.7, -2.42), 0.78)
+	smile(b, v(0, 1, -2.42), 0.7)
+	pair(b, "cyl", v(0.55, 2.8, -1.6), v(0.14, 1, 0.14), warm, { rot = v(0, 0, -18), tag = "ear", pivot = v(0.4, 2.3, -1.6) })
+	pair(b, "ball", v(0.74, 3.35, -1.6), v(0.42, 0.42, 0.42), warm, { glow = true, tag = "ear", pivot = v(0.4, 2.3, -1.6) })
+	for i = 0, 2 do
+		box(b, v(0, 2.2, 0.2 + i * 1.3), v(0.4, 1.1, 0.4), rgb(224, 246, 255), { rot = v(16, 45, 0), stage = 2 })
+	end
+	pair(b, "box", v(1, 2.1, 0.6), v(0.4, 1.3, 0.4), warm, { rot = v(0, 30, -40), glow = true, stage = 3 })
+	pair(b, "box", v(0.9, 2, 2.2), v(0.36, 1.1, 0.36), warm, { rot = v(0, 30, -40), glow = true, stage = 3 })
+end)
+
+creature("foxicle", function(b)
+	local white, blue, tip = rgb(236, 244, 255), rgb(128, 178, 240), rgb(96, 232, 246)
+	ball(b, v(0, 1.6, 0.5), v(1.7, 1.6, 3), white)
+	ball(b, v(0, 1.4, -0.5), v(1.6, 1.5, 1.3), blue)
+	ball(b, v(0, 2.5, -1.3), v(1.9, 1.6, 1.7), white)
+	ball(b, v(0, 2.2, -2.2), v(0.8, 0.65, 1.2), white)
+	ball(b, v(0, 2.34, -2.8), v(0.34, 0.28, 0.28), INK, { keep = true })
+	eyes(b, v(0.48, 2.7, -1.98), 0.56, rgb(40, 110, 200))
+	pair(b, "wedge", v(0.62, 3.65, -1.1), v(0.4, 1.3, 0.95), blue, { rot = v(0, 90, 0), tag = "ear", pivot = v(0.6, 3.1, -1.1) })
+	pair(b, "cyl", v(0.5, 0.55, -0.4), v(0.42, 1.2, 0.42), blue, { tag = "leg", pivot = v(0.5, 1.2, -0.4) })
+	pair(b, "cyl", v(0.5, 0.55, 1.5), v(0.42, 1.2, 0.42), blue, { tag = "legB", pivot = v(0.5, 1.2, 1.5) })
+	-- A tail like a hanging icicle that never got told which way is down.
+	for i = 0, 3 do
+		ball(b, v(0, 2.1 + i * 0.62, 2.3 + i * 0.5), v(1.35 - i * 0.24, 1.2, 1.35 - i * 0.24), if i == 3 then tip else white, { tag = "tail", pivot = v(0, 1.8, 1.8), glow = i == 3 })
+	end
+	for _, side in { -1, 1 } do
+		for i = 0, 2 do
+			ball(
+				b,
+				v(side * (0.6 + i * 0.14), 1.9 + i * 0.6, 2.4 + i * 0.5),
+				v(0.9 - i * 0.16, 1, 0.9 - i * 0.16),
+				if i == 2 then tip else blue,
+				{ stage = 2, tag = "tail", pivot = v(0, 1.8, 1.8), glow = i == 2 }
+			)
+		end
+	end
+	for i = 0, 2 do
+		box(b, v(0, 2.7 - i * 0.1, -0.1 + i * 0.8), v(0.34, 1 - i * 0.14, 0.34), tip, { rot = v(24, 45, 0), stage = 3, glow = true })
+	end
+	box(b, v(0, 3.7, -1.7), v(0.5, 0.8, 0.2), tip, { rot = v(0, 0, 45), stage = 3, glow = true })
+end)
+
+creature("yakicle", function(b)
+	local wool, dark, ice = rgb(116, 142, 190), rgb(84, 104, 152), rgb(196, 238, 255)
+	ball(b, v(0, 2.6, 0.5), v(4.2, 3.2, 4.6), wool)
+	-- Wool that froze as it hung.
+	for i = 1, 12 do
+		local a = i / 12 * 2 * math.pi
+		box(
+			b,
+			v(math.cos(a) * 1.85, 1.15 + (i % 2) * 0.15, 0.5 + math.sin(a) * 2),
+			v(0.7, 1.6 + (i % 3) * 0.2, 0.7),
+			if i % 3 == 0 then ice else dark,
+			{ rot = v(0, math.deg(-a), 0), tag = "sway", pivot = v(0, 2.4, 0.5) }
+		)
+	end
+	ball(b, v(0, 2.7, -2), v(2.4, 2.2, 1.8), dark)
+	ball(b, v(0, 2.1, -2.75), v(1.7, 1.1, 0.9), rgb(222, 206, 206))
+	pair(b, "ball", v(0.3, 2.2, -3.15), v(0.2, 0.26, 0.15), INK, { keep = true })
+	eyes(b, v(0.62, 3, -2.75), 0.62)
+	for i = -1, 1 do -- the fringe
+		ball(b, v(i * 0.55, 3.75, -2.35), v(0.8, 1, 0.7), wool, { rot = v(18, 0, i * 12) })
+	end
+	for i = 0, 2 do -- horns made of icicle
+		pair(b, "cyl", v(1.15 + i * 0.4, 3.3 + i * i * 0.24, -1.9), v(0.54 - i * 0.13, 0.85, 0.54 - i * 0.13), ice, { rot = v(0, 0, -72 + i * 28) })
+	end
+	pair(b, "cyl", v(1.05, 0.5, -0.8), v(0.9, 1.1, 0.9), dark, { tag = "leg", pivot = v(1, 1.2, -0.8) })
+	pair(b, "cyl", v(1.05, 0.5, 1.8), v(0.9, 1.1, 0.9), dark, { tag = "legB", pivot = v(1, 1.2, 1.8) })
+	ball(b, v(0, 1.2, -1.7), v(0.7, 0.8, 0.6), GOLD, { stage = 2, tag = "sway", pivot = v(0, 1.8, -1.6) }) -- a bell
+	for i = 0, 2 do
+		pair(b, "box", v(0.7, 4.1 - i * 0.12, -0.4 + i * 1.1), v(0.5, 1.3, 0.5), ice, { rot = v(14, 45, -16), glow = true, stage = 2 })
+	end
+	box(b, v(0, 5.2, 0.4), v(0.9, 2.2, 0.9), rgb(120, 240, 230), { rot = v(8, 45, 0), glow = true, stage = 3 })
+	pair(b, "box", v(0.9, 4.9, 1.2), v(0.6, 1.6, 0.6), rgb(170, 150, 255), { rot = v(20, 45, -20), glow = true, stage = 3 })
+end)
+
+creature("yetiny", function(b)
+	local fur, face, claw = rgb(240, 246, 255), rgb(128, 176, 232), rgb(78, 110, 170)
+	ball(b, v(0, 2, 0), v(3.6, 3.7, 3.2), fur)
+	for i = 1, 9 do -- tufts round the edge
+		local a = i / 9 * 2 * math.pi
+		ball(b, v(math.cos(a) * 1.55, 1 + (i % 2) * 0.3, math.sin(a) * 1.35), v(1, 1.5, 1), if i % 2 == 0 then fur else rgb(214, 228, 250))
+	end
+	ball(b, v(0, 2.35, -1.05), v(2.3, 1.9, 1.3), face)
+	eyes(b, v(0.55, 2.7, -1.66), 0.78)
+	pair(b, "box", v(0.56, 3.35, -1.62), v(0.95, 0.26, 0.24), fur, { rot = v(0, 0, 14) })
+	ball(b, v(0, 1.85, -1.62), v(1.25, 0.6, 0.35), INK, { keep = true })
+	pair(b, "box", v(0.34, 1.76, -1.78), v(0.22, 0.42, 0.16), WHITE, { keep = true })
+	pair(b, "ball", v(2, 1.9, -0.3), v(1.2, 2.1, 1.2), fur, { rot = v(0, 0, 24), tag = "arm", pivot = v(1.5, 2.9, 0) })
+	pair(b, "ball", v(2.3, 0.95, -0.5), v(0.95, 0.75, 0.95), claw, { tag = "arm", pivot = v(1.5, 2.9, 0) })
+	pair(b, "ball", v(0.8, 0.3, -0.4), v(1.3, 0.65, 1.8), claw, { tag = "leg", pivot = v(0.8, 0.8, 0) })
+	pair(b, "cyl", v(0.9, 4, -0.3), v(0.4, 0.95, 0.4), claw, { rot = v(0, 0, -26) })
+	crown(b, 4.1, 0.8, rgb(150, 226, 255), 2)
+	ball(b, v(0, 3.4, 1.7), v(2.4, 2.4, 2.4), rgb(214, 238, 255), { stage = 3 }) -- the snowball it's been saving
+	pair(b, "box", v(1.7, 3.6, 0.6), v(0.6, 1.6, 0.6), rgb(120, 240, 255), { rot = v(16, 45, -30), glow = true, stage = 3 })
+end)
+
+-- Glitch City -------------------------------------------------------------------------
+
+creature("bytefly", function(b)
+	local lime, violet = rgb(150, 255, 110), rgb(96, 70, 190)
+	for i = 0, 3 do
+		box(
+			b,
+			v(0, 1.6 - i * 0.06, 0.1 + i * 0.72),
+			v(0.75 - i * 0.12, 0.75 - i * 0.12, 0.62),
+			if i % 2 == 0 then lime else violet,
+			{ glow = i % 2 == 0, tag = if i > 0 then "tail" else nil, pivot = v(0, 1.6, 0) }
+		)
+	end
+	box(b, v(0, 1.75, -0.75), v(1.5, 1.2, 1), violet)
+	eyes(b, v(0.5, 1.95, -1.28), 0.74)
+	box(b, v(0, 1.38, -1.28), v(0.5, 0.14, 0.1), lime, { glow = true, keep = true })
+	pair(b, "box", v(1.55, 2.25, -0.1), v(2.2, 0.1, 0.8), rgb(120, 240, 255), { tag = "wing", pivot = v(0.4, 2.1, 0), glow = true, clear = 0.35 })
+	pair(b, "box", v(1.35, 2.15, 0.85), v(1.7, 0.1, 0.62), rgb(255, 110, 220), { tag = "wing", pivot = v(0.4, 2.1, 0.6), glow = true, clear = 0.35 })
+	pair(b, "box", v(0.4, 2.8, -0.9), v(0.14, 0.9, 0.14), lime, { rot = v(-16, 0, -18), tag = "ear", pivot = v(0.3, 2.3, -0.8), glow = true })
+	pair(b, "box", v(2.3, 2.4, 0.4), v(0.5, 0.5, 0.5), lime, { stage = 2, tag = "glitch", glow = true })
+	for i = 1, 6 do
+		local a = i / 6 * 2 * math.pi
+		box(b, v(math.cos(a) * 1.1, 3.2, -0.6 + math.sin(a) * 1.1), v(0.42, 0.42, 0.42), if i % 2 == 0 then rgb(255, 110, 220) else rgb(120, 240, 255), { stage = 3, tag = "orbit", glow = true })
+	end
+end)
+
+creature("toastbot", function(b)
+	local steel, dark, toast = rgb(196, 204, 222), rgb(70, 72, 104), rgb(226, 162, 92)
+	box(b, v(0, 1.75, 0), v(3.2, 2.2, 2), steel)
+	box(b, v(0, 0.72, 0), v(3.4, 0.3, 2.2), dark)
+	box(b, v(0, 2.88, 0), v(2.7, 0.14, 1.5), dark)
+	for _, z in { -0.38, 0.38 } do -- two slices, always almost ready
+		box(b, v(0, 3.3, z), v(1.9, 1.2, 0.34), toast, { tag = "float" })
+		box(b, v(0, 3.32, z), v(1.5, 0.86, 0.38), rgb(252, 218, 158), { tag = "float" })
+	end
+	box(b, v(0, 1.95, -1.04), v(2.3, 1.3, 0.1), dark, { keep = true })
+	pair(b, "box", v(0.6, 2.15, -1.12), v(0.44, 0.6, 0.08), rgb(255, 190, 90), { glow = true, keep = true })
+	box(b, v(0, 1.62, -1.12), v(0.8, 0.14, 0.08), rgb(255, 190, 90), { glow = true, keep = true })
+	pair(b, "box", v(0.4, 1.72, -1.12), v(0.14, 0.14, 0.08), rgb(255, 190, 90), { glow = true, keep = true })
+	box(b, v(1.72, 1.8, 0), v(0.3, 0.4, 0.7), rgb(255, 92, 120))
+	pair(b, "box", v(0.9, 0.3, 0), v(0.6, 0.6, 1.1), dark, { tag = "leg", pivot = v(0.9, 0.7, 0) })
+	pair(b, "box", v(1.95, 1.4, -0.1), v(0.36, 1.2, 0.36), dark, { tag = "arm", pivot = v(1.8, 2, 0) })
+	cyl(b, v(-1.1, 3.6, 0.6), 0.16, 1.4, dark, { stage = 2 })
+	ball(b, v(-1.1, 4.4, 0.6), v(0.5, 0.5, 0.5), rgb(255, 92, 120), { stage = 2, glow = true })
+	pair(b, "cyl", v(1.1, 1, 1.3), v(0.7, 1.4, 0.7), dark, { stage = 3 })
+	pair(b, "ball", v(1.1, 0.2, 1.3), v(0.6, 1, 0.6), rgb(255, 160, 60), { stage = 3, glow = true })
+	box(b, v(0, 4.3, 0), v(1.1, 0.4, 0.6), rgb(255, 232, 110), { stage = 3, tag = "float" }) -- butter
+end)
+
+creature("trashcoon", function(b)
+	local can, fur, mask = rgb(120, 132, 156), rgb(150, 146, 166), rgb(52, 48, 72)
+	cyl(b, v(0, 1.25, 0.3), 2.9, 2.2, can)
+	for i = 0, 2 do
+		cyl(b, v(0, 0.55 + i * 0.75, 0.3), 3.06, 0.16, rgb(92, 102, 126))
+	end
+	ball(b, v(0, 2.9, -0.2), v(2.5, 2, 2.1), fur)
+	ball(b, v(0, 2.95, -0.95), v(2.2, 0.9, 0.9), mask)
+	ball(b, v(0, 2.5, -1.2), v(0.95, 0.7, 0.8), rgb(232, 228, 240))
+	ball(b, v(0, 2.68, -1.6), v(0.34, 0.28, 0.24), INK, { keep = true })
+	eyes(b, v(0.55, 3.02, -1.28), 0.62)
+	pair(b, "ball", v(0.85, 3.85, -0.1), v(0.75, 0.85, 0.45), fur, { tag = "ear", pivot = v(0.8, 3.5, 0) })
+	cyl(b, v(0.25, 4.1, 0.1), 2.5, 0.22, can, { rot = v(8, 0, -14) }) -- the lid is a hat now
+	cyl(b, v(0.32, 4.32, 0.1), 0.6, 0.24, rgb(92, 102, 126), { rot = v(8, 0, -14) })
+	pair(b, "ball", v(1.3, 2.2, -1.1), v(0.6, 0.6, 0.7), mask, { tag = "drum", pivot = v(1.2, 2.4, -0.4) })
+	pair(b, "ball", v(0.8, 0.2, -0.5), v(0.8, 0.45, 1), mask, { tag = "leg", pivot = v(0.8, 0.6, 0) })
+	for i = 0, 3 do
+		ball(b, v(0.5 + i * 0.2, 1.4 + i * 0.55, 2 + i * 0.3), v(0.9, 0.8, 0.9), if i % 2 == 0 then fur else mask, { tag = "tail", pivot = v(0.4, 1.2, 1.7) })
+	end
+	box(b, v(-0.9, 2.6, 1), v(0.7, 0.9, 0.5), rgb(110, 240, 160), { rot = v(12, 20, 16), stage = 2, glow = true })
+	box(b, v(0.5, 2.7, 1.2), v(0.6, 0.6, 0.6), rgb(255, 110, 220), { rot = v(20, 40, 0), stage = 2, glow = true })
+	pair(b, "ball", v(1.6, 0.6, 0.4), v(0.5, 1.2, 1.2), rgb(52, 48, 72), { stage = 3 })
+	pair(b, "ball", v(1.76, 0.6, 0.4), v(0.3, 0.6, 0.6), rgb(120, 240, 255), { stage = 3, glow = true })
+end)
+
+creature("cathode", function(b)
+	local body, dark, screen = rgb(250, 176, 88), rgb(64, 52, 88), rgb(90, 250, 220)
+	ball(b, v(0, 1.5, 0.6), v(1.9, 1.7, 2.6), body)
+	pair(b, "cyl", v(0.55, 0.5, -0.2), v(0.45, 1.1, 0.45), body, { tag = "leg", pivot = v(0.55, 1, -0.2) })
+	pair(b, "cyl", v(0.55, 0.5, 1.4), v(0.45, 1.1, 0.45), body, { tag = "legB", pivot = v(0.55, 1, 1.4) })
+	-- An old television where a head would go. Reception is good.
+	box(b, v(0, 3, -0.9), v(2.7, 2.1, 1.7), dark)
+	box(b, v(0, 3, 0.1), v(1.9, 1.5, 0.7), dark)
+	box(b, v(-0.18, 3.05, -1.8), v(2, 1.6, 0.14), rgb(28, 44, 70), { keep = true })
+	pair(b, "box", v(0.45, 3.2, -1.9), v(0.3, 0.62, 0.06), screen, { glow = true, keep = true })
+	box(b, v(-0.18, 2.72, -1.9), v(0.24, 0.16, 0.06), rgb(255, 130, 200), { glow = true, keep = true })
+	pair(b, "box", v(0.62, 2.68, -1.9), v(0.4, 0.07, 0.06), screen, { glow = true, keep = true })
+	for i = 0, 1 do
+		cyl(b, v(1.12, 3.4 - i * 0.6, -1.78), 0.34, 0.2, GOLD, { rot = v(90, 0, 0) })
+	end
+	pair(b, "wedge", v(0.95, 4.4, -0.8), v(0.4, 0.8, 0.8), body, { rot = v(0, 90, 0), tag = "ear", pivot = v(0.9, 4, -0.8) })
+	for i = 0, 3 do
+		cyl(b, v(0, 1.9 + i * 0.6, 2 + i * 0.24), 0.32, 0.7, if i == 3 then screen else body, { rot = v(22, 0, 0), tag = "tail", pivot = v(0, 1.7, 1.8), glow = i == 3 })
+	end
+	pair(b, "cyl", v(0.5, 5.1, -0.5), v(0.1, 1.9, 0.1), rgb(210, 214, 226), { rot = v(0, 0, -24), stage = 2 })
+	pair(b, "ball", v(0.9, 6, -0.5), v(0.36, 0.36, 0.36), rgb(255, 92, 120), { stage = 2, glow = true })
+	pair(b, "box", v(2.3, 3, -0.7), v(1.4, 1.1, 0.9), dark, { rot = v(0, -18, 0), stage = 3, tag = "float" })
+	pair(b, "box", v(2.24, 3, -1.18), v(1.1, 0.8, 0.1), rgb(255, 110, 220), { rot = v(0, -18, 0), stage = 3, tag = "float", glow = true })
+end)
+
+creature("discodile", function(b)
+	local green, dark = rgb(74, 196, 150), rgb(40, 128, 118)
+	ball(b, v(0, 1.4, 0.5), v(2.7, 2, 4), green)
+	ball(b, v(0, 1, 0.4), v(2.2, 1.4, 3.6), rgb(222, 246, 196))
+	ball(b, v(0, 1.9, -1.9), v(2, 1.4, 1.8), green)
+	box(b, v(0, 1.75, -3.2), v(1.5, 0.5, 2), green, { tag = "head", pivot = v(0, 1.8, -2.2) })
+	box(b, v(0, 1.28, -3.1), v(1.4, 0.36, 1.8), dark)
+	for i = 0, 3 do
+		pair(b, "wedge", v(0.62, 1.46, -2.6 - i * 0.44), v(0.16, 0.26, 0.24), WHITE, { rot = v(180, 0, 0), keep = true })
+	end
+	pair(b, "ball", v(0.55, 2.6, -1.9), v(0.9, 0.9, 0.9), green)
+	eyes(b, v(0.55, 2.75, -2.24), 0.66)
+	-- Every scale is a mirror tile.
+	local lights = { rgb(255, 92, 206), rgb(90, 230, 255), rgb(255, 226, 92), rgb(160, 120, 255) }
+	for row = 0, 4 do
+		for i = -1, 1 do
+			box(
+				b,
+				v(i * 0.72, 2.36 - math.abs(i) * 0.26 - math.abs(row - 2) * 0.09, -0.7 + row * 0.68),
+				v(0.56, 0.2, 0.56),
+				lights[(row * 2 + i + 1) % 4 + 1],
+				{ rot = v(0, 0, -i * 26), glow = (row + i) % 2 == 0 }
+			)
+		end
+	end
+	for i = 0, 3 do
+		ball(b, v(0, 1.3 - i * 0.1, 2.5 + i * 0.8), v(1.5 - i * 0.32, 1.1 - i * 0.2, 1.2), if i % 2 == 0 then green else dark, { tag = "tail", pivot = v(0, 1.2, 2.2) })
+	end
+	pair(b, "ball", v(1.02, 0.5, -0.7), v(0.8, 0.95, 1), dark, { tag = "leg", pivot = v(1.2, 0.9, -0.7) })
+	pair(b, "ball", v(1.02, 0.5, 1.7), v(0.8, 0.95, 1), dark, { tag = "legB", pivot = v(1.2, 0.9, 1.7) })
+	pair(b, "box", v(0.56, 2.78, -2.6), v(0.94, 0.5, 0.12), lights[1], { stage = 2, keep = true, glow = true }) -- shades
+	cyl(b, v(0, 5, 0.6), 0.1, 1.2, WHITE, { stage = 3 })
+	ball(b, v(0, 4.2, 0.6), v(1.6, 1.6, 1.6), rgb(226, 232, 255), { stage = 3, tag = "orbit", pivot = v(0, 4.2, 0.6) })
+	for i = 1, 6 do
+		local a = i / 6 * 2 * math.pi
+		box(b, v(math.cos(a) * 0.78, 4.2, 0.6 + math.sin(a) * 0.78), v(0.34, 0.34, 0.34), lights[i % 4 + 1], { stage = 3, tag = "orbit", pivot = v(0, 4.2, 0.6), glow = true })
+	end
+end)
+
+creature("bossum", function(b)
+	local fur, pale, pink = rgb(108, 92, 142), rgb(244, 238, 250), rgb(255, 150, 190)
+	ball(b, v(0, 2, 0.6), v(3.6, 3.4, 3.6), fur)
+	ball(b, v(0, 1.7, -0.6), v(2.6, 2.5, 1.9), pale)
+	ball(b, v(0, 3.7, -0.8), v(2.7, 2.2, 2.2), pale)
+	ball(b, v(0, 3.3, -2), v(1.1, 0.9, 1.4), pale)
+	ball(b, v(0, 3.5, -2.7), v(0.5, 0.42, 0.36), pink, { keep = true })
+	pair(b, "ball", v(0.62, 3.9, -1.55), v(1, 1.1, 0.6), fur)
+	eyes(b, v(0.62, 3.95, -1.78), 0.72, rgb(220, 30, 70))
+	pair(b, "ball", v(1.15, 4.85, -0.5), v(1.1, 1.1, 0.35), fur, { tag = "ear", pivot = v(0.9, 4.4, -0.5) })
+	pair(b, "ball", v(1.15, 4.85, -0.64), v(0.7, 0.7, 0.2), pink, { tag = "ear", pivot = v(0.9, 4.4, -0.5) })
+	pair(b, "box", v(0.26, 2.9, -2.5), v(0.18, 0.34, 0.14), WHITE, { keep = true })
+	pair(b, "ball", v(1.7, 2.2, -0.7), v(0.9, 1.7, 0.9), fur, { rot = v(-20, 0, 20), tag = "arm", pivot = v(1.4, 3, 0) })
+	pair(b, "ball", v(1, 0.35, -0.2), v(1.2, 0.7, 1.6), fur, { tag = "leg", pivot = v(1, 0.9, 0) })
+	for i = 0, 4 do
+		cyl(b, v(math.sin(i * 0.7) * 0.5, 1 + i * 0.62, 2.7 + i * 0.3), 0.5 - i * 0.05, 0.8, pink, { rot = v(26, 0, math.sin(i) * -14), tag = "tail", pivot = v(0, 1.2, 2.2) })
+	end
+	-- Its health bar. Full. It's always full.
+	box(b, v(0, 6.6, -0.6), v(4, 0.62, 0.2), INK, { tag = "float", keep = true })
+	box(b, v(0, 6.6, -0.72), v(3.7, 0.36, 0.1), rgb(255, 64, 92), { tag = "float", glow = true, keep = true })
+	crown(b, 4.9, 0.75, GOLD, 2)
+	pair(b, "box", v(2, 3.6, 0.5), v(1, 0.8, 1.5), rgb(64, 54, 96), { rot = v(0, 0, -16), stage = 3 })
+	for i = -1, 1 do
+		pair(b, "box", v(2.2, 4.2, 0.5 + i * 0.5), v(0.3, 0.8, 0.3), rgb(255, 64, 92), { rot = v(0, 45, -16), stage = 3, glow = true })
+	end
+	box(b, v(0, 7.2, -0.7), v(2.8, 0.3, 0.12), rgb(255, 204, 64), { tag = "float", glow = true, stage = 3, keep = true })
+end)
+
 return shapes

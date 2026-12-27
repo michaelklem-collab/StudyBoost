@@ -20,9 +20,12 @@ local function percent(chance: number): string
 	return if chance >= 0.1 then string.format("%.0f%%", chance * 100) elseif chance >= 0.01 then string.format("%.1f%%", chance * 100) else string.format("%.2f%%", chance * 100)
 end
 
+-- The world on show. Remembered between visits.
+local chosen = "jungle"
+
 local function go(depth: number)
 	Panels.close()
-	State.ask("StartRift", "jungle", depth)
+	State.ask("StartRift", chosen, depth)
 end
 
 local function build(body: Frame): () -> ()
@@ -32,43 +35,65 @@ local function build(body: Frame): () -> ()
 	end
 	local today = State.today()
 
-	-- Worlds, down the left. Unopened ones are honest teasers.
+	-- Worlds, down the left. Tap one to see its depths.
+	local world = Worlds.byId[chosen]
 	local worlds = Kit.box({ Size = UDim2.new(0, 250, 1, 0), Parent = body }, { Kit.list(Enum.FillDirection.Vertical, 12) })
-	for i, world in Worlds.list do
-		Kit.box({
-			BackgroundColor3 = if world.open then world.color else Kit.color.cardDeep,
-			Size = UDim2.new(1, 0, 0, if world.open then 200 else 126),
+	for i, other in Worlds.list do
+		local picked = other.id == chosen
+		local unlocked = profile.rank >= other.depths[1].rank
+		local met = 0
+		for _, id in other.creatures do
+			if profile.creatures[id] then
+				met += 1
+			end
+		end
+		Kit.button({
+			Name = `World_{other.id}`,
+			BackgroundColor3 = if unlocked then other.color else other.color:Lerp(Kit.color.cardDeep, 0.6),
+			Size = UDim2.new(1, 0, 0, if picked then 206 else 120),
 			LayoutOrder = i,
 			ClipsDescendants = true,
+			Radius = 22,
+			Edge = if picked then { 5, Color3.new(1, 1, 1) } else nil,
 			Parent = worlds,
-		}, {
-			Kit.corner(22),
-			Kit.stroke(4),
+		}, function()
+			if chosen ~= other.id then
+				chosen = other.id
+				Panels.refresh()
+			end
+		end, {
 			Kit.creature(
-				world.teaser,
-				{ silhouette = true },
-				{ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, -4), Size = if world.open then UDim2.fromOffset(140, 140) else UDim2.fromOffset(92, 92) }
+				other.teaser,
+				{ silhouette = not profile.creatures[other.teaser] },
+				{ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -4, 1, -2), Size = if picked then UDim2.fromOffset(134, 134) else UDim2.fromOffset(84, 84) }
 			),
-			Kit.outlined({ Text = world.name, TextSize = 27, Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -20, 0, 32) }),
-			Kit.text({
-				Text = if world.open then world.tagline else "Not open yet",
+			Kit.outlined({ Text = other.name, TextSize = 27, Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -20, 0, 32) }),
+			Kit.outlined({
+				Text = if unlocked then `{met} of {#other.creatures} met` else `Portal Rank {other.depths[1].rank}`,
+				TextSize = 18,
+				Position = UDim2.fromOffset(16, 42),
+				Size = UDim2.new(1, -20, 0, 24),
+			}, 2),
+			Kit.outlined({
+				Text = other.tagline,
 				Font = Kit.body,
 				TextSize = 17,
 				TextWrapped = true,
+				Visible = picked,
 				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(16, 46),
-				Size = UDim2.fromOffset(if world.open then 200 else 130, 66),
-			}),
+				Position = UDim2.fromOffset(16, 72),
+				Size = UDim2.fromOffset(120, 110),
+			}, 2),
 		})
 	end
 
 	local right = Kit.box({ Position = UDim2.fromOffset(270, 0), Size = UDim2.new(1, -270, 1, 0), Parent = body })
-	local visitor = Creatures.byId[today.visitor]
+	local visitor = Creatures.byId[today.visitors[chosen]]
 	Kit.box({ BackgroundColor3 = Kit.color.cardDeep, Size = UDim2.new(1, 0, 0, 104), Parent = right }, {
 		Kit.corner(20),
 		Kit.text({ Text = `Today: {today.modifier.name}`, TextSize = 26, TextColor3 = Kit.color.sun, Position = UDim2.fromOffset(20, 14), Size = UDim2.new(1, -140, 0, 30) }),
 		Kit.text({
-			Text = `{today.modifier.text}. {visitor.name} is visiting, so you'll meet more of them.`,
+			Text = `{today.modifier.text}. {visitor.name} is visiting {world.name}, so you'll meet more of them.`,
 			Font = Kit.body,
 			TextSize = 18,
 			TextColor3 = Kit.color.soft,
@@ -77,12 +102,12 @@ local function build(body: Frame): () -> ()
 			Position = UDim2.fromOffset(20, 48),
 			Size = UDim2.new(1, -150, 0, 46),
 		}),
-		Kit.creature(today.visitor, {}, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(100, 100) }),
+		Kit.creature(visitor.id, {}, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(100, 100) }),
 	})
 
 	local depths = Kit.box({ Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 150), Parent = right }, { Kit.list(Enum.FillDirection.Horizontal, 12) })
 	local colors = { Kit.color.mint, Kit.color.sun, Kit.color.pink }
-	for i, depth in Worlds.byId.jungle.depths do
+	for i, depth in world.depths do
 		local unlocked = profile.rank >= depth.rank
 		local children: { Instance } = {
 			Kit.outlined({ Text = depth.name, TextSize = 29, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 34) }),
@@ -91,7 +116,7 @@ local function build(body: Frame): () -> ()
 			table.insert(
 				children,
 				Kit.outlined({
-					Text = if i == 1 then "A gentle start" else string.format("Coins x%.1f\nRares x%.1f", depth.coins, depth.luck),
+					Text = if depth.luck == 1 then "A gentle start" else string.format("Coins x%.1f\nRares x%.1f", depth.coins, depth.luck),
 					TextSize = 21,
 					TextXAlignment = Enum.TextXAlignment.Center,
 					Position = UDim2.fromOffset(0, 48),
@@ -165,10 +190,12 @@ local function build(body: Frame): () -> ()
 			})
 		end
 		for _, info in open do
+			local where = Worlds.byId[info:GetAttribute("World") :: string]
 			Kit.box({ BackgroundColor3 = Kit.color.card, Size = UDim2.new(1, -12, 0, 60), Parent = holder }, {
 				Kit.corner(18),
 				Kit.text({
-					Text = `{info:GetAttribute("Host")}'s rift  ({info:GetAttribute("Members")} inside)`,
+					Text = `{info:GetAttribute("Host")}'s {where.name} rift  ({info:GetAttribute("Members")} inside)`,
+					TextColor3 = where.color:Lerp(Kit.color.text, 0.45),
 					TextSize = 22,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Position = UDim2.fromOffset(18, 0),
@@ -195,15 +222,15 @@ end
 -- The exact numbers the server rolls with, from the same functions.
 local function odds(body: Frame): () -> ()
 	local today = State.today()
-	local jungle = Worlds.byId.jungle
+	local world = Worlds.byId[chosen]
 	local columns = Kit.box({ Size = UDim2.new(1, 0, 1, -44), Parent = body }, { Kit.list(Enum.FillDirection.Horizontal, 14) })
-	for i, depth in jungle.depths do
+	for i, depth in world.depths do
 		local column = Kit.box(
 			{ BackgroundColor3 = Kit.color.cardDeep, Size = UDim2.new(0.25, -11, 1, 0), LayoutOrder = i, Parent = columns },
 			{ Kit.corner(18), Kit.pad(14), Kit.list(Enum.FillDirection.Vertical, 8) }
 		)
 		Kit.text({ Text = depth.name, TextSize = 24, TextColor3 = Kit.color.sun, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 0, Parent = column })
-		for j, entry in Odds.rarities(jungle.creatures, depth.luck) do
+		for j, entry in Odds.rarities(world.creatures, depth.luck) do
 			Kit.box({ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = j, Parent = column }, {
 				Kit.text({ Text = entry.id, TextSize = 20, TextColor3 = Rarities.byId[entry.id].color, Size = UDim2.fromScale(1, 1) }),
 				Kit.text({ Text = percent(entry.chance), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromScale(1, 1) }),
@@ -222,7 +249,7 @@ local function odds(body: Frame): () -> ()
 		})
 	end
 	Kit.text({
-		Text = "Per wild creature, before lucky companions or clovers. After 3 rifts with nobody new, someone you haven't met will show up. Odds are never for sale.",
+		Text = `In {world.name}, per wild creature, before lucky companions or clovers. After 3 rifts with nobody new, someone you haven't met will show up. Odds are never for sale.`,
 		Font = Kit.body,
 		TextSize = 16,
 		TextColor3 = Kit.color.soft,

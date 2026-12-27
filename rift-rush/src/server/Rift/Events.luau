@@ -1,5 +1,5 @@
 --!strict
--- Server half of the ten rift events. Anything that pushes or shrinks a player's view
+-- Server half of the rift events. Anything that pushes or shrinks a player's view
 -- happens on their own client (client/World/EventFx); this side owns loot, creatures
 -- and timing.
 --
@@ -289,6 +289,140 @@ function Events.copycat(rift, seconds)
 				Core.removeCritter(rift, cat, "left")
 			end
 		end,
+	}
+end
+
+-- Frostfall only: snowballs the size of sheds roll across, one after another. Clients work
+-- out where each one is from the same numbers, and whether it got them.
+function Events.avalanche(rift, seconds)
+	local balls: { { at: Vector3, direction: Vector3, side: number, startAt: number, reach: number, speed: number } } = {}
+	local now = Core.now()
+	for _, islet in busy(rift) do
+		local angle = rift.rng:NextNumber(0, 2 * math.pi)
+		for i = 1, 7 do
+			local a = angle + rift.rng:NextNumber(-0.35, 0.35)
+			table.insert(balls, {
+				at = rift.origin + islet.pos,
+				direction = Vector3.new(math.cos(a), 0, math.sin(a)),
+				side = rift.rng:NextNumber(-0.7, 0.7) * islet.radius,
+				startAt = now + 0.6 + i * 1.7,
+				reach = islet.radius + 14,
+				speed = 34,
+			})
+		end
+		if #balls >= 21 then
+			break
+		end
+	end
+	local pending = table.clone(balls)
+	return {
+		payload = { balls = balls, radius = 5 },
+		update = function()
+			local t = Core.now()
+			for i = #pending, 1, -1 do
+				local ball = pending[i]
+				-- It falls apart three quarters of the way over.
+				if t >= ball.startAt + ball.reach * 1.5 / ball.speed then
+					table.remove(pending, i)
+					local across = Vector3.new(-ball.direction.Z, 0, ball.direction.X)
+					local out = ball.direction * ball.reach * 0.5 + across * ball.side
+					local most = ball.reach - 20
+					if out.Magnitude > most then
+						out = out.Unit * most
+					end
+					Core.burst(rift, ball.at + out, { "coin", "coin", "coin", if i % 2 == 0 then "gem" else "coin" }, 6)
+				end
+			end
+		end,
+		stop = nothing,
+	}
+end
+
+-- Glitch City only: be on the right colour when the music stops.
+function Events.dance(rift, seconds)
+	type Spot = { pos: Vector3, color: number }
+	local floors: { { center: Vector3, reach: number, spots: { Spot } } } = {}
+	local used: { [number]: boolean } = {}
+	for _, islet in busy(rift) do
+		local reach = islet.radius * 0.52
+		local spots: { Spot } = {}
+		for i = 1, 10 do
+			local a = i / 10 * 2 * math.pi
+			local pos = islet.pos + Vector3.new(math.cos(a), 0, math.sin(a)) * reach
+			local free = (pos - rift.gate).Magnitude > 13
+			for _, prop in rift.layout.props do
+				free = free and (prop.islet ~= islet.id or (prop.pos - pos).Magnitude > 6)
+			end
+			for _, pad in rift.layout.pads do
+				free = free and (pad.from - pos).Magnitude > 8
+			end
+			if free then
+				local color = #spots % 4 + 1
+				used[color] = true
+				table.insert(spots, { pos = rift.origin + pos, color = color })
+			end
+		end
+		if #spots >= 2 then
+			table.insert(floors, { center = rift.origin + islet.pos, reach = reach, spots = spots })
+		end
+		if #floors >= 3 then
+			break
+		end
+	end
+	local rounds: { { color: number, endsAt: number } } = {}
+	local colors: { number } = {}
+	for color = 1, 4 do
+		-- Only colours that every floor has.
+		local everywhere = #floors > 0
+		for _, floor in floors do
+			local here = false
+			for _, spot in floor.spots do
+				here = here or spot.color == color
+			end
+			everywhere = everywhere and here
+		end
+		if everywhere then
+			table.insert(colors, color)
+		end
+	end
+	local at = Core.now() + 1
+	while #colors > 0 and at + 4.5 < Core.now() + seconds do
+		at += 4.5 - #rounds * 0.25
+		table.insert(rounds, { color = colors[rift.rng:NextInteger(1, #colors)], endsAt = at })
+	end
+	local round = 1
+	return {
+		payload = { floors = floors, rounds = rounds, radius = 4.6 },
+		update = function()
+			local call = rounds[round]
+			if not call or Core.now() < call.endsAt then
+				return
+			end
+			round += 1
+			for player, member in rift.members do
+				local root = Characters.root(player)
+				if not root or member.bubbleUntil then
+					continue
+				end
+				for _, floor in floors do
+					local offset = root.Position - floor.center
+					if Core.flat(offset).Magnitude > floor.reach + 8 or math.abs(offset.Y) > 16 then
+						continue
+					end
+					local right = false
+					for _, spot in floor.spots do
+						right = right or (spot.color == call.color and Core.flat(root.Position - spot.pos).Magnitude < 5.4)
+					end
+					if right and Core.now() >= member.distrustUntil then
+						Core.gain(rift, member, "gem", 12)
+						Core.sendCarried(member, {})
+					elseif not right then
+						Net.event("Knock"):FireClient(player, Vector3.new(0, 58, 0), "dance")
+					end
+				end
+			end
+		end,
+		stop = nothing,
 	}
 end
 

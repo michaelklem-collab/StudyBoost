@@ -230,9 +230,16 @@ local function blend(region: Region3, materials: { { { Enum.Material } } }, fill
 	terrain:WriteVoxels(region, 4, materials, fills)
 end
 
+-- What the floating islands of the other rift worlds are made of: top, under it, and the rock.
+local LAYERS: { [string]: { Enum.Material } } = {
+	frostfall = { M.Snow, M.Snow, M.Glacier, M.Slate },
+	glitchcity = { M.Basalt, M.Basalt, M.Basalt, M.Slate },
+}
+
 -- `at` is the middle of the flat top. Kinds with paving get bare rock under the tiles.
-function Voxels.islet(at: Vector3, radius: number, kind: string)
-	local paved = kind == "plaza" or kind == "temple"
+function Voxels.islet(at: Vector3, radius: number, kind: string, look: string?)
+	local layers = if look then LAYERS[look] else nil
+	local paved = kind == "plaza" or kind == "temple" or look == "glitchcity"
 	local topY = floor(at.Y / 4 + 0.5) * 4 - (if paved then 4 else 0)
 	local deep = radius * 0.55 + 10
 	local out = reach(radius)
@@ -241,6 +248,10 @@ function Voxels.islet(at: Vector3, radius: number, kind: string)
 	local tall = math.ceil((deep * 1.7 + 8) / 4)
 	local bottom = topY - tall * 4
 	local skin = if kind == "ridge" then M.Sand elseif kind == "stone" or paved then M.Rock elseif kind == "secret" then M.LeafyGrass else M.Grass
+	local under1, rock, vein = M.Ground, M.Rock, M.Slate
+	if layers then
+		skin, under1, rock, vein = layers[1], layers[2], layers[3], layers[4]
+	end
 	local seed = at.X * 0.013 + at.Z * 0.017
 	local materials: { { { Enum.Material } } }, fills: { { { number } } } = table.create(wide) :: any, table.create(wide) :: any
 	for i = 1, wide do
@@ -265,7 +276,7 @@ function Voxels.islet(at: Vector3, radius: number, kind: string)
 					local under = topY - y - 4 -- studs from the top down to this voxel's roof
 					local fill = clamp((depth - under) / 4, 0, 1) * edge
 					if fill > 0.02 then
-						mx[j][k] = if under < 1 then skin elseif under < 5 and not paved then M.Ground elseif noise(x / 11, y / 7, z / 11) > 0.2 then M.Slate else M.Rock
+						mx[j][k] = if under < 1 then skin elseif under < 5 and not paved then under1 elseif noise(x / 11, y / 7, z / 11) > 0.2 then vein else rock
 						ox[j][k] = fill
 					end
 				end

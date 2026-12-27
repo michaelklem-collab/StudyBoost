@@ -105,8 +105,47 @@ function Movement.flightVelocity(from: Vector3, arc: Formulas.Arc, gravity: numb
 	return velocity + (wanted - position) * 8
 end
 
+local slide: Vector3? = nil -- how we're moving across ice
+
+-- Which of these flat discs we're standing on, if any.
+local function standingOn(tag: string, feet: Vector3): BasePart?
+	for _, thing in CollectionService:GetTagged(tag) do
+		if thing:IsA("BasePart") then
+			local offset = feet - thing.Position
+			if math.abs(offset.Y) < 1.6 and Vector3.new(offset.X, 0, offset.Z).Magnitude < ((thing:GetAttribute("Radius") :: number?) or 4) then
+				return thing
+			end
+		end
+	end
+	return nil
+end
+
+-- Ice keeps you going the way you were going, only faster.
+local function skate(root: BasePart, humanoid: Humanoid, dt: number)
+	local flat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	if State.rift == nil or humanoid.FloorMaterial == Enum.Material.Air or not standingOn("Ice", root.Position - Vector3.new(0, 2.8, 0)) then
+		slide = nil
+		return
+	end
+	local way = humanoid.MoveDirection * humanoid.WalkSpeed * 1.75
+	local now = (slide or flat):Lerp(way, 1 - math.exp(-1.7 * dt))
+	slide = now
+	root.AssemblyLinearVelocity = Vector3.new(now.X, root.AssemblyLinearVelocity.Y, now.Z)
+end
+
 local function triggers(root: BasePart)
 	local feet = root.Position - Vector3.new(0, 2.8, 0)
+	if State.rift and standingOn("Boost", feet) then
+		local way = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		way = if way.Magnitude > 4 then way.Unit else root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if way.Magnitude > 0.1 then
+			Movement.knock(way.Unit * 78 + Vector3.new(0, 48, 0), 0.5)
+			quietUntil = os.clock() + 0.7
+			Audio.play("swoosh", 1.5)
+			Fx.ring(feet, Color3.fromRGB(64, 224, 255), 9, 0.4)
+			return
+		end
+	end
 	for _, pad in CollectionService:GetTagged("Launch") do
 		if pad:IsA("BasePart") then
 			local offset = feet - pad.Position
@@ -276,13 +315,14 @@ function Movement.step(dt: number)
 		triggers(root)
 	end
 	if not shove then
+		skate(root, humanoid, dt)
 		glide(root, humanoid, dt)
 	end
 end
 
 function Movement.start()
 	Net.event("Knock").OnClientEvent:Connect(function(velocity: Vector3, why: string)
-		if why == "boop" then
+		if why == "boop" or why == "dance" then
 			local root = Movement.root()
 			if root and not root.Anchored then
 				up(root, velocity.Y)

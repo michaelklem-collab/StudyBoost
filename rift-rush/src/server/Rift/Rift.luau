@@ -22,6 +22,7 @@ local Characters = require(Services.Characters)
 local Story = require(Services.Story)
 local Analytics = require(Services.Analytics)
 local Scenery = require(Shared.Lib.Scenery)
+local Realms = require(Shared.Lib.Realms)
 local Core = require(script.Parent.Core)
 local Events = require(script.Parent.Events)
 
@@ -64,7 +65,7 @@ function Rift.create(id: number, slot: number, seed: number, worldId: string, de
 		gateOpen = false,
 		rng = Random.new(seed + 1),
 		modifier = today.modifier,
-		visitor = today.visitor,
+		visitor = today.visitors[worldId],
 		boosts = {},
 		event = nil,
 		bag = {},
@@ -78,23 +79,24 @@ function Rift.create(id: number, slot: number, seed: number, worldId: string, de
 		over = false,
 	}
 
+	local realm = Realms.of(worldId)
 	for _, islet in layout.islets do
 		local piece = Instance.new("Model")
 		piece.Name = `{islet.kind}{islet.id}`
 		piece:SetAttribute("Islet", islet.id)
-		Scenery.islet(piece, CFrame.new(origin + islet.pos), islet.radius, islet.kind)
+		Scenery.islet(piece, CFrame.new(origin + islet.pos), islet.radius, islet.kind, worldId)
 		piece.Parent = model
 		rift.isletModels[islet.id] = piece
 	end
 	for _, bridge in layout.bridges do
 		-- Bridges belong to the outer end, so they go when it goes.
-		Scenery.bridge(rift.isletModels[bridge.to], origin + bridge.a, origin + bridge.b)
+		Scenery.bridge(rift.isletModels[bridge.to], origin + bridge.a, origin + bridge.b, nil, worldId)
 	end
 	for _, pad in layout.pads do
 		Scenery.launchPad(rift.isletModels[pad.islet], CFrame.new(origin + pad.from), origin + pad.to, pad.hidden)
 	end
 	for _, prop in layout.props do
-		Scenery.props[prop.kind](rift.isletModels[prop.islet], CFrame.new(origin + prop.pos) * CFrame.Angles(0, prop.yaw, 0), prop.scale)
+		realm.props[prop.kind](rift.isletModels[prop.islet], CFrame.new(origin + prop.pos) * CFrame.Angles(0, prop.yaw, 0), prop.scale)
 	end
 	for _, chest in layout.chests do
 		local at = origin + chest.pos
@@ -131,7 +133,7 @@ function Rift.create(id: number, slot: number, seed: number, worldId: string, de
 			if room > 8 then
 				local out = Vector3.new(math.cos(best), 0, math.sin(best))
 				local rim = origin + islet.pos + out * islet.radius
-				Scenery.falls(rift.isletModels[islet.id], CFrame.lookAt(rim, rim + out), 4.4, 30)
+				Scenery.falls(rift.isletModels[islet.id], CFrame.lookAt(rim, rim + out), 4.4, 30, worldId)
 			end
 		end
 	end
@@ -541,6 +543,9 @@ local function stepEvents(rift: Core.Rift, now: number, dt: number, remaining: n
 		if #rift.bag == 0 then
 			-- Every event once, in a random order, before any repeats.
 			for _, info in EventList.list do
+				if info.world and info.world ~= rift.world.id then
+					continue
+				end
 				table.insert(rift.bag, rift.rng:NextInteger(1, #rift.bag + 1), info.id)
 			end
 		end

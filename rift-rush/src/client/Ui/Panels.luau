@@ -1,8 +1,10 @@
 --!strict
 -- One window at a time, in the middle of the screen, with a big close button.
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
 local Screen = require(script.Parent.Screen)
@@ -15,6 +17,8 @@ local layer: Frame
 local blur: BlurEffect
 local window: Frame? = nil
 local cleanup: (() -> ())? = nil
+local inside: Frame? = nil -- where the open panel draws
+local given: any = nil
 Panels.open = nil :: string?
 
 function Panels.add(name: string, title: string, color: Color3, build: Build)
@@ -31,7 +35,37 @@ function Panels.close()
 		window = nil
 	end
 	Panels.open = nil
+	inside = nil
+	if GuiService.SelectedObject then
+		GuiService.SelectedObject = nil
+	end
 	TweenService:Create(blur, TweenInfo.new(0.2), { Size = 0 }):Play()
+end
+
+local function onGamepad(): boolean
+	return string.find(UserInputService:GetLastInputType().Name, "Gamepad") ~= nil
+end
+
+-- With a controller in hand, start on the first button of the page.
+local function focus()
+	if inside and onGamepad() then
+		GuiService:Select(inside)
+	end
+end
+
+-- Draws the open panel again, without the pop.
+function Panels.refresh()
+	local panel, body = if Panels.open then builders[Panels.open] else nil, inside
+	if not panel or not body then
+		return
+	end
+	if cleanup then
+		cleanup()
+		cleanup = nil
+	end
+	body:ClearAllChildren()
+	cleanup = panel.build(body, given)
+	focus()
 end
 
 -- `arg` is handed to the panel, e.g. which creature to show first.
@@ -40,7 +74,7 @@ function Panels.show(name: string, arg: any?)
 	local panel = builders[name]
 	Panels.open = name
 	local body = Kit.box({ Name = "Body", Position = UDim2.fromOffset(20, 78), Size = UDim2.new(1, -40, 1, -98) })
-	window = Kit.box({
+	local frame = Kit.box({
 		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.49),
@@ -66,10 +100,13 @@ function Panels.show(name: string, arg: any?)
 		body,
 	})
 	-- It pops in, and the world goes soft behind it.
-	local pop = Kit.new("UIScale", { Name = "Pop", Scale = 0.86, Parent = window })
+	local pop = Kit.new("UIScale", { Name = "Pop", Scale = 0.86, Parent = frame })
+	window = frame
 	TweenService:Create(pop, TweenInfo.new(0.24, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	TweenService:Create(blur, TweenInfo.new(0.2), { Size = 14 }):Play()
+	inside, given = body, arg
 	cleanup = panel.build(body, arg)
+	focus()
 end
 
 function Panels.toggle(name: string)
@@ -83,6 +120,11 @@ end
 function Panels.start()
 	layer = Screen.layer("Panels", 5)
 	blur = Kit.new("BlurEffect", { Size = 0, Parent = Lighting })
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.ButtonB and Panels.open then
+			Panels.close()
+		end
+	end)
 end
 
 return Panels

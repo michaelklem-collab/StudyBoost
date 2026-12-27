@@ -1,5 +1,5 @@
 --!strict
--- Plans a Bounce Jungle rift from a seed. Only numbers come out: the server's
+-- Plans a rift from a seed. Every world uses the same planner and dresses it differently. Only numbers come out: the server's
 -- MapBuilder turns them into parts. All positions are relative to the rift centre and
 -- every `pos.Y` is the walkable top.
 --
@@ -302,6 +302,8 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 	end
 	for _, islet in layout.islets do
 		if islet.kind == "hub" or islet.kind == "grove" then
+			-- A pond in the jungle, ice in Frostfall, a boost pad in Glitch City.
+			scatter(islet, "special", 1, 6.5, 0.8, 1)
 			scatter(islet, "mushroom", if islet.kind == "hub" then 2 else rng:NextInteger(1, 2), 5, 0.8, 1.2)
 			scatter(islet, if rng:NextNumber() < 0.5 then "tree" else "palm", rng:NextInteger(3, 4), 5, 0.9, 1.4)
 			scatter(islet, "fern", 4, 2.2, 0.8, 1.4)

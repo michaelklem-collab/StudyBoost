@@ -27,6 +27,7 @@ local Missions = require(Services.Missions)
 local Characters = require(Services.Characters)
 local Analytics = require(Services.Analytics)
 local Scenery = require(Shared.Lib.Scenery)
+local Realms = require(Shared.Lib.Realms)
 
 local Core = {}
 
@@ -549,7 +550,7 @@ function Core.gateModel(rift: Rift, at: Vector3)
 		rift.gateModel:Destroy()
 	end
 	rift.gate = at
-	rift.gateModel = Scenery.portal(rift.model, CFrame.new(rift.origin + at), 6, { Scenery.colors.rift, Scenery.colors.riftHot })
+	rift.gateModel = Scenery.portal(rift.model, CFrame.new(rift.origin + at), 6, Realms.of(rift.world.id).gate)
 end
 
 return Core

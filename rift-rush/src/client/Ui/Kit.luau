@@ -140,10 +140,12 @@ function Kit.button(props: Props, onClick: () -> (), children: { Instance }?): T
 	props.TextSize = props.TextSize or 24
 	local radius = props.Radius or 16
 	props.Radius = nil
+	local edge: { any } = props.Edge or { 3 } -- thickness, colour
+	props.Edge = nil
 	local scale = new("UIScale", { Name = "Press" })
 	local button: TextButton = new("TextButton", props, children)
 	Kit.corner(radius).Parent = button
-	Kit.stroke(3).Parent = button
+	Kit.stroke(edge[1], edge[2]).Parent = button
 	scale.Parent = button
 	-- A lighter top half gives the button some body.
 	new("UIGradient", {
@@ -164,6 +166,13 @@ function Kit.button(props: Props, onClick: () -> (), children: { Instance }?): T
 		press(1.04)
 	end)
 	button.MouseLeave:Connect(function()
+		press(1)
+	end)
+	-- The same for a gamepad moving over it.
+	button.SelectionGained:Connect(function()
+		press(1.06)
+	end)
+	button.SelectionLost:Connect(function()
 		press(1)
 	end)
 	button.InputBegan:Connect(function(input)

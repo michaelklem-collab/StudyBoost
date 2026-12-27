@@ -165,6 +165,8 @@ local EVENTS = {
 	"InputEnded",
 	"Activated",
 	"MouseEnter",
+	"SelectionGained",
+	"SelectionLost",
 	"MouseLeave",
 	"OnServerEvent",
 	"OnClientEvent",
@@ -744,6 +746,21 @@ methods.UserInputService = {
 	IsGamepadButtonDown = function(_, pad, key)
 		assert(typeof(pad) == "EnumItem" and typeof(key) == "EnumItem")
 		return false
+	end,
+	GetLastInputType = function()
+		return roblox.Enum.UserInputType[Mock.hands]
+	end,
+}
+Mock.hands = "Keyboard" -- what the player last touched
+methods.GuiService = {
+	-- Roblox picks the first button it can find in there.
+	Select = function(self, parent)
+		for _, item in parent:GetDescendants() do
+			if item.ClassName == "TextButton" and item.Visible then
+				self.SelectedObject = item
+				return
+			end
+		end
 	end,
 }
 methods.Humanoid = {
@@ -1545,6 +1562,7 @@ function Mock.boot(root: string, wipe: boolean?)
 		table.clear(list)
 	end
 	Mock.groups, Mock.keys, Mock.surface = { Default = true }, {}, nil
+	Mock.hands = "Keyboard"
 	Mock.storeFailures = 0
 	Mock.afterWrite = nil
 	Mock.crashed = false
@@ -1587,6 +1605,7 @@ function Mock.boot(root: string, wipe: boolean?)
 			"SoundService",
 			"StarterGui",
 			"UserInputService",
+			"GuiService",
 			"PhysicsService",
 			"SocialService",
 			"MemoryStoreService",

@@ -36,6 +36,8 @@ end
 
 local GREENS = { Color3.fromRGB(84, 108, 52), Color3.fromRGB(104, 126, 62), Color3.fromRGB(70, 94, 48) }
 local BLOOMS = { Color3.fromRGB(240, 236, 224), Color3.fromRGB(232, 196, 92), Color3.fromRGB(206, 120, 140), Color3.fromRGB(140, 122, 184) }
+local ICY = { Color3.fromRGB(238, 244, 252), Color3.fromRGB(196, 224, 246), Color3.fromRGB(150, 206, 240) }
+local BITS = { Color3.fromRGB(255, 78, 196), Color3.fromRGB(64, 224, 255), Color3.fromRGB(140, 255, 120) }
 local GRASSY = { home = true, hub = true, grove = true, garden = true, stone = true, secret = true }
 
 local function blade(parent: Instance, cf: CFrame, size: Vector3, color: Color3): Part
@@ -63,9 +65,33 @@ local function plant(ground: BasePart): Folder
 	local top = ground.Position + Vector3.new(0, ground.Size.X / 2, 0)
 	local rng = Random.new(math.floor(math.abs(top.X * 3 + top.Z * 7)) + 1)
 	local purple = kind == "secret"
+	local world = ground:GetAttribute("Look")
 	for _ = 1, math.floor(math.clamp(radius * 0.8, 5, 46)) do
 		local a, d = rng:NextNumber(0, 2 * math.pi), math.sqrt(rng:NextNumber()) * (radius - 1)
 		local at = CFrame.new(top + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0)
+		if world == "frostfall" then
+			if rng:NextNumber() < 0.45 then
+				local mound = blade(tufts, at * CFrame.new(0, 0.05, 0), Vector3.one * rng:NextNumber(0.8, 1.9), ICY[1])
+				mound.Shape = Enum.PartType.Ball
+				mound.Material = Enum.Material.Snow
+			else
+				for i = -1, 1 do
+					local tall = rng:NextNumber(0.5, 1.5)
+					blade(tufts, at * CFrame.new(i * 0.3, tall / 2 - 0.05, i * 0.1) * CFrame.Angles(0, i * 0.8, -i * 0.3), Vector3.new(0.2, tall, 0.3), ICY[rng:NextInteger(2, 3)]).Material =
+						Enum.Material.Ice
+				end
+			end
+			continue
+		elseif world == "glitchcity" then
+			-- Loose bits.
+			if rng:NextNumber() < 0.5 then
+				local size = rng:NextNumber(0.2, 0.55)
+				local bit = blade(tufts, at * CFrame.new(0, size / 2 + (if rng:NextNumber() < 0.3 then rng:NextNumber(1, 5) else 0), 0), Vector3.one * size, BITS[rng:NextInteger(1, 3)])
+				bit.Shape = Enum.PartType.Block
+				bit.Material = Enum.Material.Neon
+			end
+			continue
+		end
 		if rng:NextNumber() < 0.8 then
 			local color = GREENS[rng:NextInteger(1, #GREENS)]
 			if purple then
@@ -86,7 +112,7 @@ end
 
 local function flutter(ground: BasePart)
 	local radius = (ground:GetAttribute("Radius") :: number?) or 20
-	if radius < 20 or #butterflies >= 12 then
+	if radius < 20 or #butterflies >= 12 or ground:GetAttribute("Look") == "frostfall" then
 		return
 	end
 	for i = 1, 2 do
@@ -183,7 +209,7 @@ local dress: { [string]: (BasePart) -> () } = {
 	Petals = function(p)
 		emitter(p, {
 			Texture = SPARK,
-			Color = ColorSequence.new(Color3.fromRGB(255, 190, 216)),
+			Color = ColorSequence.new((p:GetAttribute("Color") :: Color3?) or Color3.fromRGB(255, 190, 216)),
 			Lifetime = NumberRange.new(3, 4.5),
 			Speed = NumberRange.new(0.5, 2),
 			SpreadAngle = Vector2.new(180, 180),
@@ -264,6 +290,16 @@ function Garnish.air(color: Color3, glow: boolean)
 	motes.Size = if glow
 		then NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.42), NumberSequenceKeypoint.new(1, 0) })
 		else NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.26), NumberSequenceKeypoint.new(1, 0) })
+end
+
+-- Snow in Frostfall, sparks going up in Glitch City, pollen everywhere else.
+local MOTES, SNOW, SPARKS = 9, 70, 26
+function Garnish.weather(world: string?)
+	local rate = if world == "frostfall" then SNOW elseif world == "glitchcity" then SPARKS else MOTES
+	motes.Lifetime = if world == "frostfall" then NumberRange.new(4, 6) else NumberRange.new(4, 7)
+	motes.Acceleration = if world == "frostfall" then Vector3.new(1.4, -1.6, 0.5) elseif world == "glitchcity" then Vector3.new(0, 1.1, 0) else Vector3.new(0.15, 0.08, 0)
+	emitters[motes] = rate
+	motes.Rate = if low() then rate * 0.3 else rate
 end
 
 function Garnish.step()
