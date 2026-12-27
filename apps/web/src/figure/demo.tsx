@@ -20,10 +20,10 @@ const BREATHS = { in: 'Breathe in', out: 'Breathe out', steady: '' } as const;
  * A moving demonstration that can be turned by dragging. It says what to do as it happens and draws
  * the way to move. `act` limits it to one part of the movement, for the step-by-step lesson.
  */
-export function Demo({ e, className, act = 'whole', plain }: { e: Exercise; className?: string; act?: Act; /** Just the figure: no buttons and no words. */ plain?: boolean }) {
+export const Demo = memo(function Demo({ e, className, act = 'whole', plain, side, hold, onCue }: { e: Exercise; className?: string; act?: Act; /** Just the figure: no buttons and no words. */ plain?: boolean; /** Keep to one side of a one-sided move: 0 is right, 1 is left. */ side?: 0 | 1 | undefined; /** In a session: arrows show the way to move, and it stops when the session is paused. */ hold?: boolean; onCue?: ((text: string) => void) | undefined }) {
   const box = useRef<HTMLDivElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const calm = useCalm(); const light = mode.use() === 'light'; const f = useSettings().figure;
   const [play, setPlay] = useState(!calm); const [slow, setSlow] = useState(false); const [view, setView] = useState('own'); const [cue, setCue] = useState<Cue & { n: number }>(); const fig = useFigure(e);
-  const cam = useRef<Camera | null>(null); const aim = useRef<Camera | null>(null); const time = useRef(0); const wait = useRef(0); const drift = useRef(0); const shown = useRef(''); const glide = useRef<{ at?: Place }>({});
+  const cam = useRef<Camera | null>(null); const aim = useRef<Camera | null>(null); const time = useRef(0); const wait = useRef(0); const drift = useRef(0); const shown = useRef(''); const glide = useRef<{ at?: Place; size?: string }>({});
   const lit = useMemo(() => litParts(e.primary, e.secondary), [e]); const look = useMemo(() => lookFor(e.id, f), [e.id, f]);
   useEffect(() => { if (!fig) return; glide.current = {}; cam.current = { ...fig.camera }; aim.current = { ...fig.camera }; setView('own'); }, [fig]);
   useEffect(() => { if (!fig) return; const m = fig.track.moves; time.current = act === 'end' ? m[0]!.to : typeof act === 'number' ? (m[act] ?? m[0]!).from : calm && act === 'whole' ? fig.still : 0; wait.current = 0; drift.current = 0; if (typeof act === 'number') setPlay(!calm); }, [fig, act, calm]);
@@ -32,13 +32,13 @@ export function Demo({ e, className, act = 'whole', plain }: { e: Exercise; clas
     if (play && still) drift.current += dt; else if (play && typeof act === 'number') {
       // Play the one part, rest at the end so it can be seen, then fade back to its start.
       const m = fig.track.moves[act] ?? fig.track.moves[0]!; if (time.current < m.to) time.current = Math.min(m.to, time.current + dt * (slow ? 0.4 : 0.8)); else { wait.current += dt; if (wait.current > 1.3) { time.current = m.from; wait.current = 0; } } alpha = Math.min(1, wait.current > 1.05 ? (1.3 - wait.current) / 0.25 : 1);
-    } else if (play) time.current += dt * (slow ? 0.45 : 1);
-    if (!plain) { const n = fig.now(time.current); const key = `${n.move}|${n.side}`; if (key !== shown.current) { shown.current = key; setCue({ ...n.cue, n: n.move }); } }
-    return { fig, sec: time.current, cam: still && !calm ? { ...c, yaw: c.yaw + Math.sin(drift.current * 0.8) * 9 } : c, look, lit, light, alpha, arrows: !still, part: typeof act === 'number' ? Math.min(time.current, (fig.track.moves[act] ?? fig.track.moves[0]!).to - 1e-3) : undefined, keep: plain ? [0, 0] : [act === 'whole' ? 0.13 : 0.02, 0.13], glide: glide.current };
+    } else if (play && !hold) time.current += dt * (slow ? 0.45 : 1); const { half, clip } = fig.track; const sec = side === undefined || !clip.alt ? time.current : (time.current % half) + side * half;
+    if (!plain || onCue) { const n = fig.now(sec); const key = `${n.move}|${n.side}`; if (key !== shown.current) { shown.current = key; if (onCue) onCue(n.cue.text); else setCue({ ...n.cue, n: n.move }); } }
+    return { fig, sec, cam: still && !calm ? { ...c, yaw: c.yaw + Math.sin(drift.current * 0.8) * 9 } : c, look, lit, light, alpha, arrows: !still && (!plain || hold !== undefined), part: typeof act === 'number' ? Math.min(time.current, (fig.track.moves[act] ?? fig.track.moves[0]!).to - 1e-3) : undefined, keep: plain ? [0.03, 0.06] : [act === 'whole' ? 0.13 : 0.02, 0.13], glide: glide.current };
   }));
   const turn = (d: number, pitch = 0) => { const c = aim.current; if (!c) return; aim.current = { ...c, yaw: c.yaw + d, pitch: Math.max(-6, Math.min(60, c.pitch + pitch)) }; }; const from = useRef<[number, number] | null>(null);
   const face = (id: string) => { if (!fig) return; setView(id); const c = cam.current!; const yaw = id === 'own' ? fig.camera.yaw : { side: 0, front: 90, back: 270 }[id]!; const near = c.yaw + ((((yaw - c.yaw) % 360) + 540) % 360) - 180; aim.current = { ...c, yaw: near, pitch: id === 'own' ? fig.camera.pitch : 6 }; };
-  if (plain) return <div ref={box} className={cx('relative', className)} aria-hidden><canvas ref={canvas} className="absolute inset-0 h-full w-full" /></div>;
+  if (plain) return <div ref={box} className={cx('relative', className)} aria-hidden><canvas ref={canvas} className={cx('absolute inset-0 h-full w-full', side === 1 && fig && !fig.track.clip.alt && '-scale-x-100')} /></div>;
   return (
     <div className={cx('relative select-none', className)}>
       <div ref={box} role="img" aria-label={`Moving demonstration of ${e.name}. Use the left and right arrow keys to turn it.`} tabIndex={0} className="relative h-full w-full cursor-grab touch-pan-y rounded-3xl active:cursor-grabbing" onKeyDown={(k) => { if (k.key === 'ArrowLeft') { k.preventDefault(); turn(-15); } if (k.key === 'ArrowRight') { k.preventDefault(); turn(15); } }}
@@ -54,7 +54,7 @@ export function Demo({ e, className, act = 'whole', plain }: { e: Exercise; clas
       </div>
     </div>
   );
-}
+});
 
 /** One half of a right-and-wrong pair. Both halves run off the same clock, so they move together. */
 export function Half({ e, fault, wrong, className }: { e: Exercise; fault: Fault; wrong?: boolean; className?: string }) {

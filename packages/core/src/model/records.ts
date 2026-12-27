@@ -237,11 +237,15 @@ export type CustomExercise = z.infer<typeof customExerciseSchema>;
 export const badgeSchema = z.object({ badge: text(40), day, value: z.number().optional() });
 export type Badge = z.infer<typeof badgeSchema>;
 
+/** A follow-along session someone made. */
+export const followSchema = z.object({ name: text(100), work: num(10, 300), rest: num(0, 180), pause: num(0, 300), rounds: z.number().int().min(1).max(12), moves: z.array(id).min(1).max(20), warm: z.boolean().default(true), cool: z.boolean().default(true) });
+export type FollowRecord = z.infer<typeof followSchema>;
+
 export const COLLECTIONS = {
   profile: profileSchema, settings: settingsSchema, workouts: workoutSchema, templates: templateSchema, programs: programSchema, activities: activitySchema,
   foods: foodSchema, foodLogs: foodLogSchema, savedMeals: savedMealSchema, recipes: customRecipeSchema, water: waterSchema, sleep: sleepSchema, checkins: checkinSchema,
   habits: habitSchema, habitLogs: habitLogSchema, goals: goalSchema, metrics: metricSchema, mealPlans: mealPlanSchema, groceries: grocerySchema, wellness: wellnessSchema,
-  coachThreads: coachThreadSchema, exercisePrefs: exercisePrefSchema, customExercises: customExerciseSchema, badges: badgeSchema,
+  coachThreads: coachThreadSchema, exercisePrefs: exercisePrefSchema, customExercises: customExerciseSchema, badges: badgeSchema, follows: followSchema,
 } as const;
 export type CollectionName = keyof typeof COLLECTIONS;
 export const COLLECTION_NAMES = Object.keys(COLLECTIONS) as CollectionName[];

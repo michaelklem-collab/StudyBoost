@@ -7,6 +7,8 @@ export type Tone = 'train' | 'fuel' | 'recover' | 'habit' | 'sun' | 'water';
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 /** Spelled out so the stylesheet includes every class. */
 export const TEXT: Record<Tone, string> = { train: 'text-train-t', fuel: 'text-fuel-t', recover: 'text-recover-t', habit: 'text-habit-t', sun: 'text-sun-t', water: 'text-water-t' };
+/** A soft coloured light behind a figure. */
+export const glow = (hue: Tone) => ({ background: `radial-gradient(95% 85% at 50% 30%, color-mix(in oklab, var(--${hue}) 52%, var(--card)), color-mix(in oklab, var(--${hue}) 17%, var(--card)) 78%)` });
 export const WASH: Record<Tone, string> = { train: 'bg-train/14 text-train-t', fuel: 'bg-fuel/14 text-fuel-t', recover: 'bg-recover/14 text-recover-t', habit: 'bg-habit/14 text-habit-t', sun: 'bg-sun/14 text-sun-t', water: 'bg-water/14 text-water-t' };
 export const FILL: Record<Tone, string> = { train: 'bg-train', fuel: 'bg-fuel', recover: 'bg-recover', habit: 'bg-habit', sun: 'bg-sun', water: 'bg-water' };
 
@@ -37,7 +39,7 @@ export function Page({ title, sub, back, action, wide, children }: { title: stri
     <div className={cx('mx-auto w-full px-4 pb-10 sm:px-6 lg:px-8', wide ? 'max-w-[84rem]' : 'max-w-3xl')}>
       <header className={cx('flex min-h-16 items-center gap-2 pt-[var(--sat)]', !!sub && 'py-2')}>
         {back !== undefined && <IconButton icon={ChevronLeft} label="Back" className="-ml-3" size={24} onClick={() => { if (at.key !== 'default') void go(-1); else void go(back, { replace: true }); }} />}
-        <div className="min-w-0 flex-1 py-2"><h1 className={back !== undefined ? 'text-[1.375rem]' : undefined}>{title}</h1>{sub && <p className="mt-0.5 text-sm text-ink2">{sub}</p>}</div>
+        <div className="min-w-0 flex-1 py-2"><h1 className={back !== undefined ? 'text-[1.5rem]' : cx(title.length > 13 ? 'text-[1.75rem]' : 'text-[2.1rem]', 'sm:text-[2.6rem]')} style={{ fontStretch: '118%' }}>{title}</h1>{sub && <p className="mt-0.5 text-sm text-ink2">{sub}</p>}</div>
         <div className="flex shrink-0 items-center gap-1">{action}</div>
       </header>
       <div className="grid gap-4 pt-1 [&>*]:min-w-0">{children}</div>

@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { createBrowserRouter, createMemoryRouter, Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useRouteError, type RouteObject } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useRouteError, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Activity, Apple, CircleUserRound, Dumbbell, Moon, Pause, Sparkles, Sun, Timer, TrendingUp, type LucideIcon } from 'lucide-react';
 import { BADGES, BRAND, formatDuration, LEGAL_PAGES } from '@tensile/core';
@@ -19,8 +19,8 @@ import { Today } from './features/today.tsx';
 import { Onboarding } from './features/onboarding.tsx';
 
 const LiveScreen = lazy(() => import('./features/live.tsx').then((m) => ({ default: m.LiveScreen })));
-const NAV: { to: string; label: string; icon: LucideIcon; on: string }[] = [
-  { to: '/', label: 'Today', icon: Sun, on: 'text-ink' }, { to: '/train', label: 'Train', icon: Dumbbell, on: 'text-train-t' }, { to: '/fuel', label: 'Fuel', icon: Apple, on: 'text-fuel-t' }, { to: '/recover', label: 'Recover', icon: Moon, on: 'text-recover-t' }, { to: '/progress', label: 'Progress', icon: TrendingUp, on: 'text-sun-t' },
+const NAV: { to: string; label: string; icon: LucideIcon; on: string; wash: string }[] = [
+  { to: '/', label: 'Today', icon: Sun, on: 'text-ink', wash: 'bg-ink/12' }, { to: '/train', label: 'Train', icon: Dumbbell, on: 'text-train-t', wash: 'bg-train/20' }, { to: '/fuel', label: 'Fuel', icon: Apple, on: 'text-fuel-t', wash: 'bg-fuel/20' }, { to: '/recover', label: 'Recover', icon: Moon, on: 'text-recover-t', wash: 'bg-recover/22' }, { to: '/progress', label: 'Progress', icon: TrendingUp, on: 'text-sun-t', wash: 'bg-sun/22' },
 ];
 const SIDE: { to: string; label: string; icon: LucideIcon }[] = [{ to: '/coach', label: 'Coach', icon: Sparkles }, { to: '/you', label: 'You', icon: CircleUserRound }];
 
@@ -32,9 +32,11 @@ function NowBar() {
 }
 function Shell() {
   const p = useProfile(); const l = live.use(); const path = useLocation().pathname;
-  if (!p.onboardedAt && !path.startsWith('/reset') && !path.startsWith('/you/account') && path !== '/you/premium' && !(LEGAL_PAGES as readonly string[]).includes(path.slice(1))) return <Onboarding />;
+  if (!p.onboardedAt && !path.startsWith('/reset') && !path.startsWith('/you/account') && !(LEGAL_PAGES as readonly string[]).includes(path.slice(1))) return <Onboarding />;
+  const hue = ['train', 'fuel', 'recover'].find((x) => path.startsWith(`/${x}`)) ?? (/^\/(progress|goals)/.test(path) ? 'sun' : path.startsWith('/habits') ? 'habit' : 'train');
   return (
-    <div className="lg:pl-56">
+    <div className="relative isolate lg:pl-56">
+      <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-[34rem] transition-colors" style={{ background: `radial-gradient(64rem 25rem at 50% -10rem, color-mix(in oklab, var(--${hue}) 38%, transparent), transparent)` }} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-ink focus:px-4 focus:py-2 focus:text-bg">Skip to content</a>
       <nav aria-label="Main" className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-line bg-bg/80 px-3 py-5 lg:flex">
         <Link to="/" aria-label={BRAND.name} className="mb-7 flex min-h-9 items-center px-3"><Wordmark className="text-2xl" /></Link>
@@ -44,7 +46,7 @@ function Shell() {
       <main id="main" tabIndex={-1} className="pb-[calc(var(--dock)+1rem+var(--sab))] outline-none lg:pb-10"><Suspense fallback={<div className="boot" role="status" aria-label="Loading" />}><Outlet /></Suspense></main>
       <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
         <div data-now className="px-3 pb-2 empty:hidden"><NowBar /></div>
-        <nav aria-label="Main" className="safe-b border-t border-line bg-bg/88 backdrop-blur-xl"><div className="mx-auto flex max-w-xl">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('press flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium', isActive ? 'text-ink' : 'text-ink3')}>{({ isActive }) => <><n.icon size={22} strokeWidth={isActive ? 2.4 : 2} className={isActive ? n.on : ''} aria-hidden />{n.label}</>}</NavLink>)}</div></nav>
+        <nav aria-label="Main" className="safe-b border-t border-line bg-bg/88 backdrop-blur-xl"><div className="mx-auto flex max-w-xl">{NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('press flex min-h-16 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium', isActive ? 'text-ink' : 'text-ink3')}>{({ isActive }) => <><span className={cx('grid h-8 w-14 place-items-center rounded-full transition-colors', isActive && n.wash)}><n.icon size={22} strokeWidth={isActive ? 2.4 : 2} className={isActive ? n.on : ''} aria-hidden /></span>{n.label}</>}</NavLink>)}</div></nav>
       </div>
       {l && <Suspense><LiveScreen /></Suspense>}
       <ScrollRestoration /><Watch />
@@ -79,19 +81,20 @@ class Guard extends Component<{ children: ReactNode }, { bad: boolean }> { overr
 
 const page = (path: string, get: () => Promise<Record<string, unknown>>, name: string): RouteObject => { const C = lazy(() => get().then((m) => ({ default: m[name] as React.ComponentType }))); return { path, element: <C /> }; };
 const train = () => import('./features/train.tsx'); const lib = () => import('./features/library.tsx'); const hist = () => import('./features/history.tsx'); const plans = () => import('./features/plans.tsx');
-const fuel = () => import('./features/fuel.tsx'); const add = () => import('./features/food-add.tsx'); const cook = () => import('./features/recipes.tsx'); const rec = () => import('./features/recover.tsx');
+const follow = () => import('./features/follow.tsx'); const fuel = () => import('./features/fuel.tsx'); const add = () => import('./features/food-add.tsx'); const cook = () => import('./features/recipes.tsx'); const rec = () => import('./features/recover.tsx');
 const prog = () => import('./features/progress.tsx'); const you = () => import('./features/you.tsx'); const acct = () => import('./features/account.tsx'); const soc = () => import('./features/community.tsx'); const goals = () => import('./features/goals.tsx'); const integ = () => import('./features/integrations.tsx');
 const routes: RouteObject[] = [{ element: <Shell />, errorElement: <Broken />, children: [
   { path: '/', element: <Today /> },
   page('/coach', () => import('./features/coach.tsx'), 'Coach'),
   page('/train', train, 'Train'), page('/train/record', () => import('./features/record.tsx'), 'Record'), page('/train/library', lib, 'Library'), page('/train/exercise/new', lib, 'NewExercise'), page('/train/exercise/:id', lib, 'ExercisePage'),
-  page('/train/program', plans, 'ProgramPage'), page('/train/program/new', plans, 'ProgramNew'), page('/train/quick', plans, 'Quick'), page('/train/template/:id', plans, 'TemplatePage'),
+  page('/train/follow', follow, 'Follow'), page('/train/follow/edit/:id', follow, 'FollowEdit'), page('/train/follow/:id', follow, 'FollowPage'),
+  page('/train/timer', () => import('./features/timer.tsx'), 'TimerPage'), page('/train/program', plans, 'ProgramPage'), page('/train/program/new', plans, 'ProgramNew'), page('/train/quick', plans, 'Quick'), page('/train/template/:id', plans, 'TemplatePage'),
   page('/train/history', hist, 'History'), page('/train/workout/:id', hist, 'WorkoutPage'), page('/train/activity/:id', hist, 'ActivityPage'),
   page('/fuel', fuel, 'Fuel'), page('/fuel/nutrients', fuel, 'Nutrients'), page('/fuel/add', add, 'FoodAdd'), page('/fuel/recipes', cook, 'Recipes'), page('/fuel/recipe/new', cook, 'RecipeNew'), page('/fuel/recipe/:id', cook, 'RecipePage'), page('/fuel/plan', cook, 'MealPlanner'), page('/fuel/groceries', cook, 'Groceries'),
   page('/recover', rec, 'Recover'), page('/recover/routine/:id', rec, 'RoutinePage'), page('/recover/breathe/:id', rec, 'Breathe'), page('/learn', rec, 'Learn'), page('/learn/:id', rec, 'ArticlePage'),
   page('/progress', prog, 'Progress'), page('/progress/report', prog, 'Report'), page('/progress/photos', prog, 'Photos'), page('/progress/badges', prog, 'Badges'),
   page('/goals', goals, 'Goals'), page('/habits', goals, 'Habits'),
-  page('/you', you, 'You'), page('/you/profile', you, 'ProfilePage'), page('/you/settings', you, 'SettingsPage'), page('/you/notifications', you, 'Notifications'), page('/you/privacy', you, 'Privacy'), page('/you/integrations', integ, 'Integrations'), page('/you/account', acct, 'Account'), page('/you/premium', acct, 'Premium'), page('/reset', acct, 'Reset'), ...(__NATIVE__ ? [] : [{ path: '/pricing', element: <Navigate to="/you/premium" replace /> }]),
+  page('/you', you, 'You'), page('/you/profile', you, 'ProfilePage'), page('/you/settings', you, 'SettingsPage'), page('/you/notifications', you, 'Notifications'), page('/you/privacy', you, 'Privacy'), page('/you/integrations', integ, 'Integrations'), page('/you/account', acct, 'Account'), page('/reset', acct, 'Reset'),
   ...LEGAL_PAGES.map((id) => page(`/${id}`, () => import('./features/legal.tsx'), 'Legal')), page('/community', soc, 'Community'), page('/community/friends', soc, 'Friends'), page('/community/groups/:id', soc, 'GroupPage'),
   { path: '*', element: <Empty title="Nothing here" action={<Button to="/" look="main">Go to Today</Button>}>That page doesn’t exist, or it has moved.</Empty> },
 ] }];

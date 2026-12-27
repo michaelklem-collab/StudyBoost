@@ -16,7 +16,7 @@ const SPOT: Record<Spot, (k: ReturnType<Figure['track']['pose']>['k']) => V3> = 
   knee: (k) => k.knee[0], heel: (k) => k.heel[0], hip: (k) => k.hip, elbow: (k) => k.elbow[0], hand: (k) => k.wrist[0], head: (k) => k.head, shoulder: (k) => k.shoulder[0],
   back: (k) => [k.mid[0] - k.chest.f[0] * 0.04, k.mid[1] - k.chest.f[1] * 0.04 + 0.03, k.mid[2] - k.chest.f[2] * 0.04],
 };
-export interface Frame { fig: Figure; sec: number; cam: Camera; look: Look; lit: Lit; light: boolean; glow?: number; alpha?: number; /** Draw the way to go. */ arrows?: boolean; /** A moment inside the part of the movement being shown, when `sec` may be its very end. */ part?: number | undefined; /** Ring this part of the body. */ spot?: Spot | undefined; floor?: boolean; /** Room kept free above and below, as a share of the height. */ keep?: readonly [number, number]; /** Remembers the framing, so that it glides while the figure is turned. */ glide?: { at?: Place } }
+export interface Frame { fig: Figure; sec: number; cam: Camera; look: Look; lit: Lit; light: boolean; glow?: number; alpha?: number; /** Draw the way to go. */ arrows?: boolean; /** A moment inside the part of the movement being shown, when `sec` may be its very end. */ part?: number | undefined; /** Ring this part of the body. */ spot?: Spot | undefined; floor?: boolean; /** Room kept free above and below, as a share of the height. */ keep?: readonly [number, number]; /** Remembers the framing, so that it glides while the figure is turned. */ glide?: { at?: Place; size?: string } }
 
 const axes = (cam: Camera) => { const y = (cam.yaw * Math.PI) / 180, p = (cam.pitch * Math.PI) / 180; return { R: [Math.cos(y), 0, -Math.sin(y)], U: [-Math.sin(p) * Math.sin(y), Math.cos(p), -Math.sin(p) * Math.cos(y)], F: [Math.cos(p) * Math.sin(y), Math.sin(p), Math.cos(p) * Math.cos(y)] }; };
 const dot = (a: readonly number[], b: V3) => a[0]! * b[0] + a[1]! * b[1] + a[2]! * b[2];
@@ -25,13 +25,13 @@ const boxes = new WeakMap<Figure, Map<string, readonly number[]>>();
 function outline(fig: Figure, cam: Camera): readonly number[] {
   const flat = fig.view(cam).box; let m = boxes.get(fig); if (!m) boxes.set(fig, (m = new Map())); const key = `${Math.round(cam.yaw)},${Math.round(cam.pitch)}`; const old = m.get(key); if (old) return old;
   const { R, U, F } = axes(cam); const cx = (flat[0] + flat[2]) / 2, cy = (flat[1] + flat[3]) / 2; let [a, b, c, d] = flat as unknown as [number, number, number, number];
-  for (let i = 0; i < 8; i++) { const { k } = fig.track.pose((fig.track.half * i) / 8); for (const [p, r] of [[k.head, 0.14], ...k.wrist.map((w) => [w, 0.1]), ...k.toe.map((t) => [t, 0.06]), ...k.heel.map((t) => [t, 0.04]), ...k.knee.map((t) => [t, 0.07])] as [V3, number][]) { const n = FAR / (FAR - dot(F, p)); const x = cx + (dot(R, p) - cx) * n, y = cy + (-dot(U, p) - cy) * n; a = Math.min(a, x - r); b = Math.min(b, y - r); c = Math.max(c, x + r); d = Math.max(d, y + r); } }
+  for (let i = 0; i < 8; i++) { const { k } = fig.track.pose((fig.track.half * i) / 8); for (const [p, r] of [[k.head, 0.14], ...k.wrist.map((w) => [w, 0.1]), ...k.toe.map((t) => [t, 0.09]), ...k.heel.map((t) => [t, 0.07]), ...k.knee.map((t) => [t, 0.07])] as [V3, number][]) { const n = FAR / (FAR - dot(F, p)); const x = cx + (dot(R, p) - cx) * n, y = cy + (-dot(U, p) - cy) * n; a = Math.min(a, x - r); b = Math.min(b, y - r); c = Math.max(c, x + r); d = Math.max(d, y + r); } }
   const out = [a, b, c, d]; m.set(key, out); return out;
 }
 /** As large as it can be with everything it holds still in the picture. */
 function placed(f: Frame, w: number, h: number): Place {
   const [x0, y0, x1, y1] = outline(f.fig, f.cam) as [number, number, number, number]; const [top, bottom] = f.keep ?? [0, 0]; const room = h * (1 - top - bottom); const W = x1 - x0, H = y1 - y0; const want: Place = { k: Math.min(w / (Math.max(W, H * 0.4, 0.9) * 1.09), room / (Math.max(H, W * 0.4, 0.75) * 1.09)), x: (x0 + x1) / 2, y: (y0 + y1) / 2, ox: 0, oy: (h * (top - bottom)) / 2 };
-  const g = f.glide; if (!g) return want; const a = g.at; if (!a || Math.abs(a.oy - want.oy) > 1) return (g.at = want); for (const k of ['k', 'x', 'y'] as const) a[k] += (want[k] - a[k]) * 0.14; return a;
+  const g = f.glide; if (!g) return want; const a = g.at; const size = `${w},${h}`; if (!a || g.size !== size || Math.abs(a.oy - want.oy) > 1) { g.size = size; return (g.at = want); } for (const k of ['k', 'x', 'y'] as const) a[k] += (want[k] - a[k]) * 0.14; return a;
 }
 
 /** Paints one instant into a canvas: the 3D figure if this device can, otherwise the flat drawing, then the arrows. */

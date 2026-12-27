@@ -4,7 +4,7 @@ import { Button, cx, IconButton } from './kit.tsx';
 import { signal } from '../lib/signal.ts';
 
 /** A panel over the page. The browser's own dialog handles focus, Escape and the backdrop. */
-export function Sheet({ open, onClose, title, children, foot, full, label }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; foot?: ReactNode; full?: boolean; label?: string }) {
+export function Sheet({ open, onClose, title, children, foot, full, bare, label }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; foot?: ReactNode; full?: boolean; /** Children fill the panel themselves, edge to edge. */ bare?: boolean; label?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
@@ -27,7 +27,7 @@ export function Sheet({ open, onClose, title, children, foot, full, label }: { o
           <div className={cx('flex items-center gap-2 py-2 pr-2 pl-5', full && 'pt-[max(0.5rem,var(--sat))]')}><h2 className="min-w-0 flex-1 text-lg">{title}</h2><IconButton icon={X} label="Close" onClick={onClose} /></div>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6" style={{ '--gutter': '1.25rem' } as React.CSSProperties}>{children}</div>
+      {bare ? children : <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6" style={{ '--gutter': '1.25rem' } as React.CSSProperties}>{children}</div>}
       {foot && <div className="shrink-0 border-t border-line bg-card px-5 pt-3 pb-[max(0.875rem,var(--sab))]">{foot}</div>}
     </dialog>
   );

@@ -12,6 +12,7 @@ export * from './training/progress.ts';
 export * from './training/recovery.ts';
 export * from './training/program.ts';
 export * from './training/session.ts';
+export * from './training/follow.ts';
 export * from './nutrition/targets.ts';
 export * from './nutrition/day.ts';
 export * from './nutrition/planner.ts';

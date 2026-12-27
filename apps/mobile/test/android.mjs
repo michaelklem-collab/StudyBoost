@@ -63,7 +63,7 @@ try {
   step('gets the logs back after Android clears web storage');
 
   await page.getByRole('link', { name: 'Train', exact: true }).click();
-  await page.getByText('Run or walk').click();
+  await page.getByText('Run, walk').click();
   const walk = setInterval(() => { walk.n = (walk.n ?? 0) + 1; adb('emu', 'geo', 'fix', String(-0.12 + walk.n * 0.00005), '51.5'); }, 1000);
   await page.getByRole('button', { name: /^Start/ }).click();
   const points = await until('eight positions in 25 seconds', async () => { const n = await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('app-data'); r.onsuccess = () => { const c = r.result.transaction('track').objectStore('track').count(); c.onsuccess = () => ok(c.result); }; })); return n >= 8 && n; }, 25_000);

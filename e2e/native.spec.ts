@@ -109,7 +109,7 @@ test.describe('without a server', () => {
     await setUp(page);
     await page.evaluate(() => { const w = window as unknown as { asked: unknown[] }; w.asked = []; const g = navigator.geolocation; const real = g.watchPosition.bind(g); g.watchPosition = (ok, no, o) => { w.asked.push(o); return real(ok, no, o); }; });
     await page.getByRole('link', { name: 'Train', exact: true }).click();
-    await page.getByText('Run or walk').click();
+    await page.getByText('Run, walk').click();
     await page.getByRole('button', { name: /^Start/ }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { asked: { interval: number; timeout: number }[] }).asked[0])).toMatchObject({ interval: 1000, timeout: 86_400_000 });
   });

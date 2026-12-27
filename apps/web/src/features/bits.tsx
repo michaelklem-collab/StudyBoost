@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Bed, CalendarClock, Check, CircleCheck, Droplet, Minus, Play, Plus, Shuffle, SkipForward } from 'lucide-react';
 import { addDays, daysBetween, formatMinutes, fromDay, habitNudge, habitOn, habitStats, muscleRecovery, groupRecovery, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, phaseOn, readiness, WEEKDAYS, WEEKDAYS_SHORT, weekdayIndex, type Checkin, type Day, type MuscleGroup, type Program, type ProgramSession, type Stored } from '@tensile/core';
-import { Area, Button, Card, Chips, cx, Field, Five, IconButton, Input, Meter, Pill, Segmented, Slider, Why } from '../ui/kit.tsx';
+import { Area, Button, Card, Chips, cx, Field, Five, glow, IconButton, Input, Meter, Pill, Segmented, Slider, Why, type Tone } from '../ui/kit.tsx';
 import { Sheet, toast } from '../ui/sheet.tsx';
 import { iconFor } from '../ui/icons.tsx';
-import { Thumb } from '../figure/demo.tsx';
+import { Demo, Thumb } from '../figure/demo.tsx';
 import { live, show, slotsToday, startSession } from '../lib/live.ts';
 import { addWater, logHabit, moveSession, weekPlan } from '../lib/plan.ts';
 import { one, put, useAll, useOne, useProfile, useSettings } from '../lib/store.ts';
-import { find, useData, useFmt, useNow, useTargets, useToday } from '../lib/use.ts';
+import { find, useCalm, useData, useFmt, useNow, useTargets, useToday } from '../lib/use.ts';
 import { haptic } from '../lib/device.ts';
 
 export const dayName = (day: Day, today: Day) => { const n = daysBetween(today, day); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : Math.abs(n) < 7 ? WEEKDAYS[weekdayIndex(day)]! : fromDay(day).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) }); };
@@ -46,16 +46,21 @@ export function SleepSheet({ day, onClose }: { day: Day | null; onClose: () => v
 }
 
 /* Training */
+/** The top of a card with someone moving in it. With several moves it shows them in turn. */
+export function Hero({ hue, moves, over, title, note, children }: { hue: Tone; moves: readonly string[]; over?: ReactNode; title: ReactNode; note?: ReactNode; children?: ReactNode }) {
+  const [at, setAt] = useState(0); const calm = useCalm(); const n = moves.length; useEffect(() => { if (calm || n < 2) return undefined; const t = setInterval(() => setAt((i) => i + 1), 5600); return () => clearInterval(t); }, [calm, n]);
+  const e = find(moves[at % Math.max(1, n)] ?? '');
+  return <div className="relative min-h-64 overflow-hidden sm:min-h-72" style={glow(hue)}>{e && !e.custom && <Demo e={e} plain className="absolute! inset-y-0 right-0 w-[52%]" />}<div aria-hidden className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-b from-transparent to-card" /><div className="relative flex min-h-64 w-[56%] flex-col items-start justify-end p-4 pr-0 sm:min-h-72 sm:p-5 sm:pr-0">{over && <p className="mb-auto text-sm font-semibold">{over}</p>}<h2 className="text-[1.75rem] leading-[1.04]!" style={{ fontStretch: '116%' }}>{title}</h2>{note && <p className="mt-2 text-sm">{note}</p>}{children}</div></div>;
+}
 export function SessionCard({ p, s, from, day }: { p: Stored<'programs'>; s: ProgramSession; from: Day; day: Day }) {
   const l = live.use(); const [more, setMore] = useState(false); const today = useToday(); const phase = phaseOn(p, day); const mine = l?.w.sessionId === s.id && l.w.programId === p.id;
   const { slots } = slotsToday(p as Program, s, day); const r = useReadiness(); const low = day === today && r.score !== null && r.score < 45;
   const move = (to: Day | 'skip', text: string) => { const undo = moveSession(p, from, to, text); setMore(false); toast(to === 'skip' ? 'Skipped. Your plan carries on from here.' : `Moved to ${dayName(to, today)}.`, { undo }); };
   return (
-    <Card className="overflow-hidden">
-      <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><div className="mb-2 flex flex-wrap gap-1.5"><Pill tone="train">{dayName(day, today)}</Pill>{phase && <Pill>Week {phase.week}, {phase.label.toLowerCase()}</Pill>}</div><h2 className="text-2xl">{s.name}</h2><p className="mt-1 text-sm text-ink2">{s.focus}</p></div></div>
+    <Card pad={false} className="overflow-hidden"><Hero hue="train" moves={slots.map((x) => x.ex)} over={`${dayName(day, today)}${phase ? `, week ${phase.week}` : ''}`} title={s.name} note={s.focus} /><div className="p-4 pt-0 sm:p-5 sm:pt-0">
       <div className="no-bar bleed mt-4 flex gap-2 overflow-x-auto" style={{ '--gutter': '1.25rem' } as React.CSSProperties}>{slots.map((x) => { const e = find(x.ex); return <Link key={x.id} to={`/train/exercise/${x.ex}`} className="press w-21 shrink-0"><Thumb e={e} size={84} /><span className="mt-1.5 line-clamp-2 text-xs leading-tight text-ink2">{e?.name}</span></Link>; })}</div>
       {low && <p className="mt-3 text-sm text-ink2">You’re low on recovery today. An easier version still counts: start it, then choose Adjust.</p>}
-      <div className="mt-4 flex gap-2"><Button look="main" size="lg" className="flex-1" icon={Play} onClick={() => (l ? show(true) : startSession(p, s))}>{mine ? 'Carry on' : l ? 'Return to workout' : `Start, about ${s.minutes} min`}</Button><IconButton icon={CalendarClock} label="Move or skip this session" look="soft" className="size-13" onClick={() => setMore(true)} /></div>
+      <div className="mt-4 flex gap-2"><Button look="main" size="lg" className="min-w-0 flex-1" icon={Play} onClick={() => (l ? show(true) : startSession(p, s))}>{mine ? 'Carry on' : l ? 'Return to workout' : `Start, about ${s.minutes} min`}</Button><IconButton icon={CalendarClock} label="Move or skip this session" look="soft" className="size-13" onClick={() => setMore(true)} /></div></div>
       <Sheet open={more} onClose={() => setMore(false)} title={s.name}><p className="mb-3 text-sm text-ink2">Plans bend. Pick what suits your week.</p><div className="grid gap-2"><Segmented label="Move to" value="" onChange={(d) => move(d as Day, `${s.name} moved to ${d}.`)} options={[1, 2, 3].map((n) => { const d = addDays(day, n); return { id: d, label: WEEKDAYS_SHORT[weekdayIndex(d)]! }; })} /><Button icon={Shuffle} to="/train/quick">Do something different today</Button><Button icon={SkipForward} onClick={() => move('skip', `${s.name} skipped.`)}>Skip this one</Button><Button look="ghost" to="/train/program">See the whole programme</Button></div></Sheet>
     </Card>
   );

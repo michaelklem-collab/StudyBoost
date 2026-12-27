@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { BookOpen, Check, HeartPulse, Pause, Play, Plus, SkipBack, SkipForward, StretchHorizontal, Wind } from 'lucide-react';
-import { addDays, ARTICLES, articleById, BREATHING, BREATH_CAUTION, dayRange, formatDuration, formatMinutes, lighterWeekSigns, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, newId, patterns, READY, ROUTINES, routineById, routineSeconds, WEEKDAYS_SHORT, weekdayIndex, type Metric, type Muscle, type Routine } from '@tensile/core';
-import { Button, Card, Chips, Empty, Head, IconButton, List, Note, NumInput, Page, Pill, Row, Segmented, Unit, Field, Why } from '../ui/kit.tsx';
+import { BookOpen, Check, HeartPulse, Play, Plus, StretchHorizontal, Wind } from 'lucide-react';
+import { addDays, ARTICLES, articleById, BREATHING, BREATH_CAUTION, dayRange, formatDuration, formatMinutes, lighterWeekSigns, MUSCLE_GROUPS, MUSCLE_GROUP_IDS, newId, patterns, READY, ROUTINES, routineById, routineSeconds, WEEKDAYS_SHORT, weekdayIndex, type Beat, type Metric, type Muscle, type Routine } from '@tensile/core';
+import { Button, Card, Chips, Empty, Head, IconButton, List, Note, NumInput, Page, Pill, Row, Segmented, Toggle, Unit, Field, Why } from '../ui/kit.tsx';
 import { Sheet, toast } from '../ui/sheet.tsx';
 import { BarChart, ChartCard, LineChart, Ring } from '../charts/charts.tsx';
 import { BodyMap } from '../body/map.tsx';
-import { Demo, Thumb } from '../figure/demo.tsx';
+import { Thumb } from '../figure/demo.tsx';
 import { CheckinSheet, dateText, dayName, ReadyWhy, SleepSheet, useReadiness, useRecovery } from './bits.tsx';
 import { chime, haptic, keepAwake, unlockSound } from '../lib/device.ts';
-import { patch, put, remove, useOne, useProfile } from '../lib/store.ts';
+import { Player, type Turn } from './player.tsx';
+import { patch, put, remove, setSettings, useOne, useProfile, useSettings } from '../lib/store.ts';
 import { cap, find, useCalm, useData, useProgram, useToday } from '../lib/use.ts';
 import { logged } from '../lib/plan.ts';
 
@@ -34,16 +35,13 @@ function MetricSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
 const RoutineTile = ({ r }: { r: Routine }) => <Card className="w-60 shrink-0 p-0!"><Row lead={<Thumb e={find(r.steps[0]!.ex)} size={64} />} title={r.name} note={`${Math.round(routineSeconds(r) / 60)} min. ${r.blurb}`} to={`/recover/routine/${r.id}`} chevron={false} /></Card>;
 
 export function RoutinePage() {
-  const { id = '' } = useParams(); const r = routineById(id); const go = useNavigate(); const t = useToday(); const p = useProfile(); const [at, setAt] = useState<number | null>(null); const steps = useMemo(() => (r?.steps ?? []).flatMap((s) => (find(s.ex)?.unilateral ? [{ ex: s.ex, sec: s.sec / 2, side: 'Left side' }, { ex: s.ex, sec: s.sec / 2, side: 'Right side' }] : [{ ex: s.ex, sec: s.sec, side: '' }])), [r]);
-  const [left, setLeft] = useState(0); const [on, setOn] = useState(true); const spent = useRef(0); const running = at !== null && on;
-  useEffect(() => (at !== null ? keepAwake() : undefined), [at]);
-  useEffect(() => { if (at === null) return; setLeft(steps[at]!.sec); }, [at, steps]);
-  useEffect(() => { if (!running) return undefined; let last = Date.now(); const i = setInterval(() => { const n = Date.now(); const dt = (n - last) / 1000; last = n; spent.current += dt; setLeft((l) => l - dt); }, 200); return () => clearInterval(i); }, [running]);
-  const end = () => { const sec = Math.round(spent.current); setAt(null); if (sec > 20) { const wid = newId(); put('wellness', wid, { day: t, at: Date.now(), kind: r!.kind === 'stretch' ? 'stretch' : 'mobility', routine: r!.id, sec }); toast(`${formatDuration(sec)} of ${r!.name.toLowerCase()} logged`, { undo: () => remove('wellness', wid) }); void go('/recover'); } };
-  useEffect(() => { if (at !== null && left <= 0 && running && spent.current > 0) { chime('end'); haptic(); if (at + 1 < steps.length) setAt(at + 1); else end(); } }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!r) return <Page title="Routine" back="/recover"><Empty title="That routine isn’t here" /></Page>; const s = at === null ? null : steps[at]!; const e = s && find(s.ex); const flagged = r.avoid?.filter((j) => p.avoid.includes(j)) ?? [];
-  return <Page title={r.name} back="/recover" sub={r.blurb}>{s && e ? <Card><div className="flex gap-1" aria-hidden>{steps.map((_, i) => <span key={i} className={`h-1 flex-1 rounded-full ${i < at! ? 'bg-recover' : i === at ? 'bg-recover/60' : 'bg-well'}`} />)}</div><Demo key={s.ex} e={e} className="mt-3 h-72" /><h2 className="mt-3 text-center text-2xl">{e.name}</h2><p className="mt-1 min-h-5 text-center text-ink2">{s.side}</p><div role="timer" className="big tick mt-4 text-center text-6xl">{formatDuration(Math.max(0, Math.ceil(left)))}</div><p className="mx-auto mt-4 max-w-md text-center text-sm text-ink2">{e.steps[0]} {e.steps[1]}</p><div className="mt-5 flex items-center justify-center gap-3"><IconButton icon={SkipBack} label="Previous" look="soft" disabled={at === 0} onClick={() => setAt(at! - 1)} /><Button look="main" size="lg" icon={on ? Pause : Play} onClick={() => setOn(!on)}>{on ? 'Pause' : 'Resume'}</Button><IconButton icon={SkipForward} label="Next" look="soft" onClick={() => (at! + 1 < steps.length ? setAt(at! + 1) : end())} /></div>{steps[at! + 1] && <p className="mt-4 text-center text-sm text-ink3">Next: {find(steps[at! + 1]!.ex)?.name}{steps[at! + 1]!.side ? `, ${steps[at! + 1]!.side.toLowerCase()}` : ''}</p>}<Button look="ghost" wide className="mt-2" onClick={end}>Finish early</Button></Card>
-    : <>{flagged.length > 0 && <Note tone="warn">Some of this loads your {flagged.join(' and ')}, which you asked to be careful with. Skip anything that hurts.</Note>}<Button look="main" size="lg" icon={Play} onClick={() => { unlockSound(); spent.current = 0; setOn(true); setAt(0); }}>Start, {Math.round(routineSeconds(r) / 60)} min</Button><Card><List>{r.steps.map((x, i) => <Row key={i} lead={<Thumb e={find(x.ex)} />} title={find(x.ex)?.name} note={`${x.sec} seconds${find(x.ex)?.unilateral ? ', half each side' : ''}`} to={`/train/exercise/${x.ex}`} />)}</List></Card></>}</Page>;
+  const { id = '' } = useParams(); const r = routineById(id); const go = useNavigate(); const t = useToday(); const p = useProfile(); const [on, setOn] = useState(false); const { voice } = useSettings();
+  const beats = useMemo(() => (r?.steps ?? []).flatMap((s): Beat[] => { const sides = !!find(s.ex)?.unilateral; return [{ kind: 'rest', ex: s.ex, sec: 6, sides }, { kind: 'cool', ex: s.ex, sec: s.sec, sides }]; }), [r]);
+  if (!r) return <Page title="Routine" back="/recover"><Empty title="That routine isn’t here" /></Page>; const flagged = r.avoid?.filter((j) => p.avoid.includes(j)) ?? [];
+  const spent = (d: Turn[]) => Math.round(d.reduce((n, x) => n + x.sec, 0));
+  const end = (d: Turn[]) => { const sec = spent(d); const wid = newId(); put('wellness', wid, { day: t, at: Date.now(), kind: r.kind === 'stretch' ? 'stretch' : 'mobility', routine: r.id, sec }); chime('win'); toast(`${formatDuration(sec)} of ${r.name.toLowerCase()} logged`, { undo: () => remove('wellness', wid) }); void go('/recover'); };
+  return <Page title={r.name} back="/recover" sub={r.blurb}>{flagged.length > 0 && <Note tone="warn">Some of this loads your {flagged.join(' and ')}, which you asked to be careful with. Skip anything that hurts.</Note>}<Button look="main" size="lg" icon={Play} onClick={() => { unlockSound(); setOn(true); }}>Start, {Math.round(routineSeconds(r) / 60)} min</Button><Card><Toggle title="Voice" note="Says what’s next and when to switch sides" on={voice} onChange={(v) => setSettings({ voice: v })} /></Card><Card><List>{r.steps.map((x, i) => <Row key={i} lead={<Thumb e={find(x.ex)} />} title={find(x.ex)?.name} note={`${x.sec} seconds${find(x.ex)?.unilateral ? ', half each side' : ''}`} to={`/train/exercise/${x.ex}`} />)}</List></Card>
+    {on && <Player title={r.name} beats={beats} counts={(d) => spent(d) > 20} onEnd={end} onClose={() => setOn(false)} />}</Page>;
 }
 export function Breathe() {
   const { id = '' } = useParams(); const b = BREATHING.find((x) => x.id === id); const t = useToday(); const calm = useCalm(); const [mins, setMins] = useState(b?.minutes ?? 3); const [from, setFrom] = useState<number | null>(null); const [, tick] = useState(0); const go = useNavigate();

@@ -60,7 +60,8 @@ export interface Performance { day: string; at: number; workoutId: string; sets:
 /** Every time an exercise was done, newest first. */
 export const performances = (ex: string, workouts: readonly Stored<'workouts'>[], exceptId?: string): Performance[] =>
   workouts
-    .filter((w) => w.endedAt && w.id !== exceptId)
+    // Follow-along sessions are timed, so they say nothing about reps or weight.
+    .filter((w) => w.endedAt && w.id !== exceptId && w.source !== 'follow')
     .flatMap((w) => w.exercises.filter((x) => x.ex === ex && x.sets.some(isWork)).map((x) => ({ day: w.day, at: w.startedAt, workoutId: w.id, sets: x.sets.filter(isWork), feel: w.feel })))
     .sort((a, b) => b.at - a.at);
 

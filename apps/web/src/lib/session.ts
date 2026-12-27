@@ -19,9 +19,7 @@ export const socialPing = signal(0);
 const NONE: Features = { ai: false, push: null, billing: false, email: false, usda: false, offs: false };
 export const features = (s: Session = session.get()): Features => s.config?.features ?? NONE;
 export const useFeatures = () => features(session.use());
-/** Without billing set up on the server there is nothing to buy, so everything is open. */
 /** The stores only allow subscriptions sold through them, so the phone apps lock nothing and sell nothing. */
-export const hasPremium = (s: Session = session.get()) => __NATIVE__ || !features(s).billing || !!s.me?.premium;
 
 let cursor = 0;
 let running: Promise<void> | undefined;

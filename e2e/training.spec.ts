@@ -7,7 +7,7 @@ test('a new person gets a plan, trains offline, and the workout survives a reloa
   await context.setOffline(true);
 
   await page.goto('/train');
-  await page.getByRole('button', { name: 'Empty workout' }).click();
+  await page.getByRole('button', { name: 'Log sets' }).click();
   await page.getByRole('button', { name: 'Add exercise' }).click();
   await page.getByPlaceholder('Search').last().fill('push-up');
   await page.getByRole('button', { name: /^Push-up/ }).first().click();
@@ -33,7 +33,7 @@ test('last time is remembered, and a finished workout stays finished', async ({ 
   await setUp(page);
   for (const reps of ['12', null]) {
     await page.goto('/train');
-    await page.getByRole('button', { name: 'Empty workout' }).click();
+    await page.getByRole('button', { name: 'Log sets' }).click();
     await page.getByRole('button', { name: 'Add exercise' }).click();
     await page.getByPlaceholder('Search').last().fill('push-up');
     await page.getByRole('button', { name: /^Push-up/ }).first().click();

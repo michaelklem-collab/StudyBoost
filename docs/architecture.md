@@ -21,7 +21,7 @@
 
 **Food data.** About 300 everyday foods are bundled, 6,900 USDA foods load on first search, and barcodes go to Open Food Facts through the server, which caches them. Unknown nutrients stay unknown.
 
-**Exercise animations.** Drawn live from joint angles (`motion/`), not video, so all 326 work offline, slow down and turn. To add filmed video, extend the exercise type and `figure/demo.tsx`.
+**Exercise animations.** Drawn live from joint angles (`motion/`) as a 3D figure, not video, so all 326 work offline, slow down and turn. Cues, steps and mistakes come from `motion/teach.ts`. Follow-along sessions are laid out second by second in `training/follow.ts` and played by `features/player.tsx`. To add filmed video, extend the exercise type and `figure/demo.tsx`.
 
 **Adding a feature.** Add its record schema to `core/src/model/records.ts` (sync, export and backup follow from that), its rules to `core`, and a screen to `apps/web/src/features`.
 
