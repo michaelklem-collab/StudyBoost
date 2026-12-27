@@ -105,7 +105,8 @@ function Kit.button(props: Props, onClick: () -> (), children: { Instance }?): T
 	props.BorderSizePixel = 0
 	props.Font = props.Font or Kit.font
 	props.Text = props.Text or ""
-	props.TextColor3 = props.TextColor3 or Kit.color.text
+	-- White on yellow is hard to read outdoors, so yellow buttons get dark text.
+	props.TextColor3 = props.TextColor3 or (if color == Kit.color.sun then Kit.color.ink else Kit.color.text)
 	props.TextSize = props.TextSize or 24
 	local radius = props.Radius or 16
 	props.Radius = nil

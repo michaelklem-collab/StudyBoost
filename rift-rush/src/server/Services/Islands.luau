@@ -63,6 +63,8 @@ local function buildBase(island: Island, profile: Types.Profile)
 	local colors = if cosmetic then cosmetic.colors else { Scenery.colors.rift, Scenery.colors.riftHot }
 	Scenery.portal(island.base, island.center * CFrame.new(PORTAL), 5, colors)
 
+	Scenery.path(island.base, island.center * CFrame.new(SPAWN), (island.center * CFrame.new(PORTAL)).Position)
+
 	-- The jar your creatures fill, and the daily gift.
 	local jarAt = island.center * CFrame.new(JAR)
 	Scenery.part(island.base, Vector3.new(4.5, 1, 4.5), jarAt * CFrame.new(0, 0.5, 0), Scenery.colors.bark)

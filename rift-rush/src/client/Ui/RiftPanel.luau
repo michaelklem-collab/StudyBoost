@@ -217,7 +217,7 @@ local function odds(body: Frame): () -> ()
 	Kit.text({ Text = "Mutations", TextSize = 24, TextColor3 = Kit.color.sun, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 0, Parent = column })
 	for j, mutation in Mutations.list do
 		Kit.box({ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = j, Parent = column }, {
-			Kit.text({ Text = mutation.name, TextSize = 20, TextColor3 = mutation.color, Size = UDim2.fromScale(1, 1) }),
+			Kit.text({ Text = mutation.name, TextSize = 20, TextColor3 = mutation.color:Lerp(Kit.color.text, 0.4), Size = UDim2.fromScale(1, 1) }),
 			Kit.text({ Text = `1 in {math.round(mutation.oneIn / today.modifier.mutation)}`, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromScale(1, 1) }),
 		})
 	end

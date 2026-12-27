@@ -935,9 +935,23 @@ methods.Player = {
 		task.wait(0.1)
 		local character = Instance.new("Model")
 		character.Name = self.Name
-		for _, name in { "HumanoidRootPart", "Head" } do
+		for name, look in
+			{
+				HumanoidRootPart = { 2, 2, 1, 0, 0 },
+				Torso = { 2, 2, 1, 0, 0 },
+				Head = { 1.2, 1.2, 1.2, 0, 1.6 },
+				LeftLeg = { 0.9, 2, 0.9, -0.5, -2 },
+				RightLeg = { 0.9, 2, 0.9, 0.5, -2 },
+				LeftArm = { 0.9, 2, 0.9, -1.5, 0 },
+				RightArm = { 0.9, 2, 0.9, 1.5, 0 },
+			}
+		do
 			local part = Instance.new("Part")
 			part.Name = name
+			part.Size = roblox.Vector3.new(look[1], look[2], look[3])
+			part.CFrame = roblox.CFrame.new(look[4], look[5], 0)
+			part.Color = if string.find(name, "Leg") then roblox.Color3.fromRGB(70, 80, 160) elseif name == "Torso" then roblox.Color3.fromRGB(255, 140, 90) else roblox.Color3.fromRGB(240, 200, 160)
+			part.Transparency = if name == "HumanoidRootPart" then 1 else 0
 			part.Parent = character
 		end
 		character.PrimaryPart = character.HumanoidRootPart

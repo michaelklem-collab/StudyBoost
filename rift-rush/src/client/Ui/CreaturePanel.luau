@@ -122,9 +122,9 @@ local function build(body: Frame, arg: any): () -> ()
 		Kit.creature(
 			selected,
 			{ silhouette = entry == nil, stage = if entry then entry.stage else 1, mut = mut },
-			{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(150, 150), Parent = detail }
+			{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(134, 134), Parent = detail }
 		)
-		y = 152
+		y = 134
 		if not entry then
 			centered("???", 30, nil, 34)
 			centered(creature.rarity, 20, rarity.color, 26)
@@ -137,8 +137,8 @@ local function build(body: Frame, arg: any): () -> ()
 		centered(Formulas.passiveText(selected, entry.stage), 19, Kit.color.mint, 28)
 
 		-- Which look to use: the plain one, or any mutation you've found.
-		local looks = Kit.box({ Position = UDim2.fromOffset(14, y), Size = UDim2.new(1, -28, 0, 36), Parent = detail }, { Kit.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) })
-		y += 44
+		local looks = Kit.box({ Position = UDim2.fromOffset(14, y), Size = UDim2.new(1, -28, 0, 42), Parent = detail }, { Kit.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) })
+		y += 52
 		local options = { "none" }
 		for _, mutation in Mutations.list do
 			table.insert(options, mutation.id)
@@ -150,8 +150,8 @@ local function build(body: Frame, arg: any): () -> ()
 				Text = if have then "" else "?",
 				TextSize = 18,
 				BackgroundColor3 = if have then color else Kit.color.panel,
-				Size = UDim2.fromOffset(36, 36),
-				Radius = 18,
+				Size = UDim2.fromOffset(42, 42),
+				Radius = 21,
 				LayoutOrder = i,
 				Parent = looks,
 			}, function()

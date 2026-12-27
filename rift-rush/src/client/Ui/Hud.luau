@@ -246,7 +246,8 @@ end
 local function stepPointer()
 	local pointer = Hud.pointer
 	local camera = Workspace.CurrentCamera
-	if not pointer or not camera then
+	-- A banner owns the middle of the screen while it is up.
+	if not pointer or not camera or banner.Visible then
 		arrow.Visible = false
 		return
 	end
@@ -257,7 +258,7 @@ local function stepPointer()
 		-- Behind the camera: mirror it and push it to the bottom.
 		x, y = view.X - x, view.Y
 	end
-	local margin = 70
+	local margin = 110 -- room for the label beside the edge
 	local cx, cy = math.clamp(x, margin, view.X - margin), math.clamp(y, 150, view.Y - 170)
 	local outside = math.abs(cx - x) > 1 or math.abs(cy - y) > 1
 	local origin = layer.AbsolutePosition

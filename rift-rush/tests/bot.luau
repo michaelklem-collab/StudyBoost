@@ -44,7 +44,7 @@ function Bot:pos(): any
 end
 
 function Bot:put(at: any)
-	self:root().CFrame = CFrame.new(at)
+	self.player.Character:PivotTo(CFrame.new(at))
 	self:root().AssemblyLinearVelocity = Vector3.zero
 end
 
@@ -123,7 +123,7 @@ function Bot:step(dt: number)
 		Mock.data(humanoid).props.FloorMaterial = Enum.Material.Air
 	end
 	root.AssemblyLinearVelocity = velocity
-	root.CFrame = root.CFrame.Rotation + to
+	self.player.Character:PivotTo(root.CFrame.Rotation + to)
 end
 
 local bots: { any } = {}

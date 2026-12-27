@@ -126,6 +126,41 @@ function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: strin
 	disc(parent, cf * CFrame.new(0, -3, 0), radius * 0.86, radius * 0.28, C.dirt, { shadow = false })
 	disc(parent, cf * CFrame.new(0, -3 - radius * 0.24, 0), radius * 0.6, radius * 0.3, C.dirtDark, { shadow = false })
 	disc(parent, cf * CFrame.new(0, -3 - radius * 0.5, 0), radius * 0.3, radius * 0.3, C.dirtDark, { shadow = false })
+	Scenery.ground(parent, cf, radius, kind)
+end
+
+-- Thin painted shapes on the ground. Never solid, and too thin to trip on.
+local function paint(parent: Instance, cf: CFrame, radius: number, height: number, color: Color3)
+	disc(parent, cf * CFrame.new(0, height, 0), radius, height, color, { solid = false })
+end
+
+-- Breaks up a big flat top: patches of a second shade, or rings of tile at the temple.
+function Scenery.ground(parent: Instance, cf: CFrame, radius: number, kind: string?)
+	if kind == "temple" then
+		paint(parent, cf, radius * 0.86, 0.1, C.stoneDark)
+		paint(parent, cf, radius * 0.8, 0.14, C.stone)
+		paint(parent, cf, radius * 0.4, 0.18, rgb(236, 190, 96))
+		paint(parent, cf, radius * 0.36, 0.22, C.stoneDark)
+	elseif kind == nil or kind == "hub" or kind == "grove" then
+		local shades = { rgb(134, 226, 110), rgb(104, 202, 98) }
+		for i = 1, 5 do
+			-- The golden angle spreads them evenly without looking arranged.
+			local a = i * 2.4 + radius
+			local r = radius * (0.12 + (i % 3) * 0.07)
+			local d = (radius - r - 1) * math.sqrt(i / 5)
+			paint(parent, cf * CFrame.new(math.cos(a) * d, 0, math.sin(a) * d), r, 0.06 + i * 0.02, shades[i % 2 + 1])
+		end
+	end
+end
+
+-- Stepping stones between two points.
+function Scenery.path(parent: Instance, from: CFrame, to: Vector3)
+	local delta = to - from.Position
+	local count = math.floor(delta.Magnitude / 4.2)
+	for i = 1, count do
+		local at = CFrame.new(from.Position + delta * (i / (count + 1))) * CFrame.new(if i % 2 == 0 then 0.7 else -0.7, 0, 0)
+		paint(parent, at, 1.5 + i % 3 * 0.2, 0.24, C.stem)
+	end
 end
 
 -- Props -----------------------------------------------------------------------

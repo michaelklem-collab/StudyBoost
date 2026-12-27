@@ -41,23 +41,20 @@ local function island(body: Frame): () -> ()
 		{ Kit.corner(20) }
 	)
 	Kit.text({ Text = "Decorations", TextSize = 24, Size = UDim2.new(1, -170, 0, 38), Parent = left })
-	Kit.button(
-		{
-			Text = "Pick things up",
-			TextSize = 19,
-			BackgroundColor3 = Kit.color.sky,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -8, 0, 0),
-			Size = UDim2.fromOffset(160, 38),
-			Parent = left,
-		},
-		function()
-			BuildMode.start(nil)
-		end
-	)
+	Kit.button({
+		Text = "Pick things up",
+		TextSize = 19,
+		BackgroundColor3 = Kit.color.sky,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -8, 0, 0),
+		Size = UDim2.fromOffset(160, 38),
+		Parent = left,
+	}, function()
+		BuildMode.start(nil)
+	end)
 	local grid = Kit.scroll({ Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46), Parent = left }, {
 		Kit.pad(5),
-		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(156, 108), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(206, 128), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 
 	return State.watch({ "island", "owned", "level", "coins", "dust" }, function(profile: Types.Profile)
@@ -114,7 +111,7 @@ local function island(body: Frame): () -> ()
 				BackgroundColor3 = if profile.coins >= deco.coins then Kit.color.sun else Kit.color.grey,
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.new(0, 8, 1, -8),
-				Size = UDim2.new(0.5, -12, 0, 40),
+				Size = UDim2.new(0.5, -12, 0, 60),
 				Radius = 12,
 				Parent = card,
 			}, function()
@@ -126,7 +123,7 @@ local function island(body: Frame): () -> ()
 				BackgroundColor3 = if have > 0 then Kit.color.mint else Kit.color.grey,
 				AnchorPoint = Vector2.new(1, 1),
 				Position = UDim2.new(1, -8, 1, -8),
-				Size = UDim2.new(0.5, -12, 0, 40),
+				Size = UDim2.new(0.5, -12, 0, 60),
 				Radius = 12,
 				Parent = card,
 			}, function()
@@ -209,19 +206,31 @@ local function missions(body: Frame): () -> ()
 					}),
 					bar,
 					Kit.text({ Text = `{state.progress}/{mission.goal}`, TextSize = 18, TextColor3 = Kit.color.soft, Position = UDim2.new(1, -394, 0, 48), Size = UDim2.fromOffset(70, 24) }),
-					Kit.button({
-						Text = if state.claimed then "Done" elseif done then "CLAIM" else "...",
+				})
+				-- Nothing to press until it's finished; the bar says how far there is to go.
+				if state.claimed then
+					Kit.text({
+						Text = "Done!",
 						TextSize = 24,
-						BackgroundColor3 = if done and not state.claimed then Kit.color.mint else Kit.color.grey,
+						TextColor3 = Kit.color.mint,
+						TextXAlignment = Enum.TextXAlignment.Center,
 						AnchorPoint = Vector2.new(1, 0.5),
 						Position = UDim2.new(1, -14, 0.5, 0),
 						Size = UDim2.fromOffset(130, 56),
+						Parent = card,
+					})
+				elseif done then
+					Kit.button({
+						Text = "CLAIM",
+						BackgroundColor3 = Kit.color.mint,
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, -14, 0.5, 0),
+						Size = UDim2.fromOffset(130, 56),
+						Parent = card,
 					}, function()
-						if done and not state.claimed then
-							State.ask("ClaimMission", state.id)
-						end
-					end),
-				})
+						State.ask("ClaimMission", state.id)
+					end)
+				end
 				local prize = Kit.box(
 					{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -156, 0.5, 0), Size = UDim2.fromOffset(160, 60), Parent = card },
 					{ Kit.list(Enum.FillDirection.Vertical, 2, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center) }
