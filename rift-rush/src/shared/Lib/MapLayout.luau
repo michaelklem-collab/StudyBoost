@@ -67,7 +67,9 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 	end
 
 	local function add(kind: string, pos: Vector3, radius: number, parent: number?): Islet
-		local islet: Islet = { id = #layout.islets + 1, kind = kind, pos = pos, radius = radius, parent = parent }
+		-- Tops sit on Roblox terrain, which comes in four-stud steps.
+		local at = Vector3.new(pos.X, math.floor(pos.Y / 4 + 0.5) * 4, pos.Z)
+		local islet: Islet = { id = #layout.islets + 1, kind = kind, pos = at, radius = radius, parent = parent }
 		table.insert(layout.islets, islet)
 		used[islet.id] = {}
 		return islet
@@ -253,7 +255,7 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 			for i = 1, stones do
 				local pos = start + direction * (i * 17 - 5) + Vector3.new(0, i * 2.5, 0)
 				local stone = add("stone", pos, 4.5, previous)
-				table.insert(layout.loot, { kind = "gem", pos = pos + Vector3.new(0, 3, 0) })
+				table.insert(layout.loot, { kind = "gem", pos = stone.pos + Vector3.new(0, 3, 0) })
 				previous = stone.id
 			end
 			local peak = add("ridge", final + Vector3.new(0, stones * 2.5 + 2, 0), 14, previous)

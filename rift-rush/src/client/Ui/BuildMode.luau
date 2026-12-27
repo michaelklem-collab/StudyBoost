@@ -47,10 +47,25 @@ function BuildMode.stop()
 	Hud.refreshMode()
 end
 
+-- Plants are drawn from markers, which can't follow you about, so preview a simple one.
+local GHOSTS: { [string]: { kind: string, scale: number } } = {
+	tree = { kind = "oak", scale = 0.62 },
+	blossom = { kind = "blossom", scale = 0.92 },
+	palm = { kind = "palm", scale = 0.72 },
+	fern = { kind = "fern", scale = 1 },
+	flowers = { kind = "flowers", scale = 1 },
+	rock = { kind = "rock1", scale = 0.8 },
+}
+
 local function makeGhost(id: string)
 	dropGhost()
 	local model = Instance.new("Model")
-	Scenery.props[id](model, CFrame.identity, 1)
+	local plain = GHOSTS[id]
+	if plain then
+		Scenery.sketch[plain.kind](model, CFrame.identity, plain.scale)
+	else
+		Scenery.props[id](model, CFrame.identity, 1)
+	end
 	for _, item in model:GetDescendants() do
 		for _, tag in CollectionService:GetTags(item) do
 			CollectionService:RemoveTag(item, tag)

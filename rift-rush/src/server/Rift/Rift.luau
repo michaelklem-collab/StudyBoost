@@ -568,7 +568,7 @@ local function crumble(rift: Core.Rift)
 	if not furthest then
 		return
 	end
-	local id = furthest.id
+	local id, at, radius = furthest.id, rift.origin + furthest.pos, furthest.radius
 	Core.broadcast(rift, "Islet", id)
 	local model = rift.isletModels[id]
 	model:SetAttribute("Crumbling", true)
@@ -578,6 +578,7 @@ local function crumble(rift: Core.Rift)
 		end
 		rift.gone[id] = true
 		model:Destroy()
+		Scenery.sink(at, radius)
 		for _, critter in table.clone(rift.critters) do
 			if critter.islet == id then
 				Core.removeCritter(rift, critter, "left")
@@ -670,6 +671,11 @@ function Rift.destroy(rift: Core.Rift)
 	rift.over = true
 	stopEvent(rift)
 	rift.model:Destroy()
+	for _, islet in rift.layout.islets do
+		if not rift.gone[islet.id] then
+			Scenery.sink(rift.origin + islet.pos, islet.radius)
+		end
+	end
 end
 
 return Rift

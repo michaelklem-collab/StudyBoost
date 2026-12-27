@@ -44,6 +44,14 @@ local songs: { [string]: Song } = {
 		root = 0.65,
 		volume = 0.09,
 	},
+	-- Wide open country: slow, warm, with room to breathe.
+	wilds = {
+		lead = notes("0 . . 7 . . 12 . 11 . 7 . . . . . 4 . . 9 . . 7 . 5 . 2 . . . . . 0 . . 7 . . 14 . 12 . 9 . . . . . 11 . 7 . 4 . 2 . 4 . . . . . . ."),
+		bass = notes("-12 . . . . . . . -5 . . . . . . . -8 . . . . . . . -10 . . . . . . ."),
+		speed = 4,
+		root = 0.7,
+		volume = 0.09,
+	},
 	-- A small waltz: eight beats and a rest.
 	haven = {
 		lead = notes("4 . 7 . 12 . 11 . . 9 . 7 . 4 . 7 . . 5 . 9 . 14 . 12 . . 11 . 7 . 9 . . . ."),

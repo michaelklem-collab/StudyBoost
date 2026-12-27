@@ -76,7 +76,7 @@ local function build()
 			Scenery.part(model, Vector3.new(1.4, 11, 1.4), gate * CFrame.new(x, 5.5, 0), C.bark, { mat = Enum.Material.Wood })
 			Scenery.props.flowers(model, gate * CFrame.new(x, 0, 2.4), 1.1)
 		end
-		Scenery.board(model, gate * CFrame.new(0, 10.6, 0), Vector3.new(15, 2.6, 0.8), quarter.name, Color3.fromRGB(110, 80, 190), Color3.new(1, 1, 1))
+		Scenery.board(model, gate * CFrame.new(0, 10.6, 0), Vector3.new(15, 2.6, 0.8), quarter.name, Color3.fromRGB(62, 78, 92), Color3.new(1, 1, 1))
 		Scenery.falls(model, CFrame.lookAt(at.Position + out * quarter.radius, at.Position + out * (quarter.radius + 1)), 7, 34)
 
 		if quarter.id == "hushlight" then

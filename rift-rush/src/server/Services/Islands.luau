@@ -94,7 +94,7 @@ local function buildBase(island: Island, profile: Types.Profile)
 	-- The pad to Skyhaven, with a lantern either side so it's easy to spot.
 	local sky = island.center * CFrame.new(SKY)
 	Scenery.launchPad(island.base, sky, Haven.landing(island.center.Position), false)
-	Scenery.board(island.base, sky * CFrame.new(0, 5.4, 4.6), Vector3.new(6, 1.6, 0.3), "Skyhaven", Color3.fromRGB(110, 80, 190), Color3.new(1, 1, 1))
+	Scenery.board(island.base, sky * CFrame.new(0, 5.4, 4.6), Vector3.new(6, 1.6, 0.3), "Skyhaven", Color3.fromRGB(62, 78, 92), Color3.new(1, 1, 1))
 	for _, x in { -2.6, 2.6 } do
 		Scenery.part(island.base, Vector3.new(0.4, 5.6, 0.4), sky * CFrame.new(x, 2.8, 4.8), Scenery.colors.barkDark, { mat = Enum.Material.Wood, solid = false })
 	end
@@ -204,6 +204,7 @@ function Islands.remove(player: Player)
 	local island = islands[player]
 	if island then
 		island.model:Destroy()
+		Scenery.sink(island.center.Position, island.info:GetAttribute("Radius") :: number)
 		island.info:Destroy()
 		slots[island.slot] = nil
 		islands[player] = nil

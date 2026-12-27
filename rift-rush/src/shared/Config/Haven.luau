@@ -22,7 +22,7 @@ local Haven = {
 		{ id = "gate", name = "The Rift Gate", pos = Vector3.new(0, 0, 132), radius = 32 },
 		{ id = "garden", name = "Blossom Garden", pos = Vector3.new(-132, 0, 0), radius = 34 },
 	},
-	lookout = { pos = Vector3.new(92, 46, -96), radius = 15 },
+	lookout = { pos = Vector3.new(92, 44, -96), radius = 15 },
 	-- Walk into this to open the rift menu.
 	portal = Vector3.new(0, 0, 148),
 	ferry = Vector3.new(20, 0, 124),
@@ -50,7 +50,7 @@ local Haven = {
 		Vector3.new(24, 3, 146),
 		Vector3.new(-152, 3, 12),
 		Vector3.new(-122, 3, -22),
-		Vector3.new(97, 49, -101),
+		Vector3.new(97, 47, -101),
 		Vector3.new(0, 3, 82),
 		Vector3.new(-82, 3, 0),
 	},

@@ -1,10 +1,14 @@
 --!strict
--- Everything far away: a sea of cloud below, drifting puffs, and tiny lost islands on
--- the horizon. It follows the camera, so it is always there and always out of reach.
+-- The far distance. Inside a rift there is no land, only a sea of mist and tiny lost
+-- islands that follow the camera and stay out of reach. Everywhere else you see the real
+-- Wilds, with open sea beyond them for as far as the haze lets you look.
 
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Wilds = require(ReplicatedStorage:WaitForChild("Shared").Config.Wilds)
 local State = require(script.Parent.Parent.State)
 
 local Skyline = {}
@@ -15,6 +19,8 @@ local far: { Puff } = {}
 local folder: Folder
 local sun: SunRaysEffect
 local nextMove = 0
+local shown = true
+local sea: { BasePart } = {}
 
 local function lump(size: Vector3, color: Color3, clear: number, material: Enum.Material?): Part
 	local p = Instance.new("Part")
@@ -39,7 +45,7 @@ end
 local function cloud(rng: Random, scale: number): ({ BasePart }, { CFrame })
 	local parts: { BasePart }, offsets: { CFrame } = {}, {}
 	local function puff(x: number, y: number, z: number, wide: number, tall: number)
-		table.insert(parts, lump(Vector3.new(wide, tall, wide * 0.9) * scale, Color3.new(1, 1, 1), 0))
+		table.insert(parts, lump(Vector3.new(wide, tall, wide * 0.9) * scale, Color3.new(1, 1, 1), 0.86, Enum.Material.Neon))
 		table.insert(offsets, CFrame.new(x * scale, y * scale, z * scale))
 	end
 	puff(0, 0.03, 0, 0.8, 0.24)
@@ -58,14 +64,14 @@ local function islet(rng: Random, scale: number): ({ BasePart }, { CFrame })
 		table.insert(parts, lump(Vector3.new(wide, tall, wide) * scale, color, 0))
 		table.insert(offsets, CFrame.new(x * scale, y * scale, z * scale))
 	end
-	add(0, 0, 0, 1, 0.17, Color3.fromRGB(128, 210, 130))
-	add(0, -0.1, 0, 0.92, 0.26, Color3.fromRGB(150, 132, 168))
-	add(0.04, -0.2, 0, 0.6, 0.42, Color3.fromRGB(128, 112, 152))
-	add(-0.03, -0.34, 0, 0.3, 0.44, Color3.fromRGB(112, 98, 138))
+	add(0, 0, 0, 1, 0.17, Color3.fromRGB(92, 116, 58))
+	add(0, -0.1, 0, 0.92, 0.26, Color3.fromRGB(118, 112, 106))
+	add(0.04, -0.2, 0, 0.6, 0.42, Color3.fromRGB(100, 96, 92))
+	add(-0.03, -0.34, 0, 0.3, 0.44, Color3.fromRGB(86, 82, 80))
 	for i = 1, 3 do
 		local a = i * 2.1 + rng:NextNumber()
 		local size = rng:NextNumber(0.13, 0.22)
-		add(math.cos(a) * 0.24, 0.05 + size * 0.5, math.sin(a) * 0.24, size, size * 1.1, if rng:NextNumber() < 0.5 then Color3.fromRGB(255, 178, 210) else Color3.fromRGB(96, 190, 116))
+		add(math.cos(a) * 0.24, 0.05 + size * 0.5, math.sin(a) * 0.24, size, size * 1.1, if rng:NextNumber() < 0.5 then Color3.fromRGB(196, 128, 60) else Color3.fromRGB(82, 108, 52))
 	end
 	return parts, offsets
 end
@@ -81,7 +87,24 @@ function Skyline.step()
 		return
 	end
 	local eye = camera.CFrame.Position
-	local ground = if State.rift then State.rift.origin.Y else 120
+	local inRift = State.rift ~= nil
+	if inRift ~= shown then
+		shown = inRift
+		for _, item in folder:GetChildren() do
+			if item:IsA("BasePart") and not table.find(sea, item) then
+				item.LocalTransparencyModifier = if shown then 0 else 1
+			end
+		end
+	end
+	if not State.rift then
+		-- Four big tiles of deep water under the real sea, so the horizon is never empty.
+		for i, tile in sea do
+			local x, z = ((i - 1) % 2 - 0.5) * 2048, ((i - 1) // 2 - 0.5) * 2048
+			tile.CFrame = CFrame.new(math.round(eye.X / 256) * 256 + x, Wilds.SEA - 9, math.round(eye.Z / 256) * 256 + z)
+		end
+		return
+	end
+	local ground = State.rift.origin.Y
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
 	for _, list in { puffs, far } do
 		for _, puff in list do
@@ -122,6 +145,20 @@ function Skyline.start()
 	for i = 1, 8 do
 		local parts, offsets = islet(rng, rng:NextNumber(36, 80))
 		table.insert(far, { parts = parts, offsets = offsets, angle = i * 0.8 + 0.3, distance = 640 + i % 3 * 90, height = -40 + i % 5 * 34, drift = 0 })
+	end
+	for i = 1, 4 do
+		local tile = Instance.new("Part")
+		tile.Name = "DeepWater"
+		tile.Anchored = true
+		tile.CanCollide = false
+		tile.CanTouch = false
+		tile.CanQuery = false
+		tile.CastShadow = false
+		tile.Color = Color3.fromRGB(16, 62, 82)
+		tile.Material = Enum.Material.Glass
+		tile.Size = Vector3.new(2048, 2, 2048)
+		tile.Parent = folder
+		sea[i] = tile
 	end
 	folder.Parent = Workspace
 

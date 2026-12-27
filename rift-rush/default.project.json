@@ -6,23 +6,28 @@
       "$properties": {
         "StreamingEnabled": true,
         "StreamingMinRadius": 256,
-        "StreamingTargetRadius": 768,
+        "StreamingTargetRadius": 1024,
         "FallenPartsDestroyHeight": -2000,
         "SignalBehavior": "Deferred"
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "$properties": { "Decoration": true, "WaterReflectance": 0.9, "WaterTransparency": 0.72, "WaterWaveSize": 0.16 },
+        "Clouds": { "$className": "Clouds", "$properties": { "Cover": 0.58, "Density": 0.42, "Color": [0.96, 0.97, 1] } }
       }
     },
     "Players": { "$properties": { "CharacterAutoLoads": false } },
     "Lighting": {
       "$properties": {
-        "Ambient": [0.47, 0.43, 0.6],
-        "OutdoorAmbient": [0.55, 0.52, 0.68],
+        "Ambient": [0.36, 0.37, 0.4],
+        "OutdoorAmbient": [0.5, 0.52, 0.55],
         "Brightness": 2.6,
         "ClockTime": 14,
         "GlobalShadows": true,
         "LightingStyle": "Realistic",
-        "PrioritizeLightingQuality": false,
-        "EnvironmentDiffuseScale": 0.7,
-        "EnvironmentSpecularScale": 0.5,
+        "PrioritizeLightingQuality": true,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
         "ShadowSoftness": 0.35,
         "ExposureCompensation": 0.1
       }

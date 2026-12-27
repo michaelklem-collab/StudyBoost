@@ -490,6 +490,25 @@ end
 local ATTRIBUTE_TYPES = { string = true, number = true, boolean = true, Vector3 = true, Vector2 = true, CFrame = true, Color3 = true, UDim = true, UDim2 = true, ["nil"] = true }
 
 methods.Instance = {
+	Clone = function(self)
+		local function copy(item)
+			local d = data(item)
+			local twin = rawNew(d.class)
+			local t = data(twin)
+			t.name, t.props, t.mesh = d.name, table.clone(d.props), d.mesh
+			for key, value in d.attributes or {} do
+				twin:SetAttribute(key, value)
+			end
+			for tag in d.tags do
+				Mock.game.CollectionService:AddTag(twin, tag)
+			end
+			for _, child in d.children do
+				copy(child).Parent = twin
+			end
+			return twin
+		end
+		return copy(self)
+	end,
 	IsA = function(self, class)
 		return isA(data(self).class, class)
 	end,
@@ -978,6 +997,183 @@ methods.MarketplaceService = {
 		return { PriceInRobux = id }
 	end,
 }
+
+-- Meshes made by scripts, and terrain. Both only remember what they were told, so tests can
+-- check it and the previews can draw it.
+Mock.meshes = true -- false: as if the game's "Allow Mesh / Image APIs" switch were off
+local Content = {
+	fromObject = function(object)
+		return { __type = "Content", Object = object }
+	end,
+}
+local function meshList(name: string)
+	return function(self, value, extra)
+		local d = data(self)
+		d[name] = d[name] or {}
+		assert(typeof(value) == (if name == "colors" then "Color3" else "Vector3"), `EditableMesh {name} got {typeof(value)}`)
+		if name ~= "colors" then
+			assert(value.X == value.X and value.Y == value.Y and value.Z == value.Z, `NaN in mesh {name}`)
+		else
+			assert(type(extra) == "number", "AddColor needs an alpha")
+		end
+		table.insert(d[name], value)
+		return #d[name]
+	end
+end
+local function faceSetter(field: string, list: string)
+	return function(self, face, ids)
+		local d = data(self)
+		assert(#ids == 3)
+		for _, id in ids do
+			assert(d[list][id], `No such {list} id`)
+		end
+		d.faces[face][field] = ids
+	end
+end
+methods.EditableMesh = {
+	Destroy = function() end,
+	AddVertex = meshList("points"),
+	AddNormal = meshList("normals"),
+	AddColor = meshList("colors"),
+	AddTriangle = function(self, a, b, c)
+		local d = data(self)
+		d.faces = d.faces or {}
+		assert(d.points[a] and d.points[b] and d.points[c] and a ~= b and b ~= c and a ~= c, "Bad triangle")
+		table.insert(d.faces, { points = { a, b, c } })
+		assert(#d.points <= 60000 and #d.faces <= 20000, "EditableMesh is full")
+		return #d.faces
+	end,
+	SetFaceNormals = faceSetter("normals", "normals"),
+	SetFaceColors = faceSetter("colors", "colors"),
+}
+methods.AssetService = {
+	CreateEditableMesh = function()
+		assert(Mock.meshes, "EditableMesh is not allowed in this game")
+		return rawNew("EditableMesh")
+	end,
+	CreateDataModelContentAsync = function(_, content)
+		return roblox.Enum.CreateContentResult and roblox.Enum.CreateContentResult.Success, { __type = "Content", Object = content.Object, opaque = true }
+	end,
+	CreateMeshPartAsync = function(_, content, _options)
+		task.wait()
+		local part = rawNew("MeshPart")
+		data(part).mesh = data(content.Object)
+		return part
+	end,
+}
+Mock.Content = Content
+
+-- Terrain: a sparse grid of voxels, keyed by column then height.
+Mock.voxels = {} :: { [number]: { [number]: { any } } }
+local AIR = nil
+local function column(x: number, z: number): any
+	local key = (x + 4096) * 16384 + z + 4096
+	local list = Mock.voxels[key]
+	if not list then
+		list = {}
+		Mock.voxels[key] = list
+	end
+	return list
+end
+local function gridded(v: any): boolean
+	return v.X % 4 == 0 and v.Y % 4 == 0 and v.Z % 4 == 0
+end
+methods.Terrain = {
+	SetMaterialColor = function(_, material, color)
+		assert(typeof(material) == "EnumItem" and typeof(color) == "Color3")
+	end,
+	WriteVoxels = function(_, region, resolution, materials, fills)
+		AIR = AIR or roblox.Enum.Material.Air
+		assert(resolution == 4, "resolution must be 4")
+		local size, low = region.Size, region.CFrame.Position - region.Size / 2
+		assert(gridded(low) and gridded(size), "Region is not on the voxel grid")
+		local nx, ny, nz = size.X / 4, size.Y / 4, size.Z / 4
+		assert(nx * ny * nz <= 4194304, "Region is too large")
+		assert(#materials == nx and #fills == nx, "Wrong size along x")
+		local x0, y0, z0 = low.X / 4, low.Y / 4, low.Z / 4
+		for i = 1, nx do
+			assert(#materials[i] == ny and #fills[i] == ny, "Wrong size along y")
+			for j = 1, ny do
+				local row, fill = materials[i][j], fills[i][j]
+				assert(#row == nz and #fill == nz, "Wrong size along z")
+				for k = 1, nz do
+					if row[k] ~= AIR or fill[k] > 0 then
+						assert(fill[k] >= 0 and fill[k] <= 1, "Occupancy must be 0 to 1")
+						column(x0 + i - 1, z0 + k - 1)[y0 + j - 1] = { row[k], fill[k] }
+					else
+						local list = Mock.voxels[(x0 + i - 1 + 4096) * 16384 + z0 + k - 1 + 4096]
+						if list then
+							list[y0 + j - 1] = nil
+						end
+					end
+				end
+			end
+		end
+	end,
+	ReadVoxels = function(_, region, resolution)
+		AIR = AIR or roblox.Enum.Material.Air
+		assert(resolution == 4, "resolution must be 4")
+		local size, low = region.Size, region.CFrame.Position - region.Size / 2
+		assert(gridded(low) and gridded(size), "Region is not on the voxel grid")
+		local nx, ny, nz = size.X / 4, size.Y / 4, size.Z / 4
+		local x0, y0, z0 = low.X / 4, low.Y / 4, low.Z / 4
+		local materials, fills = table.create(nx), table.create(nx)
+		for i = 1, nx do
+			local mx, ox = table.create(ny), table.create(ny)
+			for j = 1, ny do
+				mx[j], ox[j] = table.create(nz, AIR), table.create(nz, 0)
+			end
+			for k = 1, nz do
+				local list = Mock.voxels[(x0 + i - 1 + 4096) * 16384 + z0 + k - 1 + 4096]
+				if list then
+					for j = 1, ny do
+						local v = list[y0 + j - 1]
+						if v then
+							mx[j][k], ox[j][k] = v[1], v[2]
+						end
+					end
+				end
+			end
+			materials[i], fills[i] = mx, ox
+		end
+		return materials, fills
+	end,
+	FillBlock = function(_, cf, size, material)
+		-- Good enough for upright boxes, which are all the game uses.
+		local p = cf.Position
+		if material == roblox.Enum.Material.Water then
+			table.insert(Mock.sea, { p, size })
+			return
+		end
+		for x = math.floor((p.X - size.X / 2) / 4 + 0.5), math.floor((p.X + size.X / 2) / 4 + 0.5) - 1 do
+			for z = math.floor((p.Z - size.Z / 2) / 4 + 0.5), math.floor((p.Z + size.Z / 2) / 4 + 0.5) - 1 do
+				local list = if material == roblox.Enum.Material.Air then Mock.voxels[(x + 4096) * 16384 + z + 4096] else column(x, z)
+				if list then
+					for y = math.floor((p.Y - size.Y / 2) / 4 + 0.5), math.floor((p.Y + size.Y / 2) / 4 + 0.5) - 1 do
+						list[y] = if material == roblox.Enum.Material.Air then nil else { material, 1 }
+					end
+				end
+			end
+		end
+	end,
+	FillBall = function(_, center, radius, material)
+		for x = math.floor((center.X - radius) / 4), math.floor((center.X + radius) / 4) do
+			for z = math.floor((center.Z - radius) / 4), math.floor((center.Z + radius) / 4) do
+				for y = math.floor((center.Y - radius) / 4), math.floor((center.Y + radius) / 4) do
+					local d = (roblox.Vector3.new(x * 4 + 2, y * 4 + 2, z * 4 + 2) - center).Magnitude
+					local fill = math.clamp((radius - d) / 4 + 0.5, 0, 1)
+					local list = column(x, z)
+					if fill > (if list[y] then list[y][2] else 0) then
+						list[y] = { material, fill }
+					end
+				end
+			end
+		end
+	end,
+}
+Mock.sea = {}
+Mock.land = false
+
 methods.StarterGui = { SetCoreGuiEnabled = function() end }
 methods.SocialService = {
 	CanSendGameInviteAsync = function()
@@ -1111,8 +1307,9 @@ local function environment(vm: any): any
 			end,
 		},
 		Random = Mock.Random,
+		Content = Mock.Content,
 	}
-	for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Enum" } do
+	for _, name in { "Region3", "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Enum" } do
 		env[name] = (roblox :: any)[name]
 	end
 	env.require = function(module)
@@ -1152,6 +1349,11 @@ Mock.Random = {
 		function random:NextInteger(low, high)
 			assert(low <= high, `NextInteger({low}, {high}) is empty`)
 			return low + math.floor(nextFloat() * (high - low + 1))
+		end
+		function random:NextUnitVector()
+			local z, a = nextFloat() * 2 - 1, nextFloat() * 2 * math.pi
+			local r = math.sqrt(1 - z * z)
+			return roblox.Vector3.new(r * math.cos(a), r * math.sin(a), z)
 		end
 		return random
 	end,
@@ -1237,6 +1439,7 @@ function Mock.boot(root: string, wipe: boolean?)
 			"SocialService",
 			"MemoryStoreService",
 			"TeleportService",
+			"AssetService",
 		}
 	do
 		local service = rawNew(name)
@@ -1245,6 +1448,12 @@ function Mock.boot(root: string, wipe: boolean?)
 	end
 	local camera = rawNew("Camera")
 	camera.Parent = Mock.game.Workspace
+	local terrain = rawNew("Terrain")
+	terrain.Parent = Mock.game.Workspace
+	data(Mock.game.Workspace).props.Terrain = terrain
+	-- Writing the whole landscape takes a while, so only the test about it does.
+	Mock.game.Workspace:SetAttribute("SkipLand", not Mock.land)
+	Mock.voxels, Mock.sea = {}, {}
 	data(camera).props.ViewportSize = roblox.Vector2.new(1280, 720)
 	Mock.game.Workspace.CurrentCamera = camera
 	load(`{root}/src/shared`, "Shared", Mock.game.ReplicatedStorage)

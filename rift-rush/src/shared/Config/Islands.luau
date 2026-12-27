@@ -54,9 +54,9 @@ local decos: { Deco } = {
 }
 
 local themes: { Theme } = {
-	{ id = "sunny", name = "Sunny", coins = 0, clock = 14, ambient = Color3.fromRGB(140, 132, 172), sky = Color3.fromRGB(150, 214, 255), haze = 0.9, song = "home" },
-	{ id = "peach", name = "Peach Sunset", coins = 600, clock = 17.6, ambient = Color3.fromRGB(176, 120, 132), sky = Color3.fromRGB(255, 176, 140), haze = 1.6, song = "home" },
-	{ id = "midnight", name = "Glow Midnight", coins = 1200, clock = 0, ambient = Color3.fromRGB(92, 88, 160), sky = Color3.fromRGB(66, 58, 140), haze = 1.2, song = "night" },
+	{ id = "sunny", name = "Sunny", coins = 0, clock = 14, ambient = Color3.fromRGB(134, 136, 142), sky = Color3.fromRGB(184, 212, 236), haze = 0.9, song = "home" },
+	{ id = "peach", name = "Peach Sunset", coins = 600, clock = 17.6, ambient = Color3.fromRGB(142, 112, 108), sky = Color3.fromRGB(246, 172, 128), haze = 1.6, song = "home" },
+	{ id = "midnight", name = "Glow Midnight", coins = 1200, clock = 0, ambient = Color3.fromRGB(70, 74, 112), sky = Color3.fromRGB(52, 58, 112), haze = 1.2, song = "night" },
 	{ id = "candy", name = "Candy Fog", coins = 0, product = "theme_candy", clock = 9, ambient = Color3.fromRGB(190, 140, 180), sky = Color3.fromRGB(255, 190, 230), haze = 2.2, song = "home" },
 	{ id = "aurora", name = "VIP Aurora", coins = 0, product = "theme_aurora", clock = 3, ambient = Color3.fromRGB(80, 140, 150), sky = Color3.fromRGB(60, 200, 180), haze = 1.8, song = "night" },
 }

@@ -5,43 +5,47 @@
 
 local CollectionService = game:GetService("CollectionService")
 
+local Voxels = require(script.Parent.Voxels)
+local Solid = require(script.Parent.Plants).solid
+
 local Scenery = {}
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
+-- Colours you might find outdoors. The brightest things on screen should be creatures.
 local C = {
-	grass = rgb(118, 214, 104),
-	grassDark = rgb(78, 176, 92),
-	dirt = rgb(176, 118, 92),
-	dirtDark = rgb(126, 82, 96),
-	bark = rgb(150, 100, 70),
-	barkDark = rgb(112, 72, 60),
-	leaf = rgb(92, 196, 108),
-	leafWarm = rgb(160, 222, 92),
-	cap = rgb(255, 98, 124),
-	stem = rgb(255, 240, 218),
-	stone = rgb(158, 154, 178),
-	stoneDark = rgb(112, 106, 140),
-	gold = rgb(255, 204, 72),
-	water = rgb(96, 206, 255),
-	glow = rgb(255, 232, 140),
-	rift = rgb(64, 255, 214),
-	riftHot = rgb(255, 92, 206),
-	white = rgb(255, 255, 255),
-	cream = rgb(255, 244, 222),
-	roof = rgb(238, 104, 118),
-	lilac = rgb(178, 150, 255),
-	blossom = rgb(255, 176, 208),
-	rock = rgb(136, 116, 138),
-	rockDark = rgb(98, 82, 116),
+	grass = rgb(94, 118, 56),
+	grassDark = rgb(76, 98, 48),
+	dirt = rgb(118, 92, 68),
+	dirtDark = rgb(92, 70, 54),
+	bark = rgb(122, 90, 62),
+	barkDark = rgb(84, 62, 46),
+	leaf = rgb(92, 122, 54),
+	leafWarm = rgb(122, 140, 62),
+	cap = rgb(178, 52, 46),
+	stem = rgb(224, 210, 186),
+	stone = rgb(150, 146, 140),
+	stoneDark = rgb(108, 104, 101),
+	gold = rgb(206, 162, 74),
+	water = rgb(62, 126, 142),
+	glow = rgb(255, 208, 134),
+	rift = rgb(72, 232, 204),
+	riftHot = rgb(236, 104, 190),
+	white = rgb(238, 236, 230),
+	cream = rgb(230, 219, 197),
+	roof = rgb(150, 76, 58),
+	lilac = rgb(158, 138, 216),
+	blossom = rgb(230, 168, 190),
+	rock = rgb(122, 116, 109),
+	rockDark = rgb(92, 88, 85),
 }
 Scenery.colors = C
 
 local M = Enum.Material
 
-local PETALS = { rgb(255, 128, 170), rgb(255, 220, 96), rgb(150, 130, 255), rgb(255, 255, 255) }
+local PETALS = { rgb(206, 92, 120), rgb(226, 184, 72), rgb(128, 110, 196), rgb(238, 234, 236) }
 
 export type PartOpts = { shape: Enum.PartType?, solid: boolean?, glow: boolean?, clear: number?, name: string?, shadow: boolean?, mat: Enum.Material? }
 
@@ -126,7 +130,7 @@ local function rngAt(cf: CFrame, salt: number): Random
 end
 
 local function shade(color: Color3, amount: number): Color3
-	return if amount >= 0 then color:Lerp(Color3.new(1, 1, 1), amount) else color:Lerp(rgb(60, 30, 90), -amount)
+	return if amount >= 0 then color:Lerp(Color3.new(1, 1, 1), amount) else color:Lerp(rgb(34, 28, 26), -amount)
 end
 
 local function leaves(parent: Instance, cf: CFrame, size: Vector3, color: Color3, shadow: boolean?)
@@ -150,72 +154,85 @@ local function crystals(parent: Instance, cf: CFrame, tall: number, color: Color
 	Scenery.crystal(parent, cf * CFrame.new(-tall * 0.2, 0, -0.2) * CFrame.Angles(-0.25, 0.4, 0.4), tall * 0.5, shade(color, -0.12))
 end
 
--- A floating islet. The top surface is at `cf`.
-function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: string?)
-	local top, lip, topMat = C.grass, C.grassDark, M.Grass
-	local stone, stoneDark = C.rock, C.rockDark
-	if kind == "temple" then
-		top, lip, topMat = C.stone, C.stoneDark, M.Marble
-	elseif kind == "stone" then
-		top, lip = C.leafWarm, C.stoneDark
-	elseif kind == "ridge" then
-		top, lip, topMat = rgb(255, 214, 120), C.dirt, M.Sand
-	elseif kind == "secret" then
-		top, lip = rgb(166, 140, 246), rgb(110, 86, 200)
-		stone, stoneDark = rgb(120, 96, 170), rgb(84, 62, 134)
-	elseif kind == "plaza" then
-		top, lip, topMat = rgb(240, 226, 206), rgb(190, 160, 156), M.Limestone
-	end
-	local rng = rngAt(cf, 1)
-	local ground = disc(parent, cf, radius, 2, top, { name = "Ground", mat = topMat })
-	ground:SetAttribute("Kind", kind or "home")
-	ground:SetAttribute("Radius", radius)
-	CollectionService:AddTag(ground, "Ground") -- clients grow grass tufts on it
-	disc(parent, cf * CFrame.new(0, -1.3, 0), radius + 0.7, 1.8, lip, { mat = if topMat == M.Grass then M.LeafyGrass else M.Slate })
+-- Something that grows. The server leaves an invisible marker (with a trunk to bump into)
+-- and every client plants the real thing on it, as detailed as that device can manage.
+local function flora(parent: Instance, cf: CFrame, kind: string, scale: number, clear: boolean?): Part
+	local solid = Solid[kind]
+	local wide, tall = if solid then solid[1] * 2 * scale else 1, if solid then solid[2] * scale else 1
+	local p = disc(parent, cf * CFrame.new(0, tall, 0), wide / 2, tall, C.leaf, { solid = solid ~= nil and not clear, clear = 1, shadow = false, name = "Flora" })
+	p:SetAttribute("Kind", kind)
+	p:SetAttribute("Scale", scale)
+	CollectionService:AddTag(p, "Flora")
+	return p
+end
+Scenery.flora = flora
+Scenery.disc, Scenery.post, Scenery.ball, Scenery.blob, Scenery.light, Scenery.shade = disc, post, ball, blob, light, shade
 
-	-- Uneven clumps round the rim, so the edge doesn't look cut out with a cookie cutter.
-	local clumps = math.clamp(math.floor(radius / 2.4), 6, 22)
-	for i = 1, clumps do
-		local a = (i + rng:NextNumber(-0.3, 0.3)) / clumps * 2 * math.pi
-		local size = rng:NextNumber(0.1, 0.17) * radius + 1
-		local at = cf * CFrame.new(math.cos(a) * (radius - size * 0.42), -rng:NextNumber(0.25, 0.9), math.sin(a) * (radius - size * 0.42))
-		disc(parent, at, size, rng:NextNumber(2, 3.4), shade(top, rng:NextNumber(-0.16, 0.04)), { mat = topMat, shadow = false })
-	end
-
-	-- Rock underneath: a rough cone with chunks and hanging points.
-	local deep = radius * 0.34 + 3
-	disc(parent, cf * CFrame.new(0.02 * radius, -2.8, 0), radius * 0.9, deep * 0.5, stone, { shadow = false, mat = M.Slate })
-	disc(parent, cf * CFrame.new(-0.05 * radius, -2.8 - deep * 0.42, 0.03 * radius), radius * 0.68, deep * 0.5, stoneDark, { shadow = false, mat = M.Slate })
-	disc(parent, cf * CFrame.new(0.04 * radius, -2.8 - deep * 0.84, -0.03 * radius), radius * 0.42, deep * 0.6, stone, { shadow = false, mat = M.Slate })
-	local chunks = math.clamp(math.floor(radius / 4), 4, 14)
-	for i = 1, chunks do
-		local a = (i + rng:NextNumber(-0.35, 0.35)) / chunks * 2 * math.pi
-		local out = rng:NextNumber(0.5, 0.86) * radius
-		local size = rng:NextNumber(0.16, 0.26) * radius
-		local down = 2.6 + (1 - out / radius) * deep * 1.7
-		blob(
+-- A pointed roof, built up from thin rings.
+local function cone(parent: Instance, cf: CFrame, radius: number, tall: number, color: Color3, mat: Enum.Material)
+	local rings = 10
+	for i = 0, rings - 1 do
+		disc(
 			parent,
-			cf * CFrame.new(math.cos(a) * out, -down - size * 0.5, math.sin(a) * out) * CFrame.Angles(rng:NextNumber(-0.25, 0.25), a, rng:NextNumber(-0.25, 0.25)),
-			Vector3.new(size * 1.5, size * rng:NextNumber(1.7, 2.8), size * 1.3),
-			if i % 2 == 0 then stone else stoneDark,
-			{ mat = M.Slate }
+			cf * CFrame.new(0, tall * (i + 1) / rings, 0),
+			radius * (1 - i / rings) ^ 1.1,
+			tall / rings + 0.05,
+			shade(color, if i % 2 == 0 then 0 else -0.07),
+			{ solid = false, mat = mat, shadow = i < 3 }
 		)
 	end
-	blob(parent, cf * CFrame.new(0, -3 - deep * 1.55, 0), Vector3.new(radius * 0.5, deep * 1.5, radius * 0.46), stoneDark, { mat = M.Slate })
+end
+
+Scenery.cone = cone
+
+-- A floating islet. The top surface is at `cf`. The land itself is Roblox terrain; the
+-- smooth disc on top is what you walk on, so feet and creatures never catch on a bump.
+function Scenery.islet(parent: Instance, cf: CFrame, radius: number, kind: string?)
+	local sort = kind or "home"
+	local paved = sort == "temple" or sort == "plaza"
+	local rng = rngAt(cf, 1)
+	Voxels.islet(cf.Position, radius, sort)
+	local ground = disc(
+		parent,
+		cf,
+		radius,
+		2,
+		if sort == "temple" then C.stone else rgb(196, 184, 164),
+		{ name = "Ground", mat = if sort == "temple" then M.Slate else M.Limestone, clear = if paved then 0 else 1 }
+	)
+	ground:SetAttribute("Kind", sort)
+	ground:SetAttribute("Radius", radius)
+	CollectionService:AddTag(ground, "Ground") -- clients grow grass tufts on it
+	if paved then
+		disc(parent, cf * CFrame.new(0, -0.6, 0), radius + 1.2, 4, C.stoneDark, { mat = M.Cobblestone })
+	end
 	if radius > 10 then
 		-- Old song crystals grow where the land tore.
+		local deep = radius * 0.34 + 3
 		local color = if kind == "secret" then C.riftHot elseif rng:NextNumber() < 0.5 then C.rift else C.lilac
 		for i = 1, 2 do
 			local a = rng:NextNumber(0, 2 * math.pi)
 			crystals(
 				parent,
-				cf * CFrame.new(math.cos(a) * radius * 0.62, -4 - deep * 0.55, math.sin(a) * radius * 0.62) * CFrame.Angles(math.pi + math.sin(a) * 0.5, 0, math.cos(a) * 0.5),
+				cf * CFrame.new(math.cos(a) * radius * 0.62, -8 - deep * 0.7, math.sin(a) * radius * 0.62) * CFrame.Angles(math.pi + math.sin(a) * 0.5, 0, math.cos(a) * 0.5),
 				4 + radius * 0.09,
 				if i == 1 then color else shade(color, 0.2)
 			)
 		end
 	end
+	if sort ~= "stone" and not paved then
+		-- Boulders half sunk in the rim.
+		for i = 1, math.clamp(math.floor(radius / 9), 1, 6) do
+			local a = (i + rng:NextNumber(-0.4, 0.4)) / 6 * 2 * math.pi
+			flora(parent, cf * CFrame.new(math.cos(a) * (radius + 2), -1.6, math.sin(a) * (radius + 2)) * CFrame.Angles(0, a, 0), `rock{i % 3 + 1}`, rng:NextNumber(0.5, 0.9), true)
+		end
+	end
 	Scenery.ground(parent, cf, radius, kind)
+end
+
+-- Takes an islet's land away again. The parts are the caller's to destroy.
+function Scenery.sink(at: Vector3, radius: number)
+	Voxels.clearIslet(at, radius)
 end
 
 -- Thin painted shapes on the ground. Never solid, and too thin to trip on.
@@ -226,9 +243,9 @@ end
 -- Breaks up a big flat top: patches of a second shade, or rings of tile at the temple.
 function Scenery.ground(parent: Instance, cf: CFrame, radius: number, kind: string?)
 	if kind == "temple" or kind == "plaza" then
-		local dark, pale, gold = C.stoneDark, C.stone, rgb(236, 190, 96)
+		local dark, pale, gold = C.stoneDark, C.stone, rgb(190, 158, 96)
 		if kind == "plaza" then
-			dark, pale = rgb(214, 176, 168), rgb(248, 236, 218)
+			dark, pale = rgb(168, 150, 130), rgb(208, 196, 176)
 		end
 		paint(parent, cf, radius * 0.86, 0.1, dark, M.Marble)
 		paint(parent, cf, radius * 0.8, 0.14, pale, M.Marble)
@@ -240,18 +257,6 @@ function Scenery.ground(parent: Instance, cf: CFrame, radius: number, kind: stri
 		paint(parent, cf, radius * 0.42, 0.18, gold, M.Marble)
 		paint(parent, cf, radius * 0.38, 0.22, dark, M.Marble)
 		paint(parent, cf, radius * 0.3, 0.25, pale, M.Marble)
-	elseif kind == nil or kind == "hub" or kind == "grove" or kind == "garden" then
-		for i = 1, 4 do
-			-- The golden angle spreads them evenly without looking arranged.
-			local a = i * 2.4 + radius
-			local r = radius * (0.13 + (i % 3) * 0.06)
-			local d = (radius - r * 1.6 - 1) * math.sqrt(i / 4)
-			local color = shade(C.grass, if i % 2 == 0 then 0.09 else -0.07)
-			local at = cf * CFrame.new(math.cos(a) * d, 0, math.sin(a) * d)
-			paint(parent, at, r, 0.05 + i * 0.012, color, M.Grass)
-			paint(parent, at * CFrame.new(r * 0.75, 0, r * 0.3), r * 0.66, 0.045 + i * 0.012, color, M.Grass)
-			paint(parent, at * CFrame.new(-r * 0.5, 0, r * 0.7), r * 0.5, 0.04 + i * 0.012, color, M.Grass)
-		end
 	end
 end
 
@@ -261,16 +266,16 @@ function Scenery.path(parent: Instance, from: CFrame, to: Vector3)
 	local count = math.floor(delta.Magnitude / 3.4)
 	for i = 1, count do
 		local at = CFrame.new(from.Position + delta * (i / (count + 1))) * CFrame.Angles(0, i * 1.7, 0) * CFrame.new(if i % 2 == 0 then 0.8 else -0.6, 0, 0)
-		paint(parent, at, 1.5 + i % 3 * 0.25, 0.26, if i % 3 == 0 then rgb(226, 206, 196) else C.stem, M.Slate)
+		paint(parent, at, 1.5 + i % 3 * 0.25, 0.26, if i % 3 == 0 then rgb(170, 162, 152) else C.stone, M.Slate)
 		if i % 2 == 0 then
-			paint(parent, at * CFrame.new(2.1, 0, 0.8), 0.6, 0.2, rgb(226, 206, 196), M.Slate)
+			paint(parent, at * CFrame.new(2.1, 0, 0.8), 0.6, 0.2, rgb(170, 162, 152), M.Slate)
 		end
 	end
 end
 
 -- Water that runs to the edge at `cf` (facing outward, -Z) and pours off it.
 function Scenery.falls(parent: Instance, cf: CFrame, wide: number, tall: number)
-	part(parent, Vector3.new(wide, 0.3, 9), cf * CFrame.new(0, 0.12, 4), C.water, { solid = false, clear = 0.25, mat = M.Glass })
+	part(parent, Vector3.new(wide, 0.3, 9), cf * CFrame.new(0, 0.12, 4), C.water, { solid = false, clear = 0.35, mat = M.Glass })
 	for i, bit in { { 0, 1, 0.3 }, { 0.12, 0.66, 0.12 }, { -0.1, 0.34, 0.05 } } do
 		local sheet = part(
 			parent,
@@ -317,11 +322,16 @@ type Prop = (Instance, CFrame, number) -> ()
 local props: { [string]: Prop } = {}
 Scenery.props = props
 
+-- The same plants out of plain parts. Used when a device can't build meshes, and for
+-- the see-through preview while you're decorating.
+local sketch: { [string]: Prop } = {}
+Scenery.sketch = sketch
+
 local CANOPIES = {
-	{ rgb(92, 196, 108), rgb(150, 220, 96), rgb(66, 160, 96) },
-	{ rgb(108, 206, 120), rgb(182, 228, 104), rgb(72, 172, 112) },
-	{ rgb(255, 170, 204), rgb(255, 206, 226), rgb(236, 128, 178) }, -- blossom
-	{ rgb(255, 194, 92), rgb(255, 222, 124), rgb(240, 150, 76) }, -- gold
+	{ rgb(92, 122, 54), rgb(116, 138, 62), rgb(74, 104, 48) },
+	{ rgb(104, 132, 60), rgb(130, 148, 66), rgb(82, 112, 52) },
+	{ rgb(230, 168, 190), rgb(240, 194, 210), rgb(214, 146, 172) }, -- blossom
+	{ rgb(196, 128, 50), rgb(208, 152, 62), rgb(176, 98, 44) }, -- gold
 }
 
 local function tree(parent: Instance, cf: CFrame, s: number, look: { Color3 }, rng: Random)
@@ -341,21 +351,29 @@ local function tree(parent: Instance, cf: CFrame, s: number, look: { Color3 }, r
 	leaves(parent, cf * CFrame.new(-2.4 * s, 11 * s, -1.6 * s), Vector3.new(4, 3, 4) * s, look[2])
 end
 
+local SORTS: { [string]: { number } } = { oak = { 1, 1.75 }, elm = { 2, 2.2 }, birch = { 2, 1.7 }, blossom = { 3, 1.15 }, autumn = { 4, 1.55 } }
+for kind: string, look: { number } in SORTS do
+	sketch[kind] = function(parent: Instance, cf: CFrame, s: number)
+		tree(parent, cf, s * look[2], CANOPIES[look[1]], rngAt(cf, 5))
+	end
+end
+
 function props.tree(parent, cf, s)
-	local rng = rngAt(cf, 5)
-	local pick = rng:NextNumber()
-	tree(parent, cf, s, CANOPIES[if pick < 0.4 then 1 elseif pick < 0.74 then 2 elseif pick < 0.9 then 3 else 4], rng)
+	local pick = rngAt(cf, 5):NextNumber()
+	local kind = if pick < 0.4 then "oak" elseif pick < 0.6 then "birch" elseif pick < 0.82 then "autumn" else "elm"
+	flora(parent, cf, kind, s * (if kind == "elm" then 0.5 else 0.62))
 end
 
 -- Always pink, with petals drifting off it (clients add those).
 function props.blossom(parent, cf, s)
-	tree(parent, cf, s, CANOPIES[3], rngAt(cf, 5))
+	flora(parent, cf, "blossom", s * 0.92)
 	local heart = part(parent, Vector3.one, cf * CFrame.new(0, 9 * s, 0), C.blossom, { solid = false, clear = 1, name = "Petals" })
 	heart:SetAttribute("Radius", 5 * s)
 	CollectionService:AddTag(heart, "Petals")
 end
 
-function props.palm(parent, cf, s)
+function sketch.palm(parent: Instance, cf: CFrame, scale: number)
+	local s = scale * 1.4
 	local at = cf
 	for i = 1, 6 do
 		post(parent, at, (1.15 - i * 0.08) * s, 2 * s, if i % 2 == 0 then C.bark else shade(C.bark, -0.14), { mat = M.Wood, solid = i < 4 })
@@ -373,6 +391,10 @@ function props.palm(parent, cf, s)
 	for i = 1, 3 do
 		ball(parent, at * CFrame.new(math.cos(i * 2.1) * 0.95 * s, -0.75 * s, math.sin(i * 2.1) * 0.95 * s), 1.35 * s, C.barkDark, { solid = false, mat = M.Wood })
 	end
+end
+
+function props.palm(parent, cf, s)
+	flora(parent, cf, "palm", s * 0.72)
 end
 
 function props.mushroom(parent, cf, s)
@@ -398,7 +420,7 @@ function props.mushroom(parent, cf, s)
 	bouncy(top, 4.6 * s, 92)
 end
 
-function props.fern(parent, cf, s)
+function sketch.fern(parent: Instance, cf: CFrame, s: number)
 	for i = 1, 6 do
 		local arm = cf * CFrame.Angles(0, i / 6 * 2 * math.pi, 0)
 		local color = if i % 2 == 0 then C.leaf else C.leafWarm
@@ -407,7 +429,15 @@ function props.fern(parent, cf, s)
 	end
 end
 
+function props.fern(parent, cf, s)
+	flora(parent, cf, "fern", s)
+end
+
 function props.flowers(parent, cf, s)
+	flora(parent, cf, "flowers", s)
+end
+
+function sketch.flowers(parent: Instance, cf: CFrame, s: number)
 	local rng = rngAt(cf, 9)
 	local first = rng:NextInteger(1, #PETALS)
 	for i = 1, 5 do
@@ -425,12 +455,85 @@ function props.flowers(parent, cf, s)
 	blob(parent, cf * CFrame.new(0.4, 0.15, 0.9), Vector3.new(3.4, 0.7, 3.4) * s, C.grassDark, { mat = M.LeafyGrass })
 end
 
-function props.rock(parent, cf, s)
-	part(parent, Vector3.new(3.4, 2.4, 2.9) * s, cf * CFrame.new(0, 0.9 * s, 0) * CFrame.Angles(0.1, 0.4, 0.12), C.stone, { mat = M.Slate })
+function sketch.rock1(parent: Instance, cf: CFrame, scale: number)
+	local s = scale * 1.5
 	blob(parent, cf * CFrame.new(0, 0.9 * s, 0) * CFrame.Angles(0, 0.4, 0.1), Vector3.new(4.6, 3.6, 4) * s, C.stone, { mat = M.Slate })
 	blob(parent, cf * CFrame.new(1.9 * s, 0.5 * s, 0.9 * s), Vector3.new(2.7, 2.2, 2.6) * s, C.stoneDark, { mat = M.Slate })
 	blob(parent, cf * CFrame.new(-1.6 * s, 0.3 * s, 1.3 * s), Vector3.new(1.7, 1.3, 1.6) * s, shade(C.stone, 0.14), { mat = M.Slate })
-	blob(parent, cf * CFrame.new(-0.2 * s, 2.35 * s, 0.1 * s), Vector3.new(3, 0.8, 2.6) * s, C.leaf, { mat = M.LeafyGrass }) -- moss
+end
+sketch.rock2, sketch.rock3 = sketch.rock1, sketch.rock1
+
+function props.rock(parent, cf, s)
+	flora(parent, cf * CFrame.new(0, -0.3, 0), `rock{rngAt(cf, 2):NextInteger(1, 3)}`, s * 0.8)
+	flora(parent, cf * CFrame.new(3 * s, -0.4, 1.2 * s), "rock1", s * 0.3, true)
+end
+
+local NEEDLES: { [string]: Color3 } = { pine = rgb(66, 92, 56), fir = rgb(72, 98, 60), snowpine = rgb(190, 204, 206) }
+for kind, color in NEEDLES do
+	sketch[kind] = function(parent: Instance, cf: CFrame, s: number)
+		local tall = if kind == "pine" then 36 else 27
+		post(parent, cf, 0.7 * s, tall * 0.3 * s, C.barkDark, { mat = M.Wood, solid = false })
+		for i = 0, 5 do
+			disc(
+				parent,
+				cf * CFrame.new(0, (0.3 + i * 0.14) * tall * s, 0),
+				tall * 0.23 * (1 - i / 6.6) * s,
+				tall * 0.12 * s,
+				shade(color, (i % 2) * -0.12),
+				{ mat = M.LeafyGrass, solid = false, shadow = i == 0 }
+			)
+		end
+	end
+end
+function sketch.elder(parent: Instance, cf: CFrame, s: number)
+	tree(parent, cf, s * 7.6, CANOPIES[1], rngAt(cf, 5))
+end
+function sketch.monolith(parent: Instance, cf: CFrame, s: number)
+	part(parent, Vector3.new(4.6, 13, 3) * s, cf * CFrame.new(0, 5 * s, 0) * CFrame.Angles(0.05, 0, 0.05), C.stoneDark, { mat = M.Slate, solid = false })
+end
+function sketch.bell(parent: Instance, cf: CFrame, s: number)
+	disc(parent, cf * CFrame.new(0, 0.6 * s, 0), 2.8 * s, 0.6 * s, C.gold, { solid = false, mat = M.Metal })
+	blob(parent, cf * CFrame.new(0, 1.8 * s, 0), Vector3.new(4.2, 4.8, 4.2) * s, C.gold, { mat = M.Metal })
+end
+function sketch.rowboat(parent: Instance, cf: CFrame, s: number)
+	part(parent, Vector3.new(4, 1.6, 9) * s, cf * CFrame.new(0, 1 * s, 0), rgb(146, 72, 54), { solid = false, mat = M.WoodPlanks })
+	part(parent, Vector3.new(4.4, 0.3, 9.4) * s, cf * CFrame.new(0, 1.9 * s, 0), C.cream, { solid = false, mat = M.Wood })
+end
+function sketch.bush(parent: Instance, cf: CFrame, s: number)
+	leaves(parent, cf * CFrame.new(0, 1.4 * s, 0), Vector3.new(5.4, 3.6, 5) * s, C.leaf)
+	leaves(parent, cf * CFrame.new(1.4 * s, 1 * s, 1 * s), Vector3.new(3.4, 2.4, 3) * s, C.leafWarm)
+end
+function sketch.scrub(parent: Instance, cf: CFrame, s: number)
+	leaves(parent, cf * CFrame.new(0, 0.8 * s, 0), Vector3.new(4, 2.2, 3.6) * s, rgb(140, 132, 84))
+end
+function sketch.reeds(parent: Instance, cf: CFrame, s: number)
+	for i = 1, 4 do
+		part(parent, Vector3.new(0.2, 4 + i * 0.3, 0.3) * s, cf * CFrame.Angles(0, i * 1.6, 0.1) * CFrame.new(0.7 * s, 2 * s, 0), rgb(134, 142, 76), { solid = false })
+	end
+end
+function sketch.tallgrass(parent: Instance, cf: CFrame, s: number)
+	for i = 1, 4 do
+		part(parent, Vector3.new(0.14, 2, 0.5) * s, cf * CFrame.Angles(0, i * 1.6, 0.25) * CFrame.new(0.7 * s, 0.9 * s, 0), rgb(120, 134, 64), { shape = Enum.PartType.Wedge, solid = false })
+	end
+end
+function sketch.cactus(parent: Instance, cf: CFrame, s: number)
+	post(parent, cf, 0.95 * s, 9.5 * s, rgb(92, 122, 72), { mat = M.LeafyGrass, solid = false })
+	for _, x in { -2.3, 2.3 } do
+		post(parent, cf * CFrame.new(x * s, 4 * s, 0), 0.6 * s, 3.4 * s, rgb(92, 122, 72), { mat = M.LeafyGrass, solid = false })
+		part(parent, Vector3.new(2.3, 1, 1) * s, cf * CFrame.new(x / 2 * s, 4.4 * s, 0), rgb(92, 122, 72), { mat = M.LeafyGrass, solid = false })
+	end
+end
+function sketch.snag(parent: Instance, cf: CFrame, s: number)
+	post(parent, cf, 0.6 * s, 11 * s, rgb(96, 84, 76), { mat = M.Wood, solid = false })
+	for i = 1, 3 do
+		part(
+			parent,
+			Vector3.new(0.4, 5, 0.4) * s,
+			cf * CFrame.new(0, (6 + i * 1.6) * s, 0) * CFrame.Angles(0, i * 2.1, 0.9) * CFrame.new(0, 2 * s, 0),
+			rgb(96, 84, 76),
+			{ mat = M.Wood, solid = false }
+		)
+	end
 end
 
 function props.lantern(parent, cf, s)
@@ -457,7 +560,7 @@ function props.log(parent, cf, s)
 		blob(parent, cf * CFrame.Angles(0, i * 1.6, 0) * CFrame.new(0, 0.3 * s, -4 * s) * CFrame.Angles(0.4, 0, 0), Vector3.new(1.3, 1.1, 3) * s, C.barkDark, { mat = M.Wood })
 	end
 	leaves(parent, cf * CFrame.new(2.6 * s, 5.6 * s, 2 * s), Vector3.new(3, 1.2, 2.6) * s, C.leaf)
-	disc(parent, cf * CFrame.new(0, 0.15, 0), 2.6 * s, 0.3, rgb(86, 60, 130), { solid = false })
+	disc(parent, cf * CFrame.new(0, 0.15, 0), 2.6 * s, 0.3, rgb(44, 34, 40), { solid = false })
 	for i = 1, 3 do
 		ball(parent, cf * CFrame.new(math.cos(i * 2.1) * 2 * s, (5.5 + i) * s, math.sin(i * 2.1) * 2 * s), 0.35, C.glow, { glow = true, solid = false })
 	end
@@ -513,7 +616,7 @@ function props.arch(parent, cf, s)
 end
 
 function props.pond(parent, cf, s)
-	disc(parent, cf * CFrame.new(0, 0.5 * s, 0), 4.6 * s, 0.9 * s, rgb(70, 140, 190), { mat = M.Slate })
+	disc(parent, cf * CFrame.new(0, 0.5 * s, 0), 4.6 * s, 0.9 * s, rgb(46, 84, 92), { mat = M.Slate })
 	disc(parent, cf * CFrame.new(0, 0.62 * s, 0), 4.3 * s, 0.3, C.water, { solid = false, clear = 0.25, mat = M.Glass })
 	for i = 1, 11 do
 		local a = i / 11 * 2 * math.pi
@@ -535,11 +638,11 @@ function props.nest(parent, cf, s)
 			parent,
 			Vector3.new(3.2, 0.7, 0.8) * s,
 			cf * CFrame.Angles(0, a, 0) * CFrame.new(0, (0.45 + i % 3 * 0.3) * s, -3.3 * s) * CFrame.Angles(0.2, 0.3, i % 2 * 0.24 - 0.12),
-			if i % 3 == 0 then C.barkDark elseif i % 2 == 0 then C.bark else rgb(222, 176, 106),
+			if i % 3 == 0 then C.barkDark elseif i % 2 == 0 then C.bark else rgb(170, 132, 84),
 			{ mat = M.Wood }
 		)
 	end
-	disc(parent, cf * CFrame.new(0, 0.3 * s, 0), 3.2 * s, 0.4, rgb(255, 226, 170), { solid = false, mat = M.Fabric })
+	disc(parent, cf * CFrame.new(0, 0.3 * s, 0), 3.2 * s, 0.4, rgb(206, 184, 140), { solid = false, mat = M.Fabric })
 	blob(parent, cf * CFrame.new(-0.9 * s, 0.6 * s, 0.4 * s), Vector3.new(2.6, 0.9, 2) * s, C.blossom, { mat = M.Fabric })
 	blob(parent, cf * CFrame.new(1.1 * s, 0.6 * s, -0.5 * s), Vector3.new(2.2, 0.8, 1.9) * s, C.lilac, { mat = M.Fabric })
 end
@@ -571,7 +674,7 @@ function props.windmill(parent, cf, s)
 	for i = 0, 3 do
 		disc(parent, cf * CFrame.new(0, (i + 1) * 2.6 * s, 0), (2.5 - i * 0.3) * s, 2.6 * s, if i % 2 == 0 then C.cream else shade(C.cream, -0.06), { mat = M.Plaster })
 	end
-	blob(parent, cf * CFrame.new(0, 10.6 * s, 0), Vector3.new(4.6, 3.6, 4.6) * s, C.roof)
+	cone(parent, cf * CFrame.new(0, 10.3 * s, 0), 2.3 * s, 2.8 * s, C.roof, M.RoofShingles)
 	part(parent, Vector3.new(1.5, 2.6, 0.3) * s, cf * CFrame.new(0, 1.4 * s, -2.42 * s), C.bark, { mat = M.WoodPlanks, solid = false })
 	local hub = Instance.new("Model")
 	hub.Name = "Sails"
@@ -660,9 +763,7 @@ function Scenery.cottage(parent: Instance, cf: CFrame, tier: number)
 		local at = cf * CFrame.new(wide / 2 + 1.6, 0, 1)
 		post(parent, at, 2.7, 10.5, C.cream, { mat = M.Plaster })
 		disc(parent, at * CFrame.new(0, 10.9, 0), 3.2, 0.7, C.bark, { mat = M.Wood })
-		for i = 0, 3 do
-			disc(parent, at * CFrame.new(0, 12.1 + i * 1.3, 0), 3 - i * 0.78, 1.4, shade(rgb(120, 108, 220), i * 0.06), { solid = false, mat = M.RoofShingles })
-		end
+		cone(parent, at * CFrame.new(0, 10.8, 0), 3.5, 5.6, rgb(92, 98, 112), M.RoofShingles)
 		ball(parent, at * CFrame.new(0, 16.6, 0), 0.9, C.gold, { solid = false })
 		local pane = part(parent, Vector3.new(1.5, 2.2, 0.3), at * CFrame.new(0, 7.4, -2.65), C.glow, { glow = true, solid = false })
 		light(pane, C.glow, 10, 0.8)
@@ -702,7 +803,7 @@ end
 -- A row of coloured flags between two points.
 function Scenery.bunting(parent: Instance, a: Vector3, b: Vector3)
 	local count = math.max(4, math.floor((b - a).Magnitude / 2.6))
-	local colors = { C.cap, C.gold, C.rift, C.lilac, C.blossom }
+	local colors = { rgb(168, 58, 50), C.gold, rgb(62, 118, 122), rgb(112, 92, 148), C.white }
 	local along = CFrame.lookAt(a, b).Rotation
 	local last = a
 	for i = 1, count do
@@ -718,7 +819,7 @@ end
 
 -- A market stall facing -Z. `index` is painted on the front.
 function Scenery.stall(parent: Instance, cf: CFrame, index: number): Part
-	local stripe = ({ C.cap, rgb(92, 170, 255), rgb(255, 176, 74), rgb(92, 204, 140), C.lilac })[index % 5 + 1]
+	local stripe = ({ rgb(168, 58, 50), rgb(62, 98, 138), rgb(196, 138, 60), rgb(74, 116, 82), rgb(112, 92, 148) })[index % 5 + 1]
 	for _, x in { -4.4, 4.4 } do
 		for _, z in { -1.6, 2.4 } do
 			post(parent, cf * CFrame.new(x, 0, z), 0.3, if z < 0 then 7 else 8.4, C.bark, { mat = M.Wood })
@@ -737,16 +838,16 @@ function Scenery.stall(parent: Instance, cf: CFrame, index: number): Part
 		light(bulb, C.glow, 10, 0.7)
 	end
 	-- Crates and a sack behind.
-	part(parent, Vector3.new(2, 2, 2), cf * CFrame.new(-3.2, 1, 2) * CFrame.Angles(0, 0.3, 0), rgb(214, 164, 104), { mat = M.WoodPlanks })
-	blob(parent, cf * CFrame.new(3.2, 1, 2.2), Vector3.new(2.4, 2.6, 2.2), rgb(236, 212, 170), { mat = M.Fabric })
+	part(parent, Vector3.new(2, 2, 2), cf * CFrame.new(-3.2, 1, 2) * CFrame.Angles(0, 0.3, 0), rgb(160, 122, 80), { mat = M.WoodPlanks })
+	blob(parent, cf * CFrame.new(3.2, 1, 2.2), Vector3.new(2.4, 2.6, 2.2), rgb(196, 176, 140), { mat = M.Fabric })
 	return counter
 end
 
 function Scenery.lamp(parent: Instance, cf: CFrame)
 	disc(parent, cf * CFrame.new(0, 0.8, 0), 1.1, 0.8, C.stoneDark, { mat = M.Marble })
-	post(parent, cf, 0.3, 9, rgb(84, 62, 134), { mat = M.Metal })
+	post(parent, cf, 0.3, 9, rgb(48, 47, 50), { mat = M.Metal })
 	for _, x in { -1.5, 1.5 } do
-		part(parent, Vector3.new(1.6, 0.25, 0.25), cf * CFrame.new(x / 2, 8.7, 0), rgb(84, 62, 134), { solid = false, mat = M.Metal })
+		part(parent, Vector3.new(1.6, 0.25, 0.25), cf * CFrame.new(x / 2, 8.7, 0), rgb(48, 47, 50), { solid = false, mat = M.Metal })
 		local bulb = ball(parent, cf * CFrame.new(x, 8, 0), 1.4, C.glow, { glow = true, solid = false })
 		light(bulb, C.glow, 20, 0.9)
 	end
@@ -774,7 +875,7 @@ end
 function Scenery.lighthouse(parent: Instance, cf: CFrame)
 	disc(parent, cf * CFrame.new(0, 1.4, 0), 8.4, 1.4, C.stone, { mat = M.Cobblestone })
 	for i = 0, 5 do
-		disc(parent, cf * CFrame.new(0, 1.4 + (i + 1) * 5, 0), 6 - i * 0.44, 5, if i % 2 == 0 then C.cream else rgb(150, 120, 230), { mat = M.Plaster })
+		disc(parent, cf * CFrame.new(0, 1.4 + (i + 1) * 5, 0), 6 - i * 0.44, 5, if i % 2 == 0 then C.cream else rgb(160, 62, 52), { mat = M.Plaster })
 	end
 	disc(parent, cf * CFrame.new(0, 32.4, 0), 5, 1, C.gold, { mat = M.Foil })
 	for i = 1, 10 do
@@ -783,9 +884,7 @@ function Scenery.lighthouse(parent: Instance, cf: CFrame)
 	end
 	local lamp = part(parent, Vector3.new(5, 4.4, 4.4), cf * CFrame.new(0, 34.8, 0) * SIDE, C.glow, { shape = Enum.PartType.Cylinder, glow = true, solid = false, clear = 0.15, name = "Beacon" })
 	light(lamp, C.glow, 60, 2)
-	for i = 0, 3 do
-		disc(parent, cf * CFrame.new(0, 38.4 + i * 1.3, 0), 4 - i * 1.05, 1.4, C.roof, { solid = false, mat = M.RoofShingles })
-	end
+	cone(parent, cf * CFrame.new(0, 37, 0), 4.4, 5.6, C.roof, M.RoofShingles)
 	-- Two beams that turn.
 	local beam = Instance.new("Model")
 	beam.Name = "Beam"
@@ -813,17 +912,17 @@ end
 
 function Scenery.boutique(parent: Instance, cf: CFrame)
 	disc(parent, cf * CFrame.new(0, 0.8, 0), 10, 0.8, C.stem, { mat = M.WoodPlanks })
-	disc(parent, cf * CFrame.new(0, 9.4, 1), 7.4, 8.6, rgb(255, 214, 230), { mat = M.Plaster })
+	disc(parent, cf * CFrame.new(0, 9.4, 1), 7.4, 8.6, rgb(214, 188, 176), { mat = M.Plaster })
 	-- A big striped tent roof.
 	for i = 0, 4 do
-		disc(parent, cf * CFrame.new(0, 10.8 + i * 1.5, 1), 8.8 - i * 1.7, 1.6, if i % 2 == 0 then C.riftHot else C.white, { mat = M.Fabric, solid = false })
+		disc(parent, cf * CFrame.new(0, 10.8 + i * 1.5, 1), 8.8 - i * 1.7, 1.6, if i % 2 == 0 then rgb(158, 70, 92) else C.white, { mat = M.Fabric, solid = false })
 	end
 	for i = 1, 18 do
 		local a = i / 18 * 2 * math.pi
-		ball(parent, cf * CFrame.new(math.cos(a) * 8.6, 9.2, 1 + math.sin(a) * 8.6), 1.8, if i % 2 == 0 then C.riftHot else C.white, { solid = false, mat = M.Fabric })
+		ball(parent, cf * CFrame.new(math.cos(a) * 8.6, 9.2, 1 + math.sin(a) * 8.6), 1.8, if i % 2 == 0 then rgb(158, 70, 92) else C.white, { solid = false, mat = M.Fabric })
 	end
 	ball(parent, cf * CFrame.new(0, 18.6, 1), 1.6, C.gold, { solid = false, mat = M.Foil })
-	part(parent, Vector3.new(3.4, 5.4, 0.5), cf * CFrame.new(0, 3.5, -6.4), rgb(170, 90, 200), { mat = M.WoodPlanks, solid = false })
+	part(parent, Vector3.new(3.4, 5.4, 0.5), cf * CFrame.new(0, 3.5, -6.4), rgb(104, 62, 74), { mat = M.WoodPlanks, solid = false })
 	for _, x in { -4.4, 4.4 } do -- shop windows
 		local pane = part(parent, Vector3.new(3, 3.6, 0.4), cf * CFrame.new(x, 4.2, -4.9) * CFrame.Angles(0, x * 0.13, 0), C.glow, { glow = true, solid = false, clear = 0.15 })
 		light(pane, C.glow, 12, 0.8)
@@ -838,9 +937,7 @@ function Scenery.gazebo(parent: Instance, cf: CFrame)
 		post(parent, cf * CFrame.new(math.cos(a) * 6, 0.9, math.sin(a) * 6), 0.4, 7, C.white, { mat = M.Wood })
 		leaves(parent, cf * CFrame.new(math.cos(a) * 6, 7.4, math.sin(a) * 6), Vector3.new(2.4, 1.6, 2.4), if i % 2 == 0 then C.blossom else C.leaf)
 	end
-	for i = 0, 3 do
-		disc(parent, cf * CFrame.new(0, 8.9 + i * 1.2, 0), 7.2 - i * 2, 1.3, shade(C.lilac, i * 0.08), { solid = false, mat = M.RoofShingles })
-	end
+	cone(parent, cf * CFrame.new(0, 7.7, 0), 7.6, 4.8, rgb(104, 112, 122), M.RoofShingles)
 end
 
 -- Rift furniture ----------------------------------------------------------------
@@ -930,7 +1027,7 @@ function Scenery.bridge(parent: Instance, a: Vector3, b: Vector3, wide: number?)
 			parent,
 			Vector3.new(width + 0.8 + i % 3 * 0.3, 0.4, 1.7),
 			along * CFrame.new(i % 2 * 0.2, -0.25, -i * length / math.max(planks, 1)),
-			({ rgb(214, 160, 104), rgb(190, 134, 88), rgb(202, 148, 98) })[i % 3 + 1],
+			({ rgb(148, 112, 78), rgb(126, 94, 66), rgb(138, 104, 72) })[i % 3 + 1],
 			{ solid = false, mat = M.WoodPlanks }
 		)
 	end
