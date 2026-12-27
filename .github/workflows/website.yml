@@ -29,5 +29,4 @@ jobs:
           echo "::notice::The image starts, uses Postgres and serves the site. Size: $(docker image inspect -f '{{.Size}}' "${IMAGE,,}:${{ github.sha }}" | numfmt --to=iec)"
       - name: Store it
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push "${IMAGE,,}:${{ github.sha }}"
+          if ! { echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin && docker push "${IMAGE,,}:${{ github.sha }}"; } > out.txt 2>&1; then echo "::error::$(tail -3 out.txt | tr '\n' ' ')"; exit 1; fi
