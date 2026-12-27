@@ -169,6 +169,8 @@ local EVENTS = {
 	"OnServerEvent",
 	"OnClientEvent",
 	"Touched",
+	"DescendantAdded",
+	"JumpRequest",
 }
 local CONTAINERS = { Workspace = true }
 local isMock: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
@@ -331,6 +333,15 @@ local function setParent(self, parent)
 	if parent and data(parent).signals.ChildAdded then
 		data(parent).signals.ChildAdded:fire(self)
 	end
+	local above = parent
+	while above do
+		if data(above).signals.DescendantAdded then
+			everyone(self, function(item)
+				data(above).signals.DescendantAdded:fire(item)
+			end)
+		end
+		above = data(above).parent
+	end
 end
 
 local FRAME_CLASSES = { Position = true, CFrame = true }
@@ -403,7 +414,7 @@ function meta.__index(self, key: string): any
 	error(`{key} is not a valid member of {d.class} "{d.name}"`, 2)
 end
 
-local WRITABLE_ANYWAY = { OnServerInvoke = true, ProcessReceipt = true, AssemblyLinearVelocity = true, Position = true, CurrentCamera = true, Sit = true }
+local WRITABLE_ANYWAY = { OnServerInvoke = true, ProcessReceipt = true, AssemblyLinearVelocity = true, Position = true, CurrentCamera = true, Sit = true, AssemblyAngularVelocity = true }
 
 function meta.__newindex(self, key: string, value: any)
 	local d = data(self)
@@ -427,6 +438,9 @@ function meta.__newindex(self, key: string, value: any)
 		error(`{d.class}.{key} is read-only`, 2)
 	end
 	check(d.class, key, info, value)
+	if key == "Sit" and value == false and d.props.SeatPart then
+		Mock.stand(self)
+	end
 	if key == "Position" and isA(d.class, "BasePart") then
 		d.props.CFrame = (d.props.CFrame or roblox.CFrame.new()).Rotation + value
 	else
@@ -567,6 +581,11 @@ methods.Instance = {
 		end
 	end,
 	Destroy = function(self)
+		if data(self).name == "SeatWeld" and data(self).parent then
+			Mock.stand(data(self).parent.Occupant)
+		elseif data(self).class == "Humanoid" and data(self).props.SeatPart then
+			Mock.stand(self)
+		end
 		for _, child in table.clone(data(self).children) do
 			child:Destroy()
 		end
@@ -633,7 +652,21 @@ methods.Model = {
 		data(self).scale = scale
 	end,
 }
+-- What a ray finds is up to the test: the bots' world decides. Nothing, unless it says so.
+Mock.surface = nil :: ((origin: any, reach: any, water: boolean) -> (any, any, any))?
 methods.Workspace = {
+	Raycast = function(_, origin, reach, params)
+		assert(typeof(origin) == "Vector3" and typeof(reach) == "Vector3" and origin == origin and reach.Magnitude < 15000, "Bad ray")
+		assert(params == nil or params.isRay, "Raycast needs RaycastParams")
+		assert(params == nil or Mock.groups[params.CollisionGroup], "No such collision group")
+		if Mock.surface then
+			local at, normal, material = Mock.surface(origin, reach, params == nil or not params.IgnoreWater)
+			if at then
+				return { Position = at, Normal = normal, Material = material, Distance = (at - origin).Magnitude, Instance = Mock.game.Workspace.Terrain }
+			end
+		end
+		return nil
+	end,
 	GetServerTimeNow = function()
 		return EPOCH + clock
 	end,
@@ -653,7 +686,70 @@ methods.Camera = {
 		return roblox.Vector3.new(self.ViewportSize.X / 2 + p.X / math.max(math.abs(depth), 0.1) * f, self.ViewportSize.Y / 2 - p.Y / math.max(math.abs(depth), 0.1) * f, depth)
 	end,
 }
+-- Seats. A seated character is welded on, so it goes where the seat goes.
+function Mock.stand(humanoid: any)
+	local seat = humanoid and data(humanoid).props.SeatPart
+	if seat then
+		data(humanoid).props.SeatPart = nil
+		data(humanoid).props.Sit = false
+		data(seat).props.Occupant = nil
+		if data(seat).class == "VehicleSeat" then
+			data(seat).props.ThrottleFloat, data(seat).props.SteerFloat = 0, 0
+		end
+		local weld = find(seat, "SeatWeld")
+		if weld then
+			setParent(weld, nil)
+		end
+		changed(seat, "Occupant", nil)
+	end
+end
+local function sit(seat, humanoid)
+	assert(isMock[humanoid] and data(humanoid).class == "Humanoid", "Sit needs a Humanoid")
+	if data(seat).props.Occupant then
+		return
+	end
+	Mock.stand(humanoid)
+	local weld = rawNew("Weld")
+	weld.Name = "SeatWeld"
+	weld.Parent = seat
+	data(humanoid).props.SeatPart = seat
+	data(humanoid).props.Sit = true
+	data(seat).props.Occupant = humanoid
+	changed(seat, "Occupant", humanoid)
+end
+methods.Seat = { Sit = sit }
+methods.VehicleSeat = { Sit = sit }
+methods.BasePart = {
+	SetNetworkOwner = function(self, player)
+		assert(not self.Anchored, "Network Ownership API cannot be called on Anchored parts")
+		data(self).owner = player
+	end,
+}
+methods.PhysicsService = {
+	RegisterCollisionGroup = function(_, name)
+		Mock.groups[name] = true
+	end,
+	CollisionGroupSetCollidable = function(_, a, b, on)
+		assert(Mock.groups[a] and Mock.groups[b], "No such collision group")
+		assert(type(on) == "boolean")
+	end,
+}
+Mock.groups = { Default = true } :: { [string]: boolean }
+Mock.keys = {} :: { [any]: boolean } -- held down, for whoever asks
+methods.UserInputService = {
+	IsKeyDown = function(_, key)
+		assert(typeof(key) == "EnumItem")
+		return Mock.keys[key] == true and Mock.keysOf == current.player
+	end,
+	IsGamepadButtonDown = function(_, pad, key)
+		assert(typeof(pad) == "EnumItem" and typeof(key) == "EnumItem")
+		return false
+	end,
+}
 methods.Humanoid = {
+	GetState = function()
+		return roblox.Enum.HumanoidStateType.Running
+	end,
 	ChangeState = function(_, state)
 		assert(typeof(state) == "EnumItem")
 	end,
@@ -987,7 +1083,23 @@ methods.RunService = {
 	end,
 }
 Mock.renderSteps = {}
+Mock.products = {} :: { any } -- what the Creator Dashboard would list, two to a page
 methods.MarketplaceService = {
+	GetDeveloperProductsAsync = function()
+		task.wait(0.1)
+		local at = 1
+		local pages: any = { IsFinished = #Mock.products <= 2 }
+		function pages:GetCurrentPage()
+			return { Mock.products[at], Mock.products[at + 1] }
+		end
+		function pages:AdvanceToNextPageAsync()
+			assert(not pages.IsFinished, "No more pages")
+			task.wait(0.1)
+			at += 2
+			pages.IsFinished = at + 1 >= #Mock.products
+		end
+		return pages
+	end,
 	PromptProductPurchase = function(_, player, id)
 		table.insert(Mock.prompts, { player = player, id = id })
 	end,
@@ -1193,6 +1305,14 @@ methods.AnalyticsService = {
 	LogEconomyEvent = analytics("economy"),
 }
 methods.Players = {
+	GetPlayerFromCharacter = function(_, character)
+		for _, player in Mock.players do
+			if player.Character == character then
+				return player
+			end
+		end
+		return nil
+	end,
 	GetPlayers = function()
 		return table.clone(Mock.players)
 	end,
@@ -1306,10 +1426,40 @@ local function environment(vm: any): any
 				return { Time = seconds }
 			end,
 		},
+		RaycastParams = {
+			new = function()
+				return setmetatable({ isRay = true }, {
+					__index = function(_, key)
+						return ({ IgnoreWater = false, RespectCanCollide = false, CollisionGroup = "Default" } :: any)[key]
+					end,
+					__newindex = function(self, key, value)
+						assert(table.find({ "IgnoreWater", "RespectCanCollide", "CollisionGroup", "FilterDescendantsInstances", "FilterType" }, key), `RaycastParams has no {key}`)
+						rawset(self, key, value)
+					end,
+				})
+			end,
+		},
 		Random = Mock.Random,
 		Content = Mock.Content,
 	}
-	for _, name in { "Region3", "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Enum" } do
+	for _, name in
+		{
+			"Region3",
+			"PhysicalProperties",
+			"Vector3",
+			"Vector2",
+			"CFrame",
+			"Color3",
+			"UDim",
+			"UDim2",
+			"NumberRange",
+			"NumberSequence",
+			"NumberSequenceKeypoint",
+			"ColorSequence",
+			"ColorSequenceKeypoint",
+			"Enum",
+		}
+	do
 		env[name] = (roblox :: any)[name]
 	end
 	env.require = function(module)
@@ -1394,6 +1544,7 @@ function Mock.boot(root: string, wipe: boolean?)
 	for _, list in { Mock.errors, Mock.warnings, Mock.prompts, Mock.kicks, Mock.analytics, Mock.trips } :: { any } do
 		table.clear(list)
 	end
+	Mock.groups, Mock.keys, Mock.surface = { Default = true }, {}, nil
 	Mock.storeFailures = 0
 	Mock.afterWrite = nil
 	Mock.crashed = false
@@ -1436,6 +1587,7 @@ function Mock.boot(root: string, wipe: boolean?)
 			"SoundService",
 			"StarterGui",
 			"UserInputService",
+			"PhysicsService",
 			"SocialService",
 			"MemoryStoreService",
 			"TeleportService",

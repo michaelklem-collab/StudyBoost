@@ -232,6 +232,15 @@ function Vehicles.summon(player: Player, id: string): string?
 	return nil
 end
 
+-- New paint or bodywork goes on a vehicle that's already out.
+function Vehicles.dress(player: Player)
+	local car, profile = cars[player], Data.get(player)
+	if car and profile then
+		car.model:SetAttribute("Skin", Bodies.look(car.info.id, profile.equipped.skin))
+		car.model:SetAttribute("Paint", profile.equipped.paint)
+	end
+end
+
 -- Back to the wheel of the car that's standing there.
 function Vehicles.board(player: Player, ownerId: number): string?
 	local owner = Players:GetPlayerByUserId(ownerId)

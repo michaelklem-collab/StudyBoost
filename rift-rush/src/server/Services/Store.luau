@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Shop = require(Shared.Config.Shop)
 local Islands = require(Shared.Config.Islands)
 local Vehicles = require(Shared.Config.Vehicles)
+local VehicleService = require(script.Parent.Vehicles)
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 local Data = require(script.Parent.Data)
@@ -98,6 +99,8 @@ function Store.equip(player: Player, kind: string, id: string): string?
 	Characters.publish(player)
 	if kind == "portal" then
 		IslandService.rebuild(player)
+	elseif kind == "paint" or kind == "skin" then
+		VehicleService.dress(player)
 	end
 	return nil
 end

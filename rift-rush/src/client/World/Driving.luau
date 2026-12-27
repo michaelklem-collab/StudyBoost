@@ -24,6 +24,7 @@ type Drawn = {
 	chassis: BasePart,
 	info: Config.Vehicle,
 	shell: Coachwork.Shell?,
+	look: string, -- what the shell was made as
 	turn: number,
 	steer: number,
 	lean: Vector3,
@@ -213,6 +214,7 @@ local function draw(model: Model)
 		chassis = chassis,
 		info = info,
 		shell = nil,
+		look = "",
 		turn = 0,
 		steer = 0,
 		lean = Vector3.zero,
@@ -227,15 +229,29 @@ local function draw(model: Model)
 	}
 	item.flame.LightEmission = 1
 	drawn[model] = item
+end
+
+local function lookOf(model: Model): string
+	return `{model:GetAttribute("Skin")}/{model:GetAttribute("Paint")}`
+end
+
+-- Makes its body, or a new one after a respray. The old one stays until that's ready.
+local function shape(item: Drawn)
+	local model, chassis = item.model, item.chassis
+	local look = lookOf(model)
+	item.look = look
 	task.spawn(function()
-		local shell = Coachwork.build(info.id, (model:GetAttribute("Skin") :: string?) or "", (model:GetAttribute("Paint") :: string?) or "sunset")
-		if drawn[model] ~= item then
+		local shell = Coachwork.build(item.info.id, (model:GetAttribute("Skin") :: string?) or "", (model:GetAttribute("Paint") :: string?) or "sunset")
+		if drawn[model] ~= item or item.look ~= look then
 			shell.folder:Destroy()
 			return
 		end
+		if item.shell then
+			item.shell.folder:Destroy()
+		end
 		item.shell = shell
 		for i, at in shell.shape.lamps do
-			if i <= 2 then
+			if i <= 2 and #item.lamps < 2 then
 				local anchor = Instance.new("Attachment")
 				anchor.Position = at
 				anchor.Parent = chassis
@@ -283,6 +299,8 @@ function Driving.step(dt: number)
 		for _, item in table.clone(drawn) do
 			if not item.model.Parent or not item.chassis.Parent then
 				erase(item)
+			elseif item.look ~= lookOf(item.model) then
+				shape(item)
 			end
 		end
 	end
@@ -305,7 +323,8 @@ function Driving.step(dt: number)
 		local away = (camera.CFrame.Position - frame.Position).Magnitude
 		local spin = -item.chassis.AssemblyAngularVelocity.Y
 		item.steer += (math.clamp(spin / info.turn * 1.4, -1, 1) - item.steer) * (1 - math.exp(-10 * dt))
-		local occupied = item.model:FindFirstChild("Wheel") and (item.model:FindFirstChild("Wheel") :: VehicleSeat).Occupant ~= nil
+		local wheel = item.model:FindFirstChild("Wheel")
+		local occupied = wheel ~= nil and wheel:IsA("VehicleSeat") and wheel.Occupant ~= nil
 		if info.wheel > 0 then
 			item.turn += item.speed * dt / info.wheel
 		elseif occupied then
@@ -330,7 +349,7 @@ function Driving.step(dt: number)
 		item.dust.Rate = if close and touching and not afloat then fast * 14 + math.clamp(slip - 8, 0, 30) * 1.2 else 0
 		item.spray.Rate = if close and afloat then fast * 46 else 0
 		local mine = Driving.dash
-		local boosting = mine ~= nil and mine.boosting and item.model:GetAttribute("Owner") == Players.LocalPlayer.UserId
+		local boosting = mine ~= nil and mine.boosting and (item.model:GetAttribute("Owner") :: number?) == Players.LocalPlayer.UserId
 		item.flame.Rate = if boosting then 60 else 0
 		for _, lamp in item.lamps do
 			lamp.Enabled = dark and occupied and away < 400

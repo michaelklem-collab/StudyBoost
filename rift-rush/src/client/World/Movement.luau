@@ -134,10 +134,12 @@ end
 
 -- Gliding --------------------------------------------------------------------------------
 
-local GLIDE_SPEED, GLIDE_SINK = 50, 13
+local GLIDE_SPEED, GLIDE_SINK = 56, 17
 local folded = false -- tucked in on purpose, for a dive
 local nextJump = 0
 local falling = 0
+-- How the wing is carrying us. Kept here instead of read back, as gravity and the walk pull at it.
+local wind, sinking = Vector3.zero, 0
 local below = RaycastParams.new()
 below.IgnoreWater = false
 below.RespectCanCollide = true
@@ -153,6 +155,21 @@ local function canGlide(): boolean
 	return State.rift == nil and State.profile ~= nil and State.profile.tutorial > 0
 end
 
+local function open(root: BasePart)
+	folded = false
+	wind = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	sinking = root.AssemblyLinearVelocity.Y
+	Movement.gliding = true
+	Movement.glideStarted:fire(os.clock())
+	Audio.play("swoosh", 0.8)
+end
+
+-- In a vehicle, driving or not.
+function Movement.riding(): boolean
+	local humanoid = Movement.humanoid()
+	return humanoid ~= nil and humanoid.Sit and humanoid.SeatPart ~= nil
+end
+
 -- Jumping in mid-air opens the wing, or folds it to dive.
 function Movement.jumped()
 	local root, humanoid = Movement.root(), Movement.humanoid()
@@ -165,11 +182,8 @@ function Movement.jumped()
 		folded = true
 		nextJump = now + 0.4
 	elseif root.AssemblyLinearVelocity.Y < 0 and drop(root) > 12 then
-		folded = false
-		Movement.gliding = true
 		nextJump = now + 0.4
-		Movement.glideStarted:fire(now)
-		Audio.play("swoosh", 0.8)
+		open(root)
 	end
 end
 
@@ -189,10 +203,7 @@ local function glide(root: BasePart, humanoid: Humanoid, dt: number)
 	if not Movement.gliding then
 		-- A long fall opens it by itself, and so does the ground coming up after a dive.
 		if (falling > 0.2 and not folded and drop(root) > 24) or (folded and velocity.Y < -60 and drop(root) < 55) then
-			folded = false
-			Movement.gliding = true
-			Movement.glideStarted:fire(os.clock())
-			Audio.play("swoosh", 0.8)
+			open(root)
 		else
 			return
 		end
@@ -203,10 +214,12 @@ local function glide(root: BasePart, humanoid: Humanoid, dt: number)
 	local way = if move.Magnitude > 0.1 then move.Unit else facing
 	-- Pulling back slows it down, for landing on something small.
 	local pace = if move.Magnitude > 0.1 and move.Unit:Dot(facing) < -0.4 then GLIDE_SPEED * 0.4 else GLIDE_SPEED
-	local ease = 1 - math.exp(-2.6 * dt)
-	local flat = (velocity * Vector3.new(1, 0, 1)):Lerp(way * pace, ease)
-	local sink = velocity.Y + (-GLIDE_SINK - velocity.Y) * (1 - math.exp(-5 * dt))
-	root.AssemblyLinearVelocity = Vector3.new(flat.X, sink + Workspace.Gravity * dt * 0.5, flat.Z)
+	if (velocity * Vector3.new(1, 0, 1)).Magnitude < wind.Magnitude * 0.4 then
+		wind *= 0.6 -- flew into something
+	end
+	wind = wind:Lerp(way * pace, 1 - math.exp(-2.6 * dt))
+	sinking += (-GLIDE_SINK - sinking) * (1 - math.exp(-5 * dt))
+	root.AssemblyLinearVelocity = Vector3.new(wind.X, sinking + Workspace.Gravity * dt * 0.5, wind.Z)
 end
 
 -- Runs before physics each frame.

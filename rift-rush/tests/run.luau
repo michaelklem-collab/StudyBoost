@@ -6,7 +6,8 @@ local task = require("@lune/task")
 local roblox = require("@lune/roblox")
 local Mock = require("./mock")
 local Bot = require("./bot")
-local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local Pilot = require("./pilot")
+local Vector3, CFrame, Enum = roblox.Vector3, roblox.CFrame, roblox.Enum
 
 local tests: { { name: string, fn: () -> () } } = {}
 local function test(name: string, fn: () -> ())
@@ -571,7 +572,7 @@ test("every menu opens and can be used, for new and rich players", function()
 		end)
 		local a = bots[1]
 		local Panels = a:client("Ui/Panels")
-		for _, name in { "Rifts", "Odds", "Creatures", "Island", "Missions", "More", "Bag", "Friends", "Shop", "Settings", "Trade", "Journal" } do
+		for _, name in { "Rifts", "Odds", "Creatures", "Island", "Missions", "More", "Bag", "Friends", "Shop", "Settings", "Trade", "Journal", "Map", "Garage", "Races" } do
 			Mock.as(a.vm, function()
 				Panels.show(name)
 			end)
@@ -1055,8 +1056,8 @@ test("skyhaven: travel there, stalls, lost notes, townsfolk and falling off", fu
 		return nil
 	end
 	local front = (Plan.stall(3) * CFrame.new(0, 3, -5)).Position
-	eq(a:ask("ClaimStall", 6).ok, false, "a stall across the square")
 	a:put(front)
+	eq(a:ask("ClaimStall", 6).ok, false, "a stall across the square")
 	Bot.run(0.5)
 	eq(offered(), "Set up my stall", "button at a free stall")
 	press(a, "Set up my stall")
@@ -1102,10 +1103,26 @@ test("skyhaven: travel there, stalls, lost notes, townsfolk and falling off", fu
 	eq(a:profile().coins, coins + 5 * Plan.noteCoins, "note coins")
 	eq(a:ask("TakeNote", spots[5]).ok, false, "the same note twice")
 
-	-- Over the edge.
-	a:put(origin + Vector3.new(90, -80, 90))
+	-- Over the edge: the wing opens, and it's a gentle way down to the Wilds.
+	a:put(origin + Vector3.new(130, 3, 130))
+	local fastest = 0
+	Bot.untilTrue("landing in the Wilds", 40, function()
+		return a:pos().Y < 60 and a:humanoid().FloorMaterial ~= Enum.Material.Air
+	end, function()
+		if a:pos().Y < 60 then
+			fastest = math.max(fastest, -a:root().AssemblyLinearVelocity.Y)
+		end
+	end)
+	assert(fastest < 30, `came down at {fastest} studs a second`)
+	Bot.run(1)
+	assert(a:client("World/Ambience").inWilds(), "not in the Wilds")
+	assert(a:ask("GoHaven").ok, "the way back up")
 	Bot.run(2)
-	assert(flat(a:pos() - origin).Magnitude < 40 and a:pos().Y > 110, "nobody fetched them back")
+	assert(a:pos().Y > 110, "still down there")
+	-- The bottom of the sea is no place to be.
+	a:put(Vector3.new(2020, -297, 0))
+	Bot.run(2)
+	assert(a:pos().Y > 110, "nobody fetched them back")
 	Mock.leave(a.player)
 	Bot.run(0.2)
 	eq(info:GetAttribute("Owner"), 0, "the stall stayed taken")
@@ -1192,7 +1209,7 @@ test("robux: packs, shows and cosmetics arrive once, and nothing sold makes you 
 	local bots = party(2)
 	local a = bots[1]
 	local Shop = shared("Config/Shop")
-	local kinds = { hat = true, aura = true, trail = true, portal = true, title = true, theme = true }
+	local kinds = { hat = true, aura = true, trail = true, portal = true, title = true, theme = true, paint = true, skin = true }
 	for _, pack in Shop.packs do
 		assert(Shop.products[pack.product], `{pack.name} has no product`)
 		for _, gift in pack.gives do
@@ -1318,6 +1335,405 @@ test("an hour of play: steady instance count, no errors", function()
 	clean()
 end)
 
+-- The Wilds -------------------------------------------------------------------------------------------
+
+test("wilds: every road, place, stone, echo and gate can be reached", function()
+	Mock.boot(".")
+	Bot.reset()
+	Mock.run(0.5)
+	local Land, Wilds, Landmarks, Courses, Finds, Story = shared("Lib/Land"), shared("Config/Wilds"), shared("Lib/Landmarks"), shared("Lib/Courses"), shared("Lib/Finds"), shared("Config/Story")
+	for _, place in Wilds.places do
+		near(Land.height(place.x, place.z), Wilds.SEA + place.h, 3, `the ground at {place.name}`)
+		local stone = Landmarks.stoneAt(place.id).Position
+		assert(Land.height(stone.X, stone.Z) > Wilds.SEA + 1, `{place.name}'s waystone is under water`)
+		assert(Land.slope(stone.X, stone.Z) < 0.6, `{place.name}'s waystone is on a cliff`)
+	end
+	for _, track in Land.tracks do
+		for i = 2, #track.spots do
+			local a, b = track.spots[i - 1], track.spots[i]
+			local long = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+			assert(math.abs(a.y - b.y) <= long * 0.24 + 0.05, `{track.id} is too steep at {b.x}, {b.z}`)
+			assert(b.y > 1, `{track.id} is flooded at {b.x}, {b.z}`)
+		end
+	end
+	for _, echo in Story.echoes do
+		local at = Landmarks.echoAt(echo.id)
+		local up = at.Y - math.max(Wilds.SEA, Land.height(at.X, at.Z))
+		assert(up > 0 and up < 70, `the echo "{echo.name}" is {up} above the ground`)
+	end
+	for _, course in Courses.list do
+		for i, gate in course.gates do
+			local height = Land.height(gate.Position.X, gate.Position.Z)
+			assert(gate.Position.Y > height - 2, `{course.race.name}: gate {i} is underground`)
+			assert(course.race.mode ~= "water" or height < Wilds.SEA - 1, `{course.race.name}: gate {i} is on land`)
+		end
+	end
+	for day = 20800, 20860 do
+		local list = Finds.today(day)
+		eq(#list, Finds.FRIENDS + Finds.CHESTS, `finds on day {day}`)
+		for i, find in list do
+			eq(find.index, i, "index")
+			assert(find.at.Y > Wilds.SEA + 2 and Land.inside(find.at.X, find.at.Z), "a find out of reach")
+		end
+	end
+	eq(Finds.today(20800)[1].at, Finds.today(20800)[1].at, "same day, same finds")
+	clean()
+end)
+
+test("wilds: the medal times fit the vehicles", function()
+	Mock.boot(".")
+	Bot.reset()
+	local modules = Bot.lands()
+	local Vehicles = shared("Config/Vehicles")
+	for _, item in { { "raceway", "buggy" }, { "raceway", "roadster" }, { "loop", "buggy" }, { "loop", "roadster" }, { "tide", "skimmer" }, { "arch", "skyskiff" } } do
+		local course = modules.Courses.byId[item[1]]
+		local seconds = math.huge
+		for _, care in { 0.7, 0.85, 1 } do -- a gentle, a brisk and a bold driver
+			seconds = math.min(seconds, Pilot.run(modules, course, Vehicles.byId[item[2]], care) or math.huge)
+		end
+		assert(seconds < course.race.gold, `the best driver needs {seconds}s on {item[1]} with a {item[2]}`)
+		assert(seconds > course.race.gold * 0.6, `gold on {item[1]} is a gift: {seconds}s`)
+	end
+end)
+
+-- Down to the Wilds and behind the wheel.
+local function takeWheel(bot: any, id: string)
+	assert(bot:ask("GoPlace", "lowhum").ok, "going down")
+	Bot.run(2)
+	local reply = bot:ask("Drive", id)
+	assert(reply.ok, reply.err)
+	Bot.run(0.5)
+	assert(bot:car(), "not at the wheel")
+end
+
+test("wilds: buy it, drive it, share it, park it", function()
+	local bots = party(2, function(profile)
+		profile.coins = 3200
+	end)
+	local a, b = bots[1], bots[2]
+	eq(a:ask("Drive", "").ok, false, "a car on a sky island")
+	Bot.run(2)
+	eq(a:ask("Drive", "roadster").ok, false, "a car they don't own")
+	Bot.run(2)
+	assert(a:ask("BuyCosmetic", "roadster").ok, "buying it")
+	eq(a:profile().coins, 200, "coins left")
+	eq(a:ask("BuyCosmetic", "roadster").ok, false, "buying it twice")
+	eq(a:ask("BuyCosmetic", "skyskiff").ok, false, "buying without the coins")
+	takeWheel(a, "roadster")
+	local model = a:car().Parent
+	eq(model:GetAttribute("Kind"), "roadster", "kind")
+	eq(Mock.data(a:car()).owner, a.player, "network owner")
+	assert(b:ask("GoPlace", "lowhum").ok, "the friend comes too")
+	Bot.run(2)
+	b:put(a:pos() + Vector3.new(5, 0, 0))
+	Bot.run(0.2)
+	eq(b:ask("Drive", 5).ok, false, "junk")
+	assert(b:ask("Board", 1).ok, "getting in beside them")
+	eq(a:ask("HopOut").ok, true, "out")
+	Bot.run(0.5)
+	eq(a:car(), nil, "still seated")
+	assert(model.PrimaryPart.Anchored, "a parked car rolls away")
+	b:put(b:pos())
+	assert(a:ask("Board", 1).ok, "back in")
+	Bot.run(0.5)
+	-- Along the village road.
+	local track = shared("Lib/Land").trackById.village
+	local from, top = a:pos(), 0
+	a:car().Parent:PivotTo(CFrame.lookAt(Vector3.new(track.spots[1].x, -300 + track.spots[1].y + 3, track.spots[1].z), Vector3.new(track.spots[9].x, -300 + track.spots[1].y + 3, track.spots[9].z)))
+	Bot.run(5, function()
+		local modules = Bot.lands()
+		local best, nearest = 1, math.huge
+		for i, spot in track.spots do
+			local d = (spot.x - a:pos().X) ^ 2 + (spot.z - a:pos().Z) ^ 2
+			if d < nearest then
+				best, nearest = i, d
+			end
+		end
+		local spot = track.spots[math.min(#track.spots, best + 12)]
+		a:steer(Vector3.new(spot.x, modules.Wilds.SEA + spot.y, spot.z))
+		local dash = a:client("World/Driving").dash
+		top = math.max(top, dash and dash.speed or 0)
+		assert(math.sqrt(nearest) < 20, "off the road")
+	end)
+	assert(top > 80, `only reached {top}`)
+	assert((a:pos() - from).Magnitude > 200, "went nowhere")
+	assert((a:pos() - b:pos()).Magnitude < 8, "the passenger was left behind")
+	-- The horn, the paint, and going home.
+	local honks = model:GetAttribute("Honk") or 0
+	a:fire("Boop")
+	Bot.run(0.2)
+	eq(model:GetAttribute("Honk"), honks + 1, "honk")
+	a:profile().owned.paint.ocean = true
+	local paint = nil
+	for _, item in shared("Config/Shop").cosmetics do
+		if item.kind == "paint" and item.id ~= model:GetAttribute("Paint") then
+			paint = item.id
+			a:profile().owned.paint[item.id] = true
+			break
+		end
+	end
+	assert(a:ask("EquipCosmetic", "paint", paint).ok, "new paint")
+	eq(model:GetAttribute("Paint"), paint, "paint on the car itself")
+	assert(a:ask("Visit", 1).ok, "home")
+	Bot.run(2)
+	assert(a:pos().Y > 110, "the driver didn't get home")
+	eq(model.Parent, nil, "the car stayed")
+	assert(b:humanoid().SeatPart == nil and b:pos().Y < 0, "the passenger was dragged along")
+	-- One at a time, and none left when its owner goes.
+	Bot.run(2)
+	takeWheel(a, "")
+	Bot.run(2)
+	assert(a:ask("Drive", "buggy").ok, "another one")
+	Bot.run(0.5)
+	eq(#Mock.game.Workspace.Vehicles:GetChildren(), 1, "cars")
+	Mock.leave(a.player)
+	Bot.run(0.5)
+	eq(#Mock.game.Workspace.Vehicles:GetChildren(), 0, "cars after leaving")
+	clean()
+end)
+
+for _, item in { { "raceway", "roadster" }, { "tide", "skimmer" }, { "arch", "skyskiff" } } do
+	test(`races: {item[1]}, driven to the finish by a player`, function()
+		local a = party(1, function(profile)
+			profile.owned.vehicle[item[2]] = true
+			profile.wilds.stones[item[1]] = true
+		end)[1]
+		takeWheel(a, item[2])
+		eq(a:ask("StartRace", item[1]).ok, false, "a start from far away")
+		Bot.run(1)
+		local modules = Bot.lands()
+		local course = modules.Courses.byId[item[1]]
+		a:car().Parent:PivotTo(modules.Courses.grid(course) + Vector3.new(0, 4, 0))
+		Bot.run(0.5)
+		if item[1] == "tide" then
+			assert(string.find(a.player.PlayerGui:FindFirstChild("Nearby", true).Text, "Race"), "no offer to race")
+		end
+		local coins = a:profile().coins
+		local reply = a:ask("StartRace", item[1])
+		assert(reply.ok, reply.err)
+		Bot.run(1)
+		local grid = a:pos()
+		Bot.run(1)
+		assert((a:pos() - grid).Magnitude < 1, "a false start")
+		local Wander = a:client("World/Wander")
+		Bot.untilTrue("the finish", course.race.bronze + 5, function()
+			return Wander.race == nil
+		end, function()
+			local run = Wander.race
+			if run and a:car() and modules.Courses.next(course, run.passed) then
+				a:steer(Pilot.target(modules, course, run.passed, a:car().Position, a:car().AssemblyLinearVelocity.Magnitude))
+			end
+		end)
+		local wilds = a:profile().wilds
+		assert(wilds.best[item[1]], "no time")
+		assert(wilds.medals[item[1]] >= 2, `only medal {wilds.medals[item[1]]}, {wilds.best[item[1]]}s`)
+		assert(a:profile().coins >= coins + 40 + 200 + 350, "prize money")
+		clean()
+	end)
+end
+
+test("races: jumping ahead, hopping out or giving up wins nothing", function()
+	local a = party(1)[1]
+	takeWheel(a, "")
+	local modules = Bot.lands()
+	local course = modules.Courses.byId.raceway
+	local function line()
+		a:car().Parent:PivotTo(modules.Courses.grid(course) + Vector3.new(0, 4, 0))
+		Bot.run(1.5)
+		local reply = a:ask("StartRace", "raceway")
+		assert(reply.ok, reply.err)
+		Bot.run(3.3)
+	end
+	local Explore = Bot.server("Services/Explore")
+	eq(a:ask("StartRace", "arch").ok, false, "a car in a sky race")
+	line()
+	for passed = 0, modules.Courses.total(course) - 1 do
+		if not a:car() then
+			break
+		end
+		a:car().Parent:PivotTo(modules.Courses.next(course, passed) + Vector3.new(0, 4, 0))
+		Bot.run(0.15)
+	end
+	eq(Explore.racing(a.player), false, "teleporting round the track")
+	eq(a:profile().wilds.best.raceway, nil, "a time for teleporting")
+	table.clear(Mock.warnings)
+	line()
+	assert(a:ask("HopOut").ok, "out")
+	Bot.run(0.5)
+	eq(Explore.racing(a.player), false, "racing on foot")
+	assert(a:ask("Board", 1).ok, "back in")
+	Bot.run(1)
+	line()
+	assert(a:ask("QuitRace").ok, "giving up")
+	Bot.run(0.3)
+	eq(a:client("World/Wander").race, nil, "the clock is still running")
+	eq(a:profile().wilds.best.raceway, nil, "a time for giving up")
+	clean()
+end)
+
+test("wilds: stones, echoes, wild friends and chests", function()
+	local a = party(1)[1]
+	local Wilds, Landmarks, Story, Finds = shared("Config/Wilds"), shared("Lib/Landmarks"), shared("Config/Story"), shared("Lib/Finds")
+	local up = Vector3.new(0, 3.2, 0)
+	eq(a:ask("GoPlace", "elder").ok, false, "a place they haven't found")
+	Bot.run(2)
+	assert(a:ask("GoPlace", "lowhum").ok, "the first village is always known")
+	Bot.run(2)
+	for _, place in Wilds.places do
+		a:put(Landmarks.stoneAt(place.id).Position + up)
+		Bot.run(1.1)
+		assert(a:profile().wilds.stones[place.id], `{place.name} wasn't found`)
+	end
+	assert(a:ask("GoPlace", "elder").ok, "travel")
+	Bot.run(2)
+	assert(flat(a:pos() - Landmarks.stoneAt("elder").Position).Magnitude < 30, "arrived somewhere else")
+
+	eq(a:ask("TakeEcho", Story.echoes[1].id).ok, false, "an echo from far away")
+	a:put(Landmarks.echoAt("ninth"))
+	Bot.run(1)
+	eq(a:ask("TakeEcho", "ninth").ok, false, "the last echo first")
+	local coins = a:profile().coins
+	for i, echo in Story.echoes do
+		a:put(Landmarks.echoAt(echo.id) - Vector3.new(0, 1, 0))
+		Bot.untilTrue(`echo {echo.id}`, 4, function()
+			return a:profile().wilds.echoes[echo.id]
+		end, function()
+			a:put(Landmarks.echoAt(echo.id) - Vector3.new(0, 1, 0))
+		end)
+		Bot.run(0.6)
+		eq(a:client("World/Wander").echoes(), i, "echoes heard")
+		assert(a.player.PlayerGui:FindFirstChild("Echo", true), "nothing to read")
+		press(a, "Thank you")
+	end
+	assert(a:profile().coins >= coins + 800, "coins for ten echoes")
+	eq(a:ask("TakeEcho", Story.echoes[1].id).ok, false, "the same echo twice")
+	Bot.untilTrue("the ninth beat", 5, function()
+		return a:profile().wilds.echoes.ninth
+	end, function()
+		a:put(Landmarks.echoAt("ninth"))
+	end)
+	assert(a:profile().owned.paint.hum and a:profile().owned.title["Ninth Beat"], "the finale's gifts")
+	Bot.run(1)
+	press(a, "Thank you")
+
+	-- Finds, by walking up to them.
+	local today = Finds.today(math.floor(Mock.now() / 86400))
+	eq(a:ask("TakeFind", 3).ok, false, "a find from far away")
+	local friends = 0
+	for _, entry in a:profile().creatures do
+		friends += entry.n
+	end
+	for i, find in today do
+		a:put(find.at + up)
+		Bot.run(0.8)
+		if find.kind == "friend" then
+			local met = false
+			local Wander = a:client("World/Wander")
+			Mock.as(a.vm, function()
+				met = Wander.boop(a:pos())
+			end)
+			assert(met, `nobody at {find.at}`)
+			Bot.run(0.4)
+		else
+			Bot.run(0.4)
+		end
+		assert(table.find(a:profile().daily.finds, i), `find {i} ({find.kind}) wasn't taken`)
+	end
+	local after = 0
+	for _, entry in a:profile().creatures do
+		after += entry.n
+	end
+	eq(after, friends + Finds.FRIENDS, "new friends")
+	eq(a:ask("TakeFind", 3).ok, false, "the same find twice")
+	Bot.run(2)
+	clean()
+end)
+
+test("gliding: opens, steers, folds, and stays out of the rifts", function()
+	local a = party(1)[1]
+	local Movement = a:client("World/Movement")
+	local start = Vector3.new(420, 100, 420)
+	a:put(start)
+	Bot.run(2)
+	assert(Movement.gliding, "the wing didn't open")
+	assert(a.vm and Mock.game.Workspace:FindFirstChild("Wings"):FindFirstChild("Wing"), "no wing to see")
+	a.goal = start + Vector3.new(-900, 0, 0)
+	Bot.run(4)
+	assert(a:pos().X < start.X - 120, "it doesn't steer")
+	near(-a:root().AssemblyLinearVelocity.Y, 17, 4, "sinking speed")
+	local function jump()
+		Mock.as(a.vm, function()
+			Movement.jumped()
+		end)
+	end
+	jump()
+	assert(not Movement.gliding, "jump doesn't fold it")
+	Bot.run(1)
+	assert(a:root().AssemblyLinearVelocity.Y < -60, "that isn't a dive")
+	jump()
+	assert(Movement.gliding, "jump doesn't open it again")
+	Bot.run(0.6)
+	jump()
+	Bot.untilTrue("the ground", 20, function()
+		return a:humanoid().FloorMaterial ~= Enum.Material.Air
+	end)
+	Bot.run(0.3)
+	assert(not Movement.gliding, "still gliding on the ground")
+	assert(a:pos().Y < -200, "landed on nothing")
+	clean()
+end)
+
+test("robux: products are found by their names", function()
+	Mock.boot(".")
+	Mock.products = {}
+	local listing = shared("Config/Shop").listing
+	for i, entry in listing do
+		-- Roblox has spelled these fields more than one way.
+		table.insert(Mock.products, if i % 2 == 0 then { ProductId = 7000 + i, Name = entry.name } else { DeveloperProductId = 7000 + i, DisplayName = string.upper(entry.name) })
+	end
+	table.insert(Mock.products, { ProductId = 1, Name = "Something else" })
+	local a = Bot.add(Bot.join(1, "Player1"))
+	Bot.run(6)
+	for i, entry in listing do
+		eq(shared("Config/Shop").products[entry.product], 7000 + i, `the server's id for {entry.name}`)
+		eq(Mock.module(a.vm, "ReplicatedStorage/Shared/Config/Shop").products[entry.product], 7000 + i, `the client's id for {entry.name}`)
+	end
+	Mock.products = {}
+	clean()
+end)
+
+test("landscape: written as terrain, solid under every road and place", function()
+	Mock.land = true
+	Mock.boot(".")
+	Bot.reset()
+	Mock.run(20)
+	Mock.land = false
+	local Land, Wilds = shared("Lib/Land"), shared("Config/Wilds")
+	local function solid(x: number, y: number, z: number): boolean
+		local column = Mock.voxels[(math.floor(x / 4) + 4096) * 16384 + math.floor(z / 4) + 4096]
+		local voxel = column and column[math.floor(y / 4)]
+		return voxel ~= nil and voxel[2] > 0.4 and voxel[1] ~= Enum.Material.Water and voxel[1] ~= Enum.Material.Air
+	end
+	local function ground(x: number, z: number, where: string)
+		local height = Land.height(x, z)
+		assert(solid(x, height - 4, z), `no ground under {where}`)
+		assert(not solid(x, height + 5, z), `{where} is buried`)
+	end
+	for _, place in Wilds.places do
+		ground(place.x, place.z, place.name)
+	end
+	for _, track in Land.tracks do
+		for i = 1, #track.spots, 7 do
+			local spot = track.spots[i]
+			if not Land.at(spot.x, spot.z).bridge then
+				ground(spot.x, spot.z, `{track.id} at {spot.x}, {spot.z}`)
+			end
+		end
+	end
+	assert(Land.height(0, 0) > Wilds.SEA, "the middle is under water")
+	clean()
+end)
+
 -- ------------------------------------------------------------------------------------------------------
 
 local only = process.args[1]
@@ -1325,7 +1741,7 @@ local only = process.args[1]
 if not only then
 	-- Every test is independent, so run a few at a time, each in its own process.
 	-- The long ones go first, so none of them is left running alone at the end.
-	local long = { "six players", "an hour", "cheating", "events:", "a full rift", "a rift left", "trades: a crash" }
+	local long = { "six players", "an hour", "cheating", "events:", "a full rift", "a rift left", "wilds: the medal", "landscape", "trades: a crash" }
 	local function rank(item: { name: string }): number
 		for i, start in long do
 			if string.sub(item.name, 1, #start) == start then

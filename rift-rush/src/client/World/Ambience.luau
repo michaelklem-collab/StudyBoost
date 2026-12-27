@@ -131,7 +131,7 @@ end
 -- Down on the land, or gliding over it.
 function Ambience.inWilds(): boolean
 	local root = Movement.root()
-	return State.rift == nil and root ~= nil and root.Position.Y < 60
+	return State.rift == nil and root ~= nil and (root.Position.Y < 60 or Movement.riding())
 end
 
 function Ambience.step()

@@ -399,7 +399,7 @@ function Wander.step()
 	local root = Movement.root()
 	local now = os.clock()
 	local here = if root then root.Position else Vector3.new(0, 1e5, 0)
-	local wild = Ambience.inWilds() or (State.rift == nil and here.Y < 100)
+	local wild = Wander.race ~= nil or Ambience.inWilds() or (State.rift == nil and here.Y < 100)
 	if now > nextLook then
 		nextLook = now + 0.4
 		lookForFinds(here, wild)

@@ -90,7 +90,7 @@ end
 
 function Haven.near(at: Vector3): boolean
 	local offset = at - Haven.center.Position
-	return Vector3.new(offset.X, 0, offset.Z).Magnitude < Haven.reach and math.abs(offset.Y) < 140
+	return Vector3.new(offset.X, 0, offset.Z).Magnitude < Haven.reach and offset.Y > -45 and offset.Y < 140 -- not the village far below
 end
 
 return Haven

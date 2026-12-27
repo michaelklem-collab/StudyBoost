@@ -71,7 +71,7 @@ function Glider.step(dt: number)
 				out = Movement.gliding
 			else
 				local v = root.AssemblyLinearVelocity
-				out = v.Y < -7 and v.Y > -26 and (v * Vector3.new(1, 0, 1)).Magnitude > 32
+				out = v.Y < -7 and v.Y > -30 and (v * Vector3.new(1, 0, 1)).Magnitude > 32
 				local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
 				out = out and humanoid ~= nil and not humanoid.Sit
 			end
