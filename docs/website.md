@@ -22,6 +22,8 @@ Without `DATABASE_URL` the server keeps its data in a folder, and most hosts era
 
 Every change to the site also builds a ready-made image, starts it against a real Postgres, and stores it as `ghcr.io/<owner>/sport-plus:<commit>` (see `.github/workflows/website.yml`). Point the host at that image instead of the `Dockerfile`. Nothing goes online until the host is given the new commit's image, and going back means giving it the older one.
 
+On Railway, set `TRUST_PROXY=2`: it puts two relays in front of the site, and with `1` all visitors would share one sign-in limit.
+
 ## 2. Take payments
 
 | Setting | Value |
