@@ -54,13 +54,14 @@ local function press(bot: any, label: string)
 end
 
 -- A server with one or more players who have finished the tutorial.
-local function party(count: number, tweak: ((any) -> ())?): { any }
+-- With `light`, they have no interface: only for tests of what the server does.
+local function party(count: number, tweak: ((any) -> ())?, light: boolean?): { any }
 	Mock.boot(".")
 	Bot.reset()
 	Mock.run(0.5)
 	local bots = {}
 	for i = 1, count do
-		local bot = Bot.add(Bot.join(i, `Player{i}`))
+		local bot = Bot.add(Bot.join(i, `Player{i}`, not light))
 		table.insert(bots, bot)
 	end
 	Bot.untilTrue("everyone spawned", 10, function()
@@ -316,6 +317,7 @@ test("tutorial: a new player gets the whole loop in about a minute", function()
 		return bot:rift()
 	end)
 	mark("rift")
+	bot.goal = nil
 	Bot.run(1.5)
 	local rift = bot:rift()
 	local boopAt = 0
@@ -331,6 +333,7 @@ test("tutorial: a new player gets the whole loop in about a minute", function()
 		end
 	end)
 	mark("friend")
+	assert(Mock.now() - began < 20, `the first friend took {Mock.now() - began}s`)
 	Bot.untilTrue("slime floor", 20, function()
 		return rift.event
 	end)
@@ -568,7 +571,7 @@ test("every menu opens and can be used, for new and rich players", function()
 		end)
 		local a = bots[1]
 		local Panels = a:client("Ui/Panels")
-		for _, name in { "Rifts", "Odds", "Creatures", "Island", "Missions", "More", "Bag", "Friends", "Shop", "Settings" } do
+		for _, name in { "Rifts", "Odds", "Creatures", "Island", "Missions", "More", "Bag", "Friends", "Shop", "Settings", "Trade", "Journal" } do
 			Mock.as(a.vm, function()
 				Panels.show(name)
 			end)
@@ -650,31 +653,40 @@ end)
 
 -- Safety --------------------------------------------------------------------------------------------
 
-test("cheating: junk requests, spam and teleports get nothing", function()
-	local bots = party(2)
-	local a = bots[1]
-	local before = Mock.server.env.game and a:profile().coins
-	local junk = { 0 / 0, math.huge, -1, "", "x", string.rep("z", 5000), {}, { coins = 1e9 }, true, 2.5 } :: { any }
-	for _, remote in Mock.game.ReplicatedStorage.Net:GetChildren() do
-		if remote.ClassName == "RemoteFunction" then
-			for _, value in junk do
-				local reply = a:ask(remote.Name, value, value, value, value)
-				assert(type(reply) == "table", remote.Name)
-				Bot.run(2.1)
-				if a:rift() then
-					error(`junk {remote.Name} started a rift`)
+-- Every kind of wrong value to every request, a third of the requests at a time.
+for share = 1, 3 do
+	test(`cheating: junk requests get nothing ({share} of 3)`, function()
+		local bots = party(2)
+		local a = bots[1]
+		local before = a:profile().coins
+		local junk = { 0 / 0, math.huge, -1, "", "x", string.rep("z", 5000), {}, { coins = 1e9 }, { { id = "blobble" } }, true, 2.5 } :: { any }
+		local at = 0
+		for _, remote in Mock.game.ReplicatedStorage.Net:GetChildren() do
+			at += 1
+			if at % 3 + 1 == share and remote.ClassName == "RemoteFunction" then
+				for _, value in junk do
+					local reply = a:ask(remote.Name, value, value, value, value)
+					assert(type(reply) == "table", remote.Name)
+					Bot.run(2.1)
+					if a:rift() then
+						error(`junk {remote.Name} started a rift`)
+					end
 				end
-			end
-			a:ask(remote.Name)
-		elseif remote.ClassName == "RemoteEvent" then
-			for _, value in junk do
-				if remote.Name == "Boop" or remote.Name == "Ready" then
+				a:ask(remote.Name)
+			elseif at % 3 + 1 == share and (remote.Name == "Boop" or remote.Name == "Ready") then
+				for _, value in junk do
 					a:fire(remote.Name, value)
 				end
 			end
 		end
-	end
-	assert(a:profile().coins <= before + 200, "junk made coins")
+		assert(a:profile().coins <= before + 200, "junk made coins")
+		clean()
+	end)
+end
+
+test("cheating: locked content, spam and teleports get nothing", function()
+	local bots = party(2)
+	local a = bots[1]
 	-- Worlds and depths that aren't earned.
 	Bot.run(3)
 	a:profile().rank = 1
@@ -792,6 +804,495 @@ test("purchases: granted once, saved before Roblox is told, retried if the save 
 	clean()
 end)
 
+-- Trading ---------------------------------------------------------------------------------------------
+
+-- How many creatures these saves hold between them, and a line saying exactly which.
+local function tally(profiles: { any }): (number, string)
+	local total, lines = 0, {}
+	for i, profile in profiles do
+		for id, entry in profile.creatures do
+			local looks = 0
+			for mut, n in entry.muts do
+				looks += n
+				table.insert(lines, `{i} {id} {mut} {n}`)
+			end
+			total += looks
+			assert(entry.n >= 1, `{id} went below one`)
+		end
+	end
+	table.sort(lines)
+	return total, table.concat(lines, ", ")
+end
+
+-- Two players with something to swap, sitting at the table with it laid out.
+local function atTable(light: boolean?): (any, any)
+	local bots = party(2, function(profile)
+		profile.creatures.blobble = { n = 5, stage = 1, muts = { none = 3, neon = 2 } }
+	end, light)
+	bots[2]:profile().creatures.moonmoth = { n = 3, stage = 2, muts = { none = 3 } }
+	bots[2]:profile().creatures.blobble = { n = 1, stage = 1, muts = { none = 1 } }
+	local a, b = bots[1], bots[2]
+	assert(a:ask("TradeAsk", 2).ok, "ask")
+	assert(b:ask("TradeAnswer", 1, true).ok, "answer")
+	return a, b
+end
+
+local function lay(a: any, b: any): number
+	assert(a:ask("TradeOffer", { { id = "blobble", mut = "neon" }, { id = "blobble", mut = "neon" } }).ok, "a's offer")
+	assert(b:ask("TradeOffer", { { id = "moonmoth", mut = "none" } }).ok, "b's offer")
+	Bot.run(2.2)
+	return 3
+end
+
+test("trades: ask, agree and swap, with every rule on the way", function()
+	local a, b = atTable()
+	local seen: any
+	Mock.as(a.vm, function()
+		Mock.game.ReplicatedStorage.Net.Trade.OnClientEvent:Connect(function(state)
+			seen = state
+		end)
+	end)
+	eq(a:ask("StartRift", "jungle", 1).ok, false, "a rift while trading")
+	eq(a:ask("GoHaven").ok, false, "leaving while trading")
+	-- Things that can't be offered.
+	eq(a:ask("TradeOffer", { { id = "moonmoth", mut = "none" } }).ok, false, "a creature they don't have")
+	eq(b:ask("TradeOffer", { { id = "blobble", mut = "none" } }).ok, false, "their last one")
+	local five = {}
+	for i = 1, 5 do
+		five[i] = { id = "blobble", mut = if i <= 2 then "neon" else "none" }
+	end
+	eq(a:ask("TradeOffer", five).ok, false, "all five of five")
+	eq(a:ask("TradeReady", true, 1).ok, false, "ready on an empty table")
+	Bot.run(1)
+
+	local rev = lay(a, b)
+	eq(a:ask("TradeReady", true, rev - 1).ok, false, "ready for an old version")
+	assert(a:ask("TradeReady", true, rev).ok, "ready")
+	-- The last-second switch: it clears both, and locks the button.
+	assert(b:ask("TradeOffer", {}).ok, "switch")
+	eq(seen.mineReady, false, "ready survived a switch")
+	eq(a:ask("TradeReady", true, rev + 1).ok, false, "no time to look")
+	Bot.run(2.2)
+	assert(b:ask("TradeOffer", { { id = "moonmoth", mut = "none" } }).ok, "back again")
+	Bot.run(2.2)
+	assert(a:ask("TradeReady", true, rev + 2).ok, "a ready")
+	assert(b:ask("TradeReady", true, rev + 2).ok, "b ready")
+	-- Backing out during the countdown.
+	Bot.run(1)
+	assert(b:ask("TradeReady", false, rev + 2).ok, "second thoughts")
+	Bot.run(6)
+	eq(a:profile().creatures.moonmoth, nil, "a swap without both players")
+	a:profile().companion = { id = "blobble", mut = "neon" }
+	assert(b:ask("TradeReady", true, rev + 2).ok, "b ready again")
+	Bot.untilTrue("swapped", 10, function()
+		return a:profile().creatures.moonmoth
+	end)
+	Bot.run(2)
+	local _, who = tally({ a:profile(), b:profile() })
+	eq(who, "1 blobble none 3, 1 moonmoth none 1, 2 blobble neon 2, 2 blobble none 1, 2 moonmoth none 2", "who has what")
+	eq(a:profile().creatures.moonmoth.stage, 1, "a new friend starts young")
+	eq(a:profile().companion.mut, "none", "the companion's old look was traded away")
+	eq(a:profile().swap, nil, "mark")
+	eq(seen.done, true, "told")
+	for key in Mock.store do
+		assert(not string.find(key, "Trades"), "a settled trade left its record behind")
+	end
+
+	-- Saying no, being left alone, and walking out.
+	Bot.run(2)
+	assert(a:ask("TradeAsk", 2).ok, "ask again")
+	assert(b:ask("TradeAnswer", 1, false).ok, "no thanks")
+	Bot.run(2)
+	eq(a:ask("TradeAsk", 2).ok, false, "asked again at once")
+	assert(a:ask("SetSetting", "trades", false).ok, "setting")
+	eq(b:ask("TradeAsk", 1).ok, false, "asked someone with requests off")
+	eq(b:ask("TradeAsk", 2).ok, false, "asked themselves")
+	Bot.run(12)
+	assert(a:ask("TradeAsk", 2).ok, "after a while")
+	assert(b:ask("TradeAnswer", 1, true).ok, "answer")
+	Mock.leave(b.player)
+	Bot.run(1)
+	eq(seen.open, false, "alone at the table")
+	eq(a.player:GetAttribute("Trading"), nil, "still trading")
+	clean()
+end)
+
+test("trades: a crash after any write never copies or loses a creature", function()
+	local outcomes = { swapped = 0, kept = 0 }
+	local crashAt = 0
+	repeat
+		crashAt += 1
+		local a, b = atTable(true)
+		local rev = lay(a, b)
+		local before, old = tally({ a:profile(), b:profile() })
+		local writes = 0
+		Mock.afterWrite = function()
+			writes += 1
+			Mock.crashed = Mock.crashed or writes == crashAt
+		end
+		a:ask("TradeReady", true, rev)
+		b:ask("TradeReady", true, rev)
+		Bot.run(8)
+		local crashed = Mock.crashed
+		-- A new server, once the dead one's locks have run out.
+		Bot.reset()
+		Mock.boot(".", false)
+		Mock.skip(4000)
+		Mock.run(0.5)
+		local one, two = Bot.join(1, "Player1", false), Bot.join(2, "Player2", false)
+		Mock.run(6)
+		local after, new = tally({ one:profile(), two:profile() })
+		eq(after, before, `creatures after a crash at write {crashAt}`)
+		eq(one:profile().swap, nil, "mark")
+		if new == old then
+			outcomes.kept += 1
+		else
+			assert(one:profile().creatures.moonmoth and two:profile().creatures.blobble.muts.neon == 2, `half a trade after write {crashAt}: {new}`)
+			outcomes.swapped += 1
+		end
+	until not crashed
+	assert(outcomes.kept >= 2 and outcomes.swapped >= 3, `kept {outcomes.kept}, swapped {outcomes.swapped}`)
+end)
+
+for _, quits in { false, true } do
+	test(`trades: failed saves{if quits then " and quitting mid-swap" else ""} settle the same way for both`, function()
+		for failures = if quits then 2 else 1, 14, 2 do
+			local a, b = atTable(true)
+			local rev = lay(a, b)
+			local before = tally({ a:profile(), b:profile() })
+			a:ask("TradeReady", true, rev)
+			b:ask("TradeReady", true, rev)
+			Bot.run(3.5)
+			Mock.storeFailures = failures
+			if quits then
+				-- One of them pulls the plug just as it happens.
+				Bot.untilTrue("swapping", 3, function()
+					return a:profile().swap
+				end)
+				Mock.leave(a.player)
+			end
+			Bot.run(45)
+			Mock.close()
+			Mock.run(3)
+			Bot.reset()
+			Mock.boot(".", false)
+			Mock.run(0.5)
+			local one, two = Bot.join(1, "Player1", false), Bot.join(2, "Player2", false)
+			Mock.run(8)
+			assert(one:profile() and two:profile(), `someone is locked out after {failures} failures`)
+			local after = tally({ one:profile(), two:profile() })
+			eq(after, before, `creatures after {failures} failures`)
+			eq(one:profile().creatures.moonmoth ~= nil, two:profile().creatures.blobble.muts.neon ~= nil, "both sides agree")
+		end
+	end)
+end
+
+-- Skyhaven ------------------------------------------------------------------------------------------------
+
+test("skyhaven: everything stands on solid ground, and nothing on anything else", function()
+	Mock.boot(".")
+	local Plan, Story = shared("Config/Haven"), shared("Config/Story")
+	local function grounded(at: any): boolean
+		if flat(at).Magnitude < Plan.plaza - 1 then
+			return true
+		end
+		for _, quarter in Plan.quarters do
+			if flat(at - quarter.pos).Magnitude < quarter.radius - 1 then
+				return true
+			end
+		end
+		if flat(at - Plan.lookout.pos).Magnitude < Plan.lookout.radius - 1 then
+			return at.Y > 40
+		end
+		-- On a bridge.
+		return math.min(math.abs(at.X), math.abs(at.Z)) < 4 and math.max(math.abs(at.X), math.abs(at.Z)) < 120
+	end
+	for i, at in Plan.noteSpots do
+		assert(grounded(at), `note {i} floats over nothing`)
+	end
+	for _, person in Story.folk do
+		assert(grounded(Plan.folk[person.id].pos), `{person.name} is standing on air`)
+	end
+	assert(grounded(Plan.portal) and grounded(Plan.spawn.Position), "portal or spawn")
+	for i = 1, 12 do
+		local a = i * math.pi / 6
+		local land = Plan.landing(Vector3.new(math.cos(a) * 400, 0, math.sin(a) * 400)) - Plan.center.Position
+		for k = 1, Plan.stalls do
+			assert((land - (Plan.stall(k).Position - Plan.center.Position)).Magnitude > 8, "a launch pad drops you on a stall")
+		end
+	end
+	local days = {}
+	for day = 20000, 20030 do
+		local spots = Plan.notes(day)
+		eq(#spots, 5, "notes a day")
+		days[table.concat(spots, " ")] = true
+	end
+	local count = 0
+	for _ in days do
+		count += 1
+	end
+	assert(count > 20, "the notes barely move")
+end)
+
+test("skyhaven: travel there, stalls, lost notes, townsfolk and falling off", function()
+	local bots = party(2, function(profile)
+		profile.creatures.blobble = { n = 5, stage = 2, muts = { none = 4, neon = 1 } }
+	end)
+	local a, b = bots[1], bots[2]
+	local Plan = shared("Config/Haven")
+	local origin = Plan.center.Position
+	assert(a:ask("GoHaven").ok and b:ask("GoHaven").ok, "going there")
+	Bot.run(2)
+	assert(flat(a:pos() - origin).Magnitude < 40, "not in Skyhaven")
+
+	-- The button that offers what's nearby.
+	local function offered(): string?
+		for _, item in a.player.PlayerGui:GetDescendants() do
+			if item.Name == "Nearby" then
+				return item.Text
+			end
+		end
+		return nil
+	end
+	local front = (Plan.stall(3) * CFrame.new(0, 3, -5)).Position
+	eq(a:ask("ClaimStall", 6).ok, false, "a stall across the square")
+	a:put(front)
+	Bot.run(0.5)
+	eq(offered(), "Set up my stall", "button at a free stall")
+	press(a, "Set up my stall")
+	Bot.run(1)
+	eq(a:client("Ui/Panels").open, "Trade", "stall window")
+	local info = Mock.game.ReplicatedStorage.Stalls:FindFirstChild("3")
+	eq(info:GetAttribute("Owner"), 1, "stall owner")
+	assert(a:ask("SetStall", { { id = "blobble", mut = "neon" } }, "moonmoth").ok, "goods")
+	eq(info:GetAttribute("Goods"), "blobble:neon:2", "goods on show")
+	eq(a:ask("SetStall", { { id = "moonmoth", mut = "none" } }, "").ok, false, "goods they don't own")
+	eq(b:ask("ClaimStall", 3).ok, false, "a taken stall")
+	Mock.as(a.vm, a:client("Ui/Panels").close)
+	b:put(front)
+	Bot.run(1)
+	press(b, "Trade with Player1")
+	Bot.run(1)
+	press(a, "TRADE")
+	Bot.run(1)
+	eq(a.player:GetAttribute("Trading"), true, "trading from a stall")
+	press(a, "X")
+	Bot.run(1)
+	eq(b.player:GetAttribute("Trading"), nil, "table left")
+
+	-- Everyone in town has something to say.
+	for _, person in shared("Config/Story").folk do
+		a:put((Plan.center * CFrame.new(Plan.folk[person.id].pos + Vector3.new(5, 3, 0))).Position)
+		Bot.run(0.5)
+		press(a, `Talk to {person.name}`)
+		Bot.run(0.3)
+		press(a, "Bye!")
+		Bot.run(0.4)
+	end
+
+	-- Lost notes: once each, and only from close by.
+	local spots = Plan.notes(math.floor(Mock.now() / 86400))
+	eq(a:ask("TakeNote", spots[1]).ok, false, "a note from far away")
+	local coins = a:profile().coins
+	for _, spot in spots do
+		a:put((Plan.center * CFrame.new(Plan.noteSpots[spot])).Position + Vector3.new(0, 1, 0))
+		Bot.run(1.2)
+	end
+	eq(#a:profile().daily.notes, 5, "notes found")
+	eq(a:profile().coins, coins + 5 * Plan.noteCoins, "note coins")
+	eq(a:ask("TakeNote", spots[5]).ok, false, "the same note twice")
+
+	-- Over the edge.
+	a:put(origin + Vector3.new(90, -80, 90))
+	Bot.run(2)
+	assert(flat(a:pos() - origin).Magnitude < 40 and a:pos().Y > 110, "nobody fetched them back")
+	Mock.leave(a.player)
+	Bot.run(0.2)
+	eq(info:GetAttribute("Owner"), 0, "the stall stayed taken")
+	clean()
+end)
+
+test("journal: pages come in order, one per rift, with rewards", function()
+	local bots = party(2)
+	local a, b = bots[1], bots[2]
+	local Story = shared("Config/Story")
+	eq(#Story.pages, 20, "pages")
+	for _, creature in shared("Config/Creatures").list do
+		assert(Story.creatures[creature.id], `{creature.id} has no story`)
+	end
+	enter(bots)
+	local rift = a:rift()
+	rift.seconds, rift.nextEventAt = 100000, math.huge
+	local mine, theirs = rift.members[a.player], rift.members[b.player]
+	assert(mine.page and theirs.page, "no page to find")
+	a:put(mine.page)
+	Bot.run(0.6)
+	eq(a:profile().story.page, 1, "first page")
+	eq(b:profile().story.page, 0, "the other player's journal")
+	eq(mine.page, nil, "one page a rift")
+	local Service = Bot.server("Services/Story")
+	for _ = 2, 25 do
+		Mock.as(Mock.server, function()
+			Service.found(a.player)
+		end)
+	end
+	eq(a:profile().story.page, 20, "last page")
+	for _, chapter in Story.chapters do
+		assert(a:profile().owned[chapter.reward.kind][chapter.reward.id], `no {chapter.reward.id}`)
+	end
+	Bot.run(1)
+	clean()
+end)
+
+test("ferry: fills one market, brings people back, and says so when it can't", function()
+	local bots = party(2)
+	local a, b = bots[1], bots[2]
+	assert(a:ask("Travel").ok, "first trip")
+	Bot.run(1)
+	assert(b:ask("Travel").ok, "second trip")
+	eq(#Mock.trips, 2, "trips")
+	eq(Mock.trips[1].reserved, Mock.trips[2].reserved, "both to the same market")
+	local id = Mock.trips[1].reserved
+	Mock.leave(a.player)
+	Mock.leave(b.player)
+	Mock.run(2)
+
+	-- The reserved server they arrive in.
+	Mock.reserved = "reserved-by-roblox"
+	Mock.boot(".", false)
+	Mock.reserved = nil
+	Bot.reset()
+	Mock.run(0.5)
+	local there = Bot.add(Bot.join(1, "Player1", true, { market = id }))
+	Bot.run(4)
+	eq(Mock.game.Workspace:GetAttribute("Market"), true, "knows it's a market")
+	assert(flat(there:pos()).Magnitude < 45, "market arrivals start in town")
+	assert(there:ask("Travel").ok, "home again")
+	eq(Mock.trips[#Mock.trips].reserved, "", "back to a normal server")
+
+	-- An ordinary server can't be talked into being a market.
+	Mock.boot(".", false)
+	Bot.reset()
+	Mock.run(0.5)
+	local liar = Bot.add(Bot.join(3, "Liar", true, { market = "mine" }))
+	Bot.run(4)
+	eq(Mock.game.Workspace:GetAttribute("Market"), false, "a public server")
+	Mock.teleportFails = true
+	liar:profile().tutorial = 1
+	eq(liar:ask("Travel").ok, false, "a failed trip")
+	Mock.teleportFails = false
+	table.clear(Mock.warnings)
+	Bot.run(2)
+	assert(liar:ask("Travel").ok, "trying again")
+end)
+
+-- The Robux shop -------------------------------------------------------------------------------------------
+
+test("robux: packs, shows and cosmetics arrive once, and nothing sold makes you stronger", function()
+	local bots = party(2)
+	local a = bots[1]
+	local Shop = shared("Config/Shop")
+	local kinds = { hat = true, aura = true, trail = true, portal = true, title = true, theme = true }
+	for _, pack in Shop.packs do
+		assert(Shop.products[pack.product], `{pack.name} has no product`)
+		for _, gift in pack.gives do
+			assert(kinds[gift.kind], `{pack.name} sells more than looks`)
+		end
+	end
+	local id = 9000
+	local names = {}
+	for name in Shop.products do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	local shows = 0
+	Mock.as(bots[2].vm, function()
+		Mock.game.ReplicatedStorage.Net.Show.OnClientEvent:Connect(function()
+			shows += 1
+		end)
+	end)
+	local before = { a:profile().coins, a:profile().dust, a:profile().rank, a:profile().level }
+	local friends = tally({ a:profile() })
+	for i, name in names do
+		Shop.products[name] = id + i
+		for _ = 1, 2 do -- Roblox may send a receipt twice
+			local answer
+			Mock.as(Mock.server, function()
+				answer = tostring(Bot.server("Services/Store").receipt({ PlayerId = 1, ProductId = id + i, PurchaseId = `buy{i}` }))
+			end)
+			Bot.run(1)
+			assert(string.find(answer or "", "PurchaseGranted"), `{name}: {answer}`)
+		end
+	end
+	eq(shows, 1, "one show per purchase, seen by everyone")
+	for _, pack in Shop.packs do
+		for _, gift in pack.gives do
+			assert(a:profile().owned[gift.kind][gift.id], `{pack.name} left out {gift.id}`)
+		end
+	end
+	for i, value in { a:profile().coins, a:profile().dust, a:profile().rank, a:profile().level } do
+		eq(value, before[i], "a purchase changed progress")
+	end
+	eq(tally({ a:profile() }), friends, "a purchase came with creatures")
+	Bot.run(1)
+	eq(a:ask("BuyProduct", Shop.packs[1].product).ok, false, "paying twice for a pack")
+	eq(#Mock.prompts, 0, "prompts")
+	-- Everything can be worn, and shows up.
+	for _, cosmetic in Shop.cosmetics do
+		a:profile().owned[cosmetic.kind][cosmetic.id] = true
+		assert(a:ask("EquipCosmetic", cosmetic.kind, cosmetic.id).ok, `wear {cosmetic.id}`)
+		Bot.run(0.6)
+	end
+	assert(a:root():FindFirstChild("RiftAura"), "no aura")
+	assert(string.find(a.player:GetAttribute("Companion"), ":wizard$") or string.find(a.player:GetAttribute("Companion"), ":%a+$"), "no hat")
+	clean()
+
+	-- With no product ids: hidden from live players, free to try in Studio.
+	bots = party(1)
+	Shop = shared("Config/Shop")
+	eq(bots[1]:ask("BuyProduct", "hat_crown").ok, false, "live, with no product id")
+	Mock.studio = true
+	Bot.run(2)
+	local reply = bots[1]:ask("BuyProduct", "hat_crown")
+	Mock.studio = false
+	assert(reply.ok, reply.err)
+	assert(bots[1]:profile().owned.hat.crown, "Studio try-out")
+end)
+
+test("hats: every hat sits on every creature at every stage", function()
+	Mock.boot(".")
+	Mock.run(0.2)
+	local Rig, Shop = shared("Lib/Rig"), shared("Config/Shop")
+	for _, creature in shared("Config/Creatures").list do
+		for stage = 1, 3 do
+			local bare = #Rig.build(creature.id, { stage = stage }).model:GetChildren()
+			for _, cosmetic in Shop.cosmetics do
+				if cosmetic.kind == "hat" then
+					local rig = Rig.build(creature.id, { stage = stage, hat = cosmetic.id })
+					assert(#rig.model:GetChildren() > bare + 2, `{creature.id} can't wear {cosmetic.id}`)
+					-- The hat's parts come last. Its top must clear the eyes, and not float off.
+					Rig.still(rig, CFrame.new(), 0)
+					local parts = rig.model:GetChildren()
+					local top = -math.huge
+					for i = bare + 1, #parts do
+						if parts[i]:IsA("BasePart") then
+							top = math.max(top, parts[i].Position.Y + parts[i].Size.Y / 2)
+						end
+					end
+					local eye = 0
+					for _, spec in shared("Config/Shapes")[creature.id] do
+						if spec.keep and math.abs(spec.pos.X) > 0.1 then
+							eye = spec.pos.Y
+							break
+						end
+					end
+					assert(top > eye + 0.3, `{creature.id} stage {stage}: {cosmetic.id} is hidden ({top}, eyes at {eye})`)
+				end
+			end
+		end
+	end
+end)
+
 test("an hour of play: steady instance count, no errors", function()
 	local bots = party(2)
 	local function count(): number
@@ -823,6 +1324,19 @@ local only = process.args[1]
 
 if not only then
 	-- Every test is independent, so run a few at a time, each in its own process.
+	-- The long ones go first, so none of them is left running alone at the end.
+	local long = { "six players", "an hour", "cheating", "events:", "a full rift", "a rift left", "trades: a crash" }
+	local function rank(item: { name: string }): number
+		for i, start in long do
+			if string.sub(item.name, 1, #start) == start then
+				return i
+			end
+		end
+		return #long + 1
+	end
+	table.sort(tests, function(a, b)
+		return if rank(a) ~= rank(b) then rank(a) < rank(b) else a.name < b.name
+	end)
 	local nextTest, failed, running = 1, 0, 0
 	local function worker()
 		running += 1

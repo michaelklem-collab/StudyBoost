@@ -20,11 +20,13 @@ local residents: { [Configuration]: { look: string, list: { { actor: Actors.Acto
 
 local function parse(text: string): (string?, string, number)
 	local bits = string.split(text, ":")
-	if #bits == 3 and Creatures.byId[bits[1]] then
+	if #bits >= 3 and Creatures.byId[bits[1]] then
 		return bits[1], bits[2], tonumber(bits[3]) or 1
 	end
 	return nil, "none", 1
 end
+
+Folk.parse = parse
 
 local function talk(actor: Actors.Actor, id: string)
 	local creature = Creatures.byId[id]
@@ -86,7 +88,7 @@ local function stepCompanion(player: Player)
 		if not id then
 			return
 		end
-		local actor = Actors.add(id, feet, { mut = mut, stage = stage, scale = 0.62, speed = 6 })
+		local actor = Actors.add(id, feet, { mut = mut, stage = stage, scale = 0.62, speed = 6, hat = string.split(look, ":")[4] })
 		current = { actor = actor, look = look, id = id }
 		companions[player] = current
 	end

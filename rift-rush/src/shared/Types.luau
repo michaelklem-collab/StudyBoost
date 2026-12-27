@@ -24,15 +24,20 @@ export type Profile = {
 		trail: { [string]: boolean },
 		portal: { [string]: boolean },
 		title: { [string]: boolean },
+		hat: { [string]: boolean },
+		aura: { [string]: boolean },
 	},
-	equipped: { trail: string, portal: string, title: string },
+	equipped: { trail: string, portal: string, title: string, hat: string, aura: string },
 	boosts: { [string]: number },
-	daily: { day: number, missions: { MissionState }, bonus: boolean },
+	daily: { day: number, missions: { MissionState }, bonus: boolean, notes: { number } },
 	stats: { [string]: number },
 	milestones: { [string]: boolean },
 	sinceNew: number,
 	tutorial: number,
-	settings: { music: boolean, sfx: boolean, lowfx: boolean },
+	story: { page: number },
+	-- A trade this profile was in the middle of when it was last saved. See Data.
+	swap: string?,
+	settings: { music: boolean, sfx: boolean, lowfx: boolean, trades: boolean },
 	receipts: { string },
 }
 

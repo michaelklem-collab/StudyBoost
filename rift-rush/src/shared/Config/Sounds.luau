@@ -44,6 +44,14 @@ local songs: { [string]: Song } = {
 		root = 0.65,
 		volume = 0.09,
 	},
+	-- A small waltz: eight beats and a rest.
+	haven = {
+		lead = notes("4 . 7 . 12 . 11 . . 9 . 7 . 4 . 7 . . 5 . 9 . 14 . 12 . . 11 . 7 . 9 . . . ."),
+		bass = notes("0 . . 7 . . 4 . . -3 . . 4 . . 0 . . 5 . . 12 . . 9 . . 7 . . 2 . . . . ."),
+		speed = 5,
+		root = 0.75,
+		volume = 0.09,
+	},
 	jungle = {
 		lead = notes("0 3 . 7 . 5 3 . 0 3 . 10 . 7 5 . 0 3 . 7 . 12 10 . 7 . 5 3 . 0 . ."),
 		bass = notes("-12 . . -12 . . -5 . -12 . . -12 . . -5 . -9 . . -9 . . -2 . -7 . . -7 . -5 . ."),

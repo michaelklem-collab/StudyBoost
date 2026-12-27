@@ -230,7 +230,7 @@ local function invited(id: number, host: string, world: string)
 	end
 	local card = Kit.box({
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0, 84),
+		Position = UDim2.new(1, -16, 0, 122),
 		Size = UDim2.fromOffset(330, 104),
 		BackgroundColor3 = Kit.color.panel,
 		Parent = layer,

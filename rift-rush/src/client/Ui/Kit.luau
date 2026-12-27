@@ -31,6 +31,7 @@ Kit.color = {
 
 Kit.font = Enum.Font.FredokaOne
 Kit.body = Enum.Font.GothamMedium
+Kit.story = Enum.Font.Merriweather
 
 type Props = { [string]: any }
 
@@ -82,6 +83,35 @@ function Kit.box(props: Props, children: { Instance }?): Frame
 	return new("Frame", props, children)
 end
 
+-- A soft light from above, for windows and cards.
+function Kit.shine(): UIGradient
+	return new("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.35, rgb(236, 228, 250)),
+			ColorSequenceKeypoint.new(1, rgb(176, 160, 214)),
+		}),
+	})
+end
+
+-- The coloured strip along the top of a window, with a few bubbles in the corner.
+function Kit.banner(title: string, color: Color3): Frame
+	local strip = Kit.box({ BackgroundColor3 = color, Size = UDim2.new(1, 0, 0, 62) }, {
+		Kit.corner(26),
+		Kit.box({ BackgroundColor3 = color, Position = UDim2.new(0, 0, 1, -26), Size = UDim2.new(1, 0, 0, 26) }),
+		Kit.box({ BackgroundColor3 = Kit.color.ink, BackgroundTransparency = 0.72, Position = UDim2.new(0, 0, 1, -5), Size = UDim2.new(1, 0, 0, 5), ZIndex = 2 }),
+		Kit.outlined({ Text = title, TextSize = 34, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(26, 0), Size = UDim2.new(1, -240, 1, 0), ZIndex = 2 }),
+	})
+	for _, dot in { { 96, 30, 18 }, { 132, 14, 11 }, { 156, 38, 14 }, { 190, 22, 8 } } do
+		Kit.box(
+			{ BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, Position = UDim2.new(1, -dot[1], 0, dot[2] - dot[3] / 2), Size = UDim2.fromOffset(dot[3], dot[3]), Parent = strip },
+			{ Kit.corner(20) }
+		)
+	end
+	return strip
+end
+
 -- Heading text by default; pass Font = Kit.body for longer copy.
 function Kit.text(props: Props, children: { Instance }?): TextLabel
 	props.BackgroundTransparency = 1
@@ -120,9 +150,10 @@ function Kit.button(props: Props, onClick: () -> (), children: { Instance }?): T
 		Rotation = 90,
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.78, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.8, rgb(206, 196, 224)),
-			ColorSequenceKeypoint.new(1, rgb(206, 196, 224)),
+			ColorSequenceKeypoint.new(0.5, rgb(240, 236, 250)),
+			ColorSequenceKeypoint.new(0.8, rgb(228, 220, 242)),
+			ColorSequenceKeypoint.new(0.82, rgb(192, 178, 216)),
+			ColorSequenceKeypoint.new(1, rgb(192, 178, 216)),
 		}),
 		Parent = button,
 	})
@@ -201,6 +232,57 @@ end
 function Kit.icon(name: string, props: Props): ViewportFrame
 	local rig = Rig.fromSpecs(Icons[name], "none", name, {})
 	return picture(rig, props, math.rad(12), math.rad(10), Vector3.new(-2.3, -2.3, -1), Vector3.new(2.3, 2.3, 1))
+end
+
+-- Small pictures of a portal and an aura in given colours, for the shop.
+local function specs(build: ((shape: string, pos: Vector3, size: Vector3, color: Color3, turn: number, glow: boolean) -> ()) -> ()): { any }
+	local list = {}
+	build(function(shape, pos, size, color, turn, glow)
+		table.insert(list, { shape = shape, pos = pos, size = size, rot = Vector3.new(0, 0, turn), color = color, tag = nil, pivot = nil, stage = 1, glow = glow, keep = true, clear = 0 })
+	end)
+	return list
+end
+
+function Kit.portal(colors: { Color3 }, props: Props): ViewportFrame
+	local rig = Rig.fromSpecs(
+		specs(function(add)
+			for i = 1, 14 do
+				local a = i / 14 * 2 * math.pi
+				local color = colors[(i // 2) % #colors + 1]
+				add(
+					"box",
+					Vector3.new(math.cos(a) * 1.75, math.sin(a) * 1.75, 0),
+					Vector3.new(0.84, 0.5, 0.7),
+					if i % 2 == 0 then color else color:Lerp(Kit.color.ink, 0.45),
+					math.deg(a) + 90,
+					i % 2 == 0
+				)
+			end
+			add("ball", Vector3.new(0, 0, 0.1), Vector3.new(3.2, 3.2, 0.3), colors[1], 0, true)
+			add("ball", Vector3.new(0.1, 0.1, -0.1), Vector3.new(2, 2, 0.3), colors[2 % #colors + 1]:Lerp(Color3.new(1, 1, 1), 0.2), 0, true)
+			add("ball", Vector3.new(0, 0.1, -0.3), Vector3.new(0.9, 0.9, 0.3), Color3.new(1, 1, 1), 0, true)
+		end),
+		"none",
+		"portal",
+		{}
+	)
+	return picture(rig, props, math.rad(12), math.rad(6), Vector3.new(-2.2, -2.2, -1), Vector3.new(2.2, 2.2, 1))
+end
+
+function Kit.sparkles(colors: { Color3 }, props: Props): ViewportFrame
+	local rig = Rig.fromSpecs(
+		specs(function(add)
+			for i = 1, 16 do
+				local a, d = i * 2.4, 0.5 + i * 0.1
+				local size = 0.24 + i % 3 * 0.16
+				add("box", Vector3.new(math.cos(a) * d, math.sin(a) * d, 0), Vector3.new(size, size, 0.1), colors[i % #colors + 1], 45, true)
+			end
+		end),
+		"none",
+		"aura",
+		{}
+	)
+	return picture(rig, props, 0, 0, Vector3.new(-2.2, -2.2, -1), Vector3.new(2.2, 2.2, 1))
 end
 
 -- A bar that fills from the left. Returns the frame and a setter from 0 to 1.

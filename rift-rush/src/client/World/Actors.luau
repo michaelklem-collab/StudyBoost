@@ -36,10 +36,10 @@ local frame = 0
 local FAR = 300
 local MID = 95
 
-export type Options = { mut: string?, stage: number?, scale: number?, yaw: number?, speed: number?, from: number? }
+export type Options = { mut: string?, stage: number?, scale: number?, yaw: number?, speed: number?, from: number?, hat: string? }
 
 function Actors.add(id: string, pos: Vector3, options: Options): Actor
-	local rig = Rig.build(id, { mut = options.mut, stage = options.stage })
+	local rig = Rig.build(id, { mut = options.mut, stage = options.stage, hat = options.hat })
 	local size = rig.scale * (options.scale or 1)
 	local actor: Actor = {
 		rig = rig,

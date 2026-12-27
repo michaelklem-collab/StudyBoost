@@ -50,6 +50,7 @@ export type Member = {
 	distrustUntil: number,
 	trail: { { t: number, pos: Vector3 } },
 	events: number,
+	page: Vector3?, -- where this player's journal page is waiting
 }
 
 export type Critter = {
@@ -500,7 +501,9 @@ function Core.stepCritters(rift: Rift, dt: number)
 					goal = center + offset.Unit * (islet.radius - 3)
 				end
 				critter.goal = Vector3.new(goal.X, center.Y, goal.Z)
-			elseif not critter.goal and now > critter.waitUntil then
+			elseif not critter.goal and now > critter.waitUntil and not rift.tutorial then
+				-- In the first minute nobody wanders off: the new friend waits to be met,
+				-- skips away when booped, and waits again.
 				critter.goal = Core.spotOn(rift, islet)
 			end
 			local goal = critter.goal

@@ -16,9 +16,15 @@
       "$properties": {
         "Ambient": [0.47, 0.43, 0.6],
         "OutdoorAmbient": [0.55, 0.52, 0.68],
-        "Brightness": 2.4,
+        "Brightness": 2.6,
         "ClockTime": 14,
-        "GlobalShadows": true
+        "GlobalShadows": true,
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": false,
+        "EnvironmentDiffuseScale": 0.7,
+        "EnvironmentSpecularScale": 0.5,
+        "ShadowSoftness": 0.35,
+        "ExposureCompensation": 0.1
       }
     },
     "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },

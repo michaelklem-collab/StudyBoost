@@ -41,7 +41,32 @@ local function add(pickup: Types.Pickup)
 	}
 end
 
+-- The journal page, turning in a column of gold light.
+local page: { at: Vector3, sheet: Part, seal: Part, beam: Part }? = nil
+
+local function dropPage()
+	if page then
+		page.sheet:Destroy()
+		page.seal:Destroy()
+		page.beam:Destroy()
+		page = nil
+	end
+end
+
+local function layPage(at: Vector3)
+	local gold = Color3.fromRGB(255, 220, 120)
+	local beam = Fx.part(Vector3.new(44, 1.6, 1.6), CFrame.new(at + Vector3.new(0, 20, 0)) * CFrame.Angles(0, 0, math.pi / 2), gold, true, Enum.PartType.Cylinder)
+	beam.Transparency = 0.72
+	page = {
+		at = at,
+		sheet = Fx.part(Vector3.new(1.9, 2.5, 0.16), CFrame.new(at), Color3.fromRGB(255, 244, 214)),
+		seal = Fx.part(Vector3.new(0.3, 0.8, 0.8), CFrame.new(at), gold, true, Enum.PartType.Cylinder),
+		beam = beam,
+	}
+end
+
 function Loot.clear()
+	dropPage()
 	for _, item in items do
 		item.part:Destroy()
 	end
@@ -52,6 +77,9 @@ function Loot.joined(data: any)
 	Loot.clear()
 	for _, pickup in data.pickups do
 		add(pickup)
+	end
+	if data.page then
+		layPage(data.page)
 	end
 	Loot.carried:fire(0, 0)
 end
@@ -94,12 +122,25 @@ function Loot.step(dt: number)
 			end
 		end
 	end
+	if page then
+		local base = CFrame.new(page.at + Vector3.new(0, math.sin(clock * 1.8) * 0.5, 0)) * CFrame.Angles(0, clock * 1.3, 0.12)
+		table.insert(parts, page.sheet)
+		table.insert(frames, base)
+		table.insert(parts, page.seal)
+		table.insert(frames, base * CFrame.new(0, -0.6, 0) * CFrame.Angles(0, math.pi / 2, 0))
+	end
 	if #parts > 0 then
 		Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
 function Loot.start()
+	Net.event("Page").OnClientEvent:Connect(function()
+		if page then
+			Fx.burst(page.at, Color3.fromRGB(255, 226, 140), 40, 22)
+			dropPage()
+		end
+	end)
 	Net.event("Pickups").OnClientEvent:Connect(function(pickups: { Types.Pickup })
 		if State.rift then
 			for _, pickup in pickups do

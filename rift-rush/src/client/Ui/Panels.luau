@@ -1,6 +1,9 @@
 --!strict
 -- One window at a time, in the middle of the screen, with a big close button.
 
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+
 local Kit = require(script.Parent.Kit)
 local Screen = require(script.Parent.Screen)
 
@@ -9,6 +12,7 @@ local Panels = {}
 type Build = (Frame, any) -> (() -> ())?
 local builders: { [string]: { title: string, color: Color3, build: Build } } = {}
 local layer: Frame
+local blur: BlurEffect
 local window: Frame? = nil
 local cleanup: (() -> ())? = nil
 Panels.open = nil :: string?
@@ -27,6 +31,7 @@ function Panels.close()
 		window = nil
 	end
 	Panels.open = nil
+	TweenService:Create(blur, TweenInfo.new(0.2), { Size = 0 }):Play()
 end
 
 -- `arg` is handed to the panel, e.g. which creature to show first.
@@ -46,11 +51,8 @@ function Panels.show(name: string, arg: any?)
 	}, {
 		Kit.corner(26),
 		Kit.stroke(5),
-		Kit.box({ BackgroundColor3 = panel.color, Size = UDim2.new(1, 0, 0, 62) }, {
-			Kit.corner(26),
-			Kit.box({ BackgroundColor3 = panel.color, Position = UDim2.new(0, 0, 1, -26), Size = UDim2.new(1, 0, 0, 26) }),
-			Kit.outlined({ Text = panel.title, TextSize = 34, Position = UDim2.fromOffset(26, 0), Size = UDim2.new(1, -120, 1, 0), ZIndex = 2 }),
-		}),
+		Kit.shine(),
+		Kit.banner(panel.title, panel.color),
 		Kit.button({
 			Text = "X",
 			TextSize = 30,
@@ -63,6 +65,10 @@ function Panels.show(name: string, arg: any?)
 		}, Panels.close),
 		body,
 	})
+	-- It pops in, and the world goes soft behind it.
+	local pop = Kit.new("UIScale", { Name = "Pop", Scale = 0.86, Parent = window })
+	TweenService:Create(pop, TweenInfo.new(0.24, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	TweenService:Create(blur, TweenInfo.new(0.2), { Size = 14 }):Play()
 	cleanup = panel.build(body, arg)
 end
 
@@ -76,6 +82,7 @@ end
 
 function Panels.start()
 	layer = Screen.layer("Panels", 5)
+	blur = Kit.new("BlurEffect", { Size = 0, Parent = Lighting })
 end
 
 return Panels

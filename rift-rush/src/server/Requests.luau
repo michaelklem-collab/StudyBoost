@@ -19,6 +19,10 @@ local Characters = require(Services.Characters)
 local Islands = require(Services.Islands)
 local Rifts = require(Services.Rifts)
 local Store = require(Services.Store)
+local Haven = require(Services.Haven)
+local Trades = require(Services.Trades)
+local Ferry = require(Services.Ferry)
+local Swap = require(Shared.Lib.Swap)
 local Analytics = require(Services.Analytics)
 
 local Requests = {}
@@ -35,8 +39,37 @@ end
 local function whole(value: any): boolean
 	return number(value) and value % 1 == 0
 end
+-- User ids passed a billion long ago, so they need more room than other numbers.
+local function person(value: any): boolean
+	return type(value) == "number" and value % 1 == 0 and math.abs(value) < 2 ^ 53
+end
 local function flag(value: any): boolean
 	return type(value) == "boolean"
+end
+
+-- A list of creatures, as sent for a trade or a stall: only ids we know, nothing extra.
+local function creatureList(value: any): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for key, ref in value do
+		count += 1
+		if count > Swap.SLOTS or type(key) ~= "number" or type(ref) ~= "table" then
+			return false
+		elseif not text(ref.id) or not text(ref.mut) or not Creatures.byId[ref.id] then
+			return false
+		end
+	end
+	return count == #value
+end
+-- Copies out only the two fields we use.
+local function clean(list: { any }): { Types.CreatureRef }
+	local copy = {}
+	for i, ref in list do
+		copy[i] = { id = ref.id, mut = ref.mut }
+	end
+	return copy
 end
 
 -- A bucket of calls that refills over time, one per player per message.
@@ -122,9 +155,17 @@ function Requests.start()
 	end)
 
 	on("StartRift", 1, { text, whole }, function(player, world, depth)
+		if player:GetAttribute("Trading") then
+			return "Finish your trade first"
+		end
 		return Rifts.start(player, world, depth)
 	end)
-	on("JoinRift", 1, { whole }, Rifts.join)
+	on("JoinRift", 1, { whole }, function(player, id)
+		if player:GetAttribute("Trading") then
+			return "Finish your trade first"
+		end
+		return Rifts.join(player, id)
+	end)
 	on("UseBoost", 2, { text }, Rifts.useBoost)
 
 	on("Evolve", 3, { text }, evolve)
@@ -162,12 +203,14 @@ function Requests.start()
 		return Missions.claimBonus(player)
 	end)
 
-	on("Visit", 0.5, { whole }, function(player, userId)
+	on("Visit", 0.5, { person }, function(player, userId)
 		local host = Players:GetPlayerByUserId(userId)
 		if not host or not Data.get(host) then
 			return "They aren't here right now"
 		elseif Rifts.of(player) then
 			return "Escape the rift first"
+		elseif player:GetAttribute("Trading") then
+			return "Finish your trade first"
 		end
 		if host ~= player then
 			Missions.progress(player, "visit", 1)
@@ -177,9 +220,34 @@ function Requests.start()
 		return nil
 	end)
 
+	on("GoHaven", 0.5, {}, function(player)
+		if Rifts.of(player) then
+			return "Escape the rift first"
+		elseif player:GetAttribute("Trading") then
+			return "Finish your trade first"
+		end
+		task.spawn(Characters.teleport, player, Haven.spawnFrame())
+		return nil
+	end)
+	on("TakeNote", 3, { whole }, Haven.takeNote)
+	on("ClaimStall", 1, { whole }, Haven.claimStall)
+	on("LeaveStall", 1, {}, Haven.leaveStall)
+	on("SetStall", 2, { creatureList, text }, function(player, goods, wish)
+		return Haven.setStall(player, clean(goods), wish)
+	end)
+
+	on("TradeAsk", 1, { person }, Trades.ask)
+	on("TradeAnswer", 2, { person, flag }, Trades.answer)
+	on("TradeOffer", 5, { creatureList }, function(player, offer)
+		return Trades.offer(player, clean(offer))
+	end)
+	on("TradeReady", 3, { flag, whole }, Trades.ready)
+	on("TradeCancel", 2, {}, Trades.cancel)
+	on("Travel", 0.5, {}, Ferry.travel)
+
 	on("SetSetting", 5, { text, flag }, function(player, key, value)
 		local profile = Data.get(player) :: Types.Profile
-		if key ~= "music" and key ~= "sfx" and key ~= "lowfx" then
+		if key ~= "music" and key ~= "sfx" and key ~= "lowfx" and key ~= "trades" then
 			return "No such setting"
 		end
 		(profile.settings :: any)[key] = value

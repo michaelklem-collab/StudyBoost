@@ -24,6 +24,7 @@ export type Layout = {
 	secret: number?,
 	spawn: Vector3,
 	gate: Vector3,
+	friend: Vector3, -- where the tutorial's first creature waits
 	gates: { Vector3 }, -- where the exit can move to
 }
 
@@ -55,6 +56,7 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 		secret = nil,
 		spawn = Vector3.new(0, 0, 24),
 		gate = Vector3.new(0, 0, -14),
+		friend = Vector3.new(0, 0, 3),
 		gates = {},
 	}
 	-- Spots already used on each islet, so props and pads don't sit on each other.
@@ -198,6 +200,7 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 	reserve(hub.id, layout.gate, 9)
 
 	if tutorial then
+		reserve(hub.id, layout.friend, 7)
 		local grove = attach("grove", hub, -math.pi / 2, 22, NumberRange.new(0, 2))
 		ring(hub, 22, 10)
 		ring(grove, 12, 6)
@@ -302,11 +305,14 @@ function MapLayout.generate(seed: number, tutorial: boolean?): Layout
 			scatter(islet, "fern", 4, 2.2, 0.8, 1.4)
 			scatter(islet, "flowers", 3, 2, 0.8, 1.2)
 			scatter(islet, "rock", 2, 3, 0.7, 1.3)
+			scatter(islet, if rng:NextNumber() < 0.5 then "ruin" else "crystals", 1, 3.4, 0.8, 1.15)
+			scatter(islet, "blossom", rng:NextInteger(0, 1), 5, 0.8, 1.1)
 		elseif islet.kind == "secret" then
 			scatter(islet, "lantern", 3, 1.5, 1, 1.3)
 			scatter(islet, "flowers", 4, 2, 0.8, 1.2)
 		elseif islet.kind == "temple" then
 			scatter(islet, "lantern", 4, 1.5, 1.2, 1.5)
+			scatter(islet, "ruin", 3, 3.2, 1, 1.3)
 			scatter(islet, "fern", 5, 2.2, 0.8, 1.2)
 		end
 	end

@@ -108,6 +108,44 @@ local function wearTrail(player: Player, id: string)
 	trail.Parent = root
 end
 
+-- Little lights around a player, if they wear them.
+local AURAS: { [string]: { texture: string, rate: number, size: number, rise: number, life: number, spin: number } } = {
+	petals = { texture = "rbxasset://textures/particles/sparkles_main.dds", rate = 9, size = 0.6, rise = -1.5, life = 2, spin = 120 },
+	bubbles = { texture = "rbxasset://textures/particles/sparkles_main.dds", rate = 8, size = 0.8, rise = 3, life = 1.6, spin = 0 },
+	fireflies = { texture = "rbxasset://textures/particles/sparkles_main.dds", rate = 7, size = 0.45, rise = 0.6, life = 2.4, spin = 0 },
+	starlight = { texture = "rbxasset://textures/particles/sparkles_main.dds", rate = 14, size = 0.8, rise = 1.4, life = 1.5, spin = 90 },
+	hearts = { texture = "rbxasset://textures/particles/sparkles_main.dds", rate = 9, size = 0.7, rise = 2.2, life = 1.5, spin = 0 },
+}
+
+local function wearAura(player: Player, id: string)
+	local root = Characters.root(player)
+	if not root then
+		return
+	end
+	local old = root:FindFirstChild("RiftAura")
+	if old then
+		old:Destroy()
+	end
+	local cosmetic, look = Shop.byId[id], AURAS[id]
+	if not cosmetic or not look then
+		return
+	end
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "RiftAura"
+	emitter.Texture = look.texture
+	emitter.Color = ColorSequence.new(cosmetic.colors[1], cosmetic.colors[2])
+	emitter.LightEmission = 0.7
+	emitter.Rate = look.rate
+	emitter.Lifetime = NumberRange.new(look.life * 0.7, look.life)
+	emitter.Speed = NumberRange.new(0.6, 1.6)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, look.rise, 0)
+	emitter.RotSpeed = NumberRange.new(-look.spin, look.spin)
+	emitter.Shape = Enum.ParticleEmitterShape.Sphere
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.25, look.size), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Parent = root
+end
+
 local function spawnCharacter(player: Player)
 	if not player.Parent or not Data.get(player) then
 		return
@@ -144,8 +182,9 @@ function Characters.publish(player: Player)
 		return
 	end
 	local entry = profile.creatures[profile.companion.id]
-	player:SetAttribute("Companion", `{profile.companion.id}:{profile.companion.mut}:{if entry then entry.stage else 1}`)
+	player:SetAttribute("Companion", `{profile.companion.id}:{profile.companion.mut}:{if entry then entry.stage else 1}:{profile.equipped.hat}`)
 	wearTrail(player, profile.equipped.trail)
+	wearAura(player, profile.equipped.aura)
 	player:SetAttribute("Title", profile.equipped.title)
 	player:SetAttribute("Level", profile.level)
 end

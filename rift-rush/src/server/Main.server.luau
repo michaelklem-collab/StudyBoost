@@ -10,10 +10,14 @@ Net.setup()
 local Server = script.Parent
 local Data = require(Server.Services.Data)
 local Missions = require(Server.Services.Missions)
+local Rewards = require(Server.Services.Rewards)
 local Characters = require(Server.Services.Characters)
 local Islands = require(Server.Services.Islands)
 local Rifts = require(Server.Services.Rifts)
 local Store = require(Server.Services.Store)
+local Haven = require(Server.Services.Haven)
+local Trades = require(Server.Services.Trades)
+local Ferry = require(Server.Services.Ferry)
 local Analytics = require(Server.Services.Analytics)
 local Requests = require(Server.Requests)
 
@@ -50,6 +54,7 @@ end
 
 Data.loaded:connect(function(player, profile)
 	Missions.refresh(player, profile)
+	Rewards.welcome(player, {}) -- a trade settled while they were away may have earned something
 	Islands.add(player, profile)
 	Characters.publish(player)
 	greet(player)
@@ -59,6 +64,7 @@ Data.loaded:connect(function(player, profile)
 end)
 
 Data.leaving:connect(function(player)
+	Trades.leaving(player)
 	Rifts.leaving(player)
 	Islands.remove(player)
 	ready[player] = nil
@@ -66,6 +72,13 @@ end)
 
 Characters.start()
 Islands.start()
+Haven.start()
+Ferry.start()
+-- On a trading server everybody lives in town.
+Characters.home = function(player: Player): CFrame
+	local profile = Data.get(player)
+	return if Ferry.isMarket() and profile and profile.tutorial > 0 then Haven.spawnFrame() else Islands.spawnFrame(player)
+end
 Rifts.init()
 Store.start()
 Requests.start()

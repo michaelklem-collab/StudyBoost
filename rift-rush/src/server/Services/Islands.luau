@@ -13,6 +13,7 @@ local Types = require(Shared.Types)
 local Game = require(Shared.Config.Game)
 local Config = require(Shared.Config.Islands)
 local Creatures = require(Shared.Config.Creatures)
+local Haven = require(Shared.Config.Haven)
 local Shop = require(Shared.Config.Shop)
 local Formulas = require(Shared.Lib.Formulas)
 local Scenery = require(Shared.Lib.Scenery)
@@ -31,7 +32,8 @@ local infoFolder: Folder
 
 -- Decorations keep clear of the fixed furniture.
 local PORTAL, SPAWN, JAR, GIFT = Config.spots.portal, Config.spots.spawn, Config.spots.jar, Config.spots.gift
-local KEEP_CLEAR = { { PORTAL, 9 }, { SPAWN, 5 }, { JAR, 4 }, { GIFT, 4 } }
+local HOUSE, SKY = Config.spots.house, Config.spots.sky
+local KEEP_CLEAR = { { PORTAL, 9 }, { SPAWN, 5 }, { JAR, 4 }, { GIFT, 4 }, { HOUSE, 10 }, { SKY, 5 } }
 
 local function centerOf(slot: number): CFrame
 	local count = math.max(12, Players.MaxPlayers + 1)
@@ -79,12 +81,51 @@ local function buildBase(island: Island, profile: Types.Profile)
 	local gift = Scenery.chest(island.base, island.center * CFrame.new(GIFT) * CFrame.Angles(0, math.pi, 0), false)
 	gift.Name = "Gift"
 
+	-- Your cottage, looking across the lawn, with a path to the door.
+	local house = island.center * CFrame.new(HOUSE) * CFrame.Angles(0, math.rad(-122), 0)
+	local tier = profile.island.tier
+	Scenery.cottage(island.base, house, tier)
+	Scenery.path(island.base, house * CFrame.new(0, 0, -6), (island.center * CFrame.new(-3, 0, 10)).Position)
+	Scenery.board(island.base, house * CFrame.new(5.4, 2.6, -7), Vector3.new(4.6, 1.7, 0.3), island.owner.DisplayName)
+	for _, x in { -1.8, 1.8 } do
+		Scenery.part(island.base, Vector3.new(0.3, 2.6, 0.3), house * CFrame.new(5.4 + x, 1.3, -6.8), Scenery.colors.bark, { mat = Enum.Material.Wood, solid = false })
+	end
+
+	-- The pad to Skyhaven, with a lantern either side so it's easy to spot.
+	local sky = island.center * CFrame.new(SKY)
+	Scenery.launchPad(island.base, sky, Haven.landing(island.center.Position), false)
+	Scenery.board(island.base, sky * CFrame.new(0, 5.4, 4.6), Vector3.new(6, 1.6, 0.3), "Skyhaven", Color3.fromRGB(110, 80, 190), Color3.new(1, 1, 1))
+	for _, x in { -2.6, 2.6 } do
+		Scenery.part(island.base, Vector3.new(0.4, 5.6, 0.4), sky * CFrame.new(x, 2.8, 4.8), Scenery.colors.barkDark, { mat = Enum.Material.Wood, solid = false })
+	end
+
+	-- A stream off the back edge, a tree or two, lamps by the portal, and a fence.
+	local back = island.center * CFrame.Angles(0, math.rad(152), 0) * CFrame.new(0, 0, -radius)
+	Scenery.falls(island.base, back, 5, 26)
+	for i, spot in { { 196, "tree" }, { 122, "blossom" }, { 236, "tree" }, { 66, "palm" } } do
+		if i <= tier + 1 then
+			local kind = spot[2] :: string
+			Scenery.props[kind](island.base, island.center * CFrame.Angles(0, math.rad(spot[1] :: number), 0) * CFrame.new(0, 0, 6 - radius), 0.95 + i * 0.06)
+		end
+	end
+	for _, x in { -8.5, 8.5 } do
+		Scenery.props.lantern(island.base, island.center * CFrame.new(x, 0, PORTAL.Z + 5) * CFrame.Angles(0, if x < 0 then -math.pi / 2 else math.pi / 2, 0), 1)
+	end
+	if tier >= 2 then
+		Scenery.fence(island.base, island.center, radius - 1.6, math.rad(-62), math.rad(-14))
+		Scenery.fence(island.base, island.center, radius - 1.6, math.rad(194), math.rad(242))
+	end
+
 	-- A few plants round the rim so a new island never looks bare.
 	local rng = Random.new(island.slot * 31 + profile.island.tier)
 	for i = 1, 7 + profile.island.tier * 3 do
 		local a = (i / (7 + profile.island.tier * 3)) * 2 * math.pi
 		local at = Vector3.new(math.cos(a), 0, math.sin(a)) * (radius - 3)
-		if (at - PORTAL).Magnitude > 12 then
+		local clear = true
+		for _, zone in KEEP_CLEAR do
+			clear = clear and (at - (zone[1] :: Vector3)).Magnitude > (zone[2] :: number) + 2
+		end
+		if clear then
 			local kind = if i % 3 == 0 then "flowers" else "fern"
 			Scenery.props[kind](island.base, island.center * CFrame.new(at) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), rng:NextNumber(0.9, 1.3))
 		end

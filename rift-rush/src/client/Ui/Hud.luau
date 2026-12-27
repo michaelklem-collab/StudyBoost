@@ -16,9 +16,11 @@ local Formulas = require(Shared.Lib.Formulas)
 local World = script.Parent.Parent.World
 local EventFx = require(World.EventFx)
 local Loot = require(World.Loot)
+local Ambience = require(World.Ambience)
 local Folk = require(World.Folk)
 local State = require(script.Parent.Parent.State)
 local Kit = require(script.Parent.Kit)
+local Journal = require(script.Parent.Journal)
 local Panels = require(script.Parent.Panels)
 local Screen = require(script.Parent.Screen)
 
@@ -105,6 +107,33 @@ local function buildHome()
 	missions.Parent = homeBar
 	parts.missionBadge = badge(missions)
 	menuButton("More", "more", "More", Kit.color.grey, 5).Parent = homeBar
+
+	-- Places to go, top right.
+	parts.places = Kit.box({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), Size = UDim2.fromOffset(240, 100), Parent = layer }, {
+		Kit.list(Enum.FillDirection.Horizontal, 12, Enum.HorizontalAlignment.Right),
+	})
+	local journal = menuButton("Journal", "journal", "Journal", Color3.fromRGB(196, 118, 72), 1)
+	journal.Size = UDim2.fromOffset(108, 98)
+	journal.Parent = parts.places
+	local unread = badge(journal)
+	Journal.unread:connect(function(waiting)
+		unread.Visible = waiting
+	end)
+	parts.haven = Kit.button({ Name = "Skyhaven", BackgroundColor3 = Kit.color.sky, Size = UDim2.fromOffset(118, 98), LayoutOrder = 2, Radius = 22, Parent = parts.places }, function()
+		if State.ask("GoHaven") then
+			Panels.close()
+		end
+	end, {
+		Kit.icon("haven", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(66, 66) }),
+		Kit.outlined({
+			Text = "Skyhaven",
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -5),
+			Size = UDim2.new(1, 0, 0, 26),
+		}),
+	})
 
 	backHome = Kit.button({
 		Text = "Back to my island",
@@ -306,6 +335,7 @@ local function refreshMode()
 	local learning = profile == nil or profile.tutorial == 0
 	homeBar.Visible = not inRift and not learning and not Hud.building
 	stats.Visible = not inRift and profile ~= nil
+	parts.places.Visible = homeBar.Visible
 	rift.Visible = inRift
 	parts.snacks.Visible = inRift and not (State.rift and State.rift.tutorial)
 end
@@ -334,6 +364,7 @@ function Hud.step()
 	end
 	if boop then
 		backHome.Visible = not State.rift and State.profile ~= nil and State.profile.tutorial > 0 and not Folk.atHome()
+		parts.haven.Visible = not Ambience.inHaven()
 	end
 end
 

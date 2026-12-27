@@ -19,6 +19,7 @@ local Data = require(Services.Data)
 local Rewards = require(Services.Rewards)
 local Missions = require(Services.Missions)
 local Characters = require(Services.Characters)
+local Story = require(Services.Story)
 local Analytics = require(Services.Analytics)
 local Scenery = require(Shared.Lib.Scenery)
 local Core = require(script.Parent.Core)
@@ -106,6 +107,34 @@ function Rift.create(id: number, slot: number, seed: number, worldId: string, de
 			Scenery.drum(rift.isletModels[temple.id], CFrame.new(origin + drum), i)
 		end
 	end
+	-- One stream per larger islet, pouring off wherever nothing else meets the edge.
+	for _, islet in layout.islets do
+		if islet.kind == "hub" or islet.kind == "grove" then
+			local best, room = 0, -1
+			for i = 0, 15 do
+				local a = i / 16 * 2 * math.pi
+				local rim = islet.pos + Vector3.new(math.cos(a), 0, math.sin(a)) * (islet.radius - 3)
+				local nearest = math.huge
+				for _, bridge in layout.bridges do
+					nearest = math.min(nearest, (bridge.a - rim).Magnitude, (bridge.b - rim).Magnitude)
+				end
+				for _, pad in layout.pads do
+					nearest = math.min(nearest, (pad.from - rim).Magnitude)
+				end
+				for _, prop in layout.props do
+					nearest = math.min(nearest, (prop.pos - rim).Magnitude)
+				end
+				if nearest > room then
+					best, room = a, nearest
+				end
+			end
+			if room > 8 then
+				local out = Vector3.new(math.cos(best), 0, math.sin(best))
+				local rim = origin + islet.pos + out * islet.radius
+				Scenery.falls(rift.isletModels[islet.id], CFrame.lookAt(rim, rim + out), 4.4, 30)
+			end
+		end
+	end
 	Core.gateModel(rift, layout.gate)
 	model.Parent = Workspace
 
@@ -115,9 +144,8 @@ function Rift.create(id: number, slot: number, seed: number, worldId: string, de
 	end
 	Core.addLoot(rift, loot)
 	if tutorial then
-		-- The silhouette on the portal, waiting where they'll see it.
-		local grove = layout.islets[2]
-		Core.addCritter(rift, { kind = "wild", creature = "moonmoth", islet = grove.id, pos = origin + grove.pos })
+		-- The silhouette on the portal, straight ahead with nothing to cross on the way.
+		Core.addCritter(rift, { kind = "wild", creature = "moonmoth", islet = layout.islets[1].id, pos = origin + layout.friend })
 	end
 	return rift
 end
@@ -145,7 +173,12 @@ function Rift.join(rift: Core.Rift, player: Player)
 		distrustUntil = 0,
 		trail = {},
 		events = 0,
+		page = nil,
 	}
+	-- The next page of the journal is somewhere out there, for this player only.
+	if not rift.tutorial and Story.next(player) and #rift.layout.gates > 0 then
+		member.page = rift.origin + rift.layout.gates[rift.rng:NextInteger(1, #rift.layout.gates)] + Vector3.new(0, 3.5, 0)
+	end
 	rift.members[player] = member
 	rift.everJoined += 1
 	player:SetAttribute("Rift", rift.id)
@@ -184,6 +217,7 @@ function Rift.join(rift: Core.Rift, player: Player)
 		modifier = rift.modifier.id,
 		critters = critters,
 		pickups = pickups,
+		page = member.page,
 		event = if event then { id = event.id, endsAt = event.endsAt, payload = event.payload } else nil,
 	})
 	rift.nextStateAt = 0
@@ -263,6 +297,7 @@ function Rift.leave(rift: Core.Rift, player: Player, how: string)
 	if rift.tutorial and profile.tutorial == 0 and how ~= "left" then
 		profile.tutorial = 1
 		Data.push(player, "tutorial")
+		Story.found(player) -- the first page is on us
 		Analytics.onboarding(player, "Escaped")
 	end
 
@@ -437,6 +472,10 @@ local function stepMember(rift: Core.Rift, player: Player, member: Core.Member, 
 		end
 		if #taken > 0 then
 			Core.sendCarried(member, taken)
+		end
+		if member.page and (member.page - pos).Magnitude < Game.PickupRadius + 1 then
+			member.page = nil
+			Story.found(player)
 		end
 	end
 

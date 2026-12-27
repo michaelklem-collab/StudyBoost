@@ -5,6 +5,11 @@
 --   * One server owns a profile at a time (a lock inside the record). Two servers can
 --     never write over each other, which is also what stops item duplication.
 --   * Every write goes through UpdateAsync and re-checks the lock.
+--   * A trade touches two saves, which can't be written as one. So each trade has one
+--     small record of its own in a second store, written exactly once: either "done" or
+--     "void". Both saves are marked before that record is written and settled after it.
+--     Whatever crashes in between, the next load reads the record and finishes the job
+--     the same way for both players, so nothing is ever copied or lost.
 --   * If a profile can't be loaded the player is asked to rejoin. They never play on
 --     a blank profile that could then overwrite the real one.
 
@@ -19,8 +24,10 @@ local Types = require(Shared.Types)
 local Net = require(Shared.Net)
 local Creatures = require(Shared.Config.Creatures)
 local Signal = require(Shared.Lib.Signal)
+local Swap = require(Shared.Lib.Swap)
 
 local STORE = "RiftRush_Players_v1"
+local LEDGER = "RiftRush_Trades_v1"
 local VERSION = 1
 local AUTOSAVE = 90
 local LOCK_STALE = 240 -- a lock this old belongs to a server that died
@@ -28,6 +35,8 @@ local LOCK_TRIES = 8
 local LOCK_WAIT = 4
 
 type Record = { lock: { job: string, at: number }?, data: any }
+-- One trade, decided once. A void one has no other fields.
+export type Deal = { void: boolean?, a: number?, b: number?, giveA: { Types.CreatureRef }?, giveB: { Types.CreatureRef }? }
 type Session = { profile: Types.Profile, lost: boolean, saving: boolean }
 
 local Data = {}
@@ -37,6 +46,8 @@ Data.leaving = Signal.new() :: Signal.Signal<Player, Types.Profile>
 local sessions: { [Player]: Session } = {}
 local job = HttpService:GenerateGUID(false)
 local store: DataStore? = nil
+local ledger: DataStore? = nil
+local memoryLedger: { [string]: Deal } = {}
 -- Players whose last save here is still being written. If they rejoin this same server,
 -- the new session waits for it.
 local closing: { [number]: boolean } = {}
@@ -55,15 +66,16 @@ local function template(now: number): Types.Profile
 		companion = { id = "blobble", mut = "none" },
 		display = { { id = "blobble", mut = "none" } },
 		island = { tier = 1, theme = "sunny", deco = {}, jarAt = now },
-		owned = { deco = {}, theme = { sunny = true }, trail = {}, portal = {}, title = {} },
-		equipped = { trail = "", portal = "", title = "" },
+		owned = { deco = {}, theme = { sunny = true }, trail = {}, portal = {}, title = {}, hat = {}, aura = {} },
+		equipped = { trail = "", portal = "", title = "", hat = "", aura = "" },
 		boosts = { popper = 1 },
-		daily = { day = 0, missions = {}, bonus = false },
+		daily = { day = 0, missions = {}, bonus = false, notes = {} },
 		stats = {},
 		milestones = {},
 		sinceNew = 0,
 		tutorial = 0,
-		settings = { music = true, sfx = true, lowfx = false },
+		story = { page = 0 },
+		settings = { music = true, sfx = true, lowfx = false, trades = true },
 		receipts = {},
 	}
 end
@@ -135,6 +147,48 @@ local function keyOf(player: Player): string
 	return `p_{player.UserId}`
 end
 
+-- Records what happened to a trade, unless that is already on record. Returns what the
+-- record says, which may not be what was asked for; nil means the store can't be reached.
+function Data.decide(id: string, deal: Deal, users: { number }): Deal?
+	local result: Deal? = nil
+	local ok = retry(4, `trade {id}`, function()
+		local live = ledger
+		if live then
+			live:UpdateAsync(`t_{id}`, function(old)
+				result = (old or deal) :: any
+				return result, users
+			end)
+		else
+			memoryLedger[id] = memoryLedger[id] or deal
+			result = memoryLedger[id]
+		end
+		return true
+	end)
+	return if ok then result else nil
+end
+
+-- Tidies up a record once both saves have settled it.
+function Data.forget(id: string)
+	local live = ledger
+	if live then
+		pcall(function()
+			live:RemoveAsync(`t_{id}`)
+		end)
+	else
+		memoryLedger[id] = nil
+	end
+end
+
+-- Finishes this player's side of a decided trade. Returns the species new to them.
+function Data.settle(userId: number, profile: Types.Profile, deal: Deal): { Types.CreatureRef }
+	profile.swap = nil
+	if deal.void or (deal.a ~= userId and deal.b ~= userId) then
+		return {}
+	end
+	local giveA, giveB = deal.giveA or {}, deal.giveB or {}
+	return if deal.a == userId then Swap.apply(profile, giveA, giveB) else Swap.apply(profile, giveB, giveA)
+end
+
 local function load(player: Player): Types.Profile?
 	for attempt = 1, LOCK_TRIES do
 		local found: any = nil
@@ -161,6 +215,19 @@ local function load(player: Player): Types.Profile?
 			local profile = found :: Types.Profile
 			fill(profile, template(os.time()))
 			repair(profile)
+			local swap = profile.swap
+			if swap then
+				-- The last server stopped mid-trade. If nothing was decided, nothing happened.
+				local deal = Data.decide(swap, { void = true }, { player.UserId })
+				if not deal then
+					-- Can't tell yet, so hand the save back untouched and ask them to try again.
+					sessions[player] = { profile = profile, lost = false, saving = false }
+					Data.save(player, true)
+					sessions[player] = nil
+					return nil
+				end
+				Data.settle(player.UserId, profile, deal)
+			end
 			return profile
 		end
 		if attempt < LOCK_TRIES and player.Parent then
@@ -178,6 +245,9 @@ function Data.save(player: Player, release: boolean?): boolean
 	end
 	while session.saving do
 		task.wait()
+	end
+	if sessions[player] ~= session then
+		return false -- they left meanwhile, and that save already gave up the lock
 	end
 	session.saving = true
 	local written = false
@@ -272,6 +342,7 @@ function Data.start()
 	end)
 	if ok then
 		store = result
+		ledger = DataStoreService:GetDataStore(LEDGER)
 	elseif RunService:IsStudio() then
 		warn("[Data] Studio has no DataStore access, so progress is kept in memory only.")
 	else

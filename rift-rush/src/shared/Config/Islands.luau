@@ -20,6 +20,9 @@ local spots = {
 	spawn = Vector3.new(0, 0, 12),
 	jar = Vector3.new(18, 0, -10),
 	gift = Vector3.new(-18, 0, -10),
+	-- Your cottage, and the pad that flies you to Skyhaven.
+	house = Vector3.new(-20, 0, 13),
+	sky = Vector3.new(22, 0, 14),
 }
 
 local tiers: { Tier } = {
@@ -43,6 +46,10 @@ local decos: { Deco } = {
 	{ id = "arch", name = "Finish Arch", coins = 260, radius = 5 },
 	{ id = "pond", name = "Tiny Pond", coins = 300, radius = 5 },
 	{ id = "nest", name = "Creature Nest", coins = 220, radius = 4 },
+	{ id = "blossom", name = "Blossom Tree", coins = 220, radius = 4 },
+	{ id = "crystals", name = "Song Crystals", coins = 260, radius = 2.5 },
+	{ id = "ruin", name = "Everhum Pillar", coins = 340, radius = 3 },
+	{ id = "windmill", name = "Wee Windmill", coins = 1200, radius = 4 },
 	{ id = "trophy", name = "Rift Trophy", coins = 900, radius = 3 },
 }
 

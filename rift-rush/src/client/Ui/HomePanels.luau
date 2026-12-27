@@ -1,8 +1,10 @@
 --!strict
 -- The smaller windows: island, missions, bag, friends, shop, settings.
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,6 +13,7 @@ local Boosts = require(Shared.Config.Boosts)
 local Islands = require(Shared.Config.Islands)
 local Missions = require(Shared.Config.Missions)
 local Shop = require(Shared.Config.Shop)
+local Story = require(Shared.Config.Story)
 local Formulas = require(Shared.Lib.Formulas)
 local State = require(script.Parent.Parent.State)
 local BuildMode = require(script.Parent.BuildMode)
@@ -18,6 +21,15 @@ local Kit = require(script.Parent.Kit)
 local Panels = require(script.Parent.Panels)
 
 local HomePanels = {}
+
+-- Where each reward cosmetic comes from, for its card in the shop.
+local earned: { [string]: string } = {}
+for i, chapter in Story.chapters do
+	earned[chapter.reward.id] = `Finish journal chapter {i}`
+end
+for _, milestone in Shop.milestones do
+	earned[milestone.id] = `Meet {milestone.species} species`
+end
 
 local GREEN = Color3.fromRGB(76, 190, 104)
 local ORANGE = Color3.fromRGB(255, 150, 60)
@@ -255,16 +267,16 @@ end
 -- More, bag, friends, shop, settings -----------------------------------------------------
 
 local function more(body: Frame): () -> ()
-	Kit.list(Enum.FillDirection.Horizontal, 18, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center).Parent = body
-	local entries = { { "Bag", "bag", ORANGE }, { "Friends", "friends", Kit.color.sky }, { "Shop", "shop", Kit.color.pink }, { "Settings", "settings", Kit.color.grey } }
+	Kit.list(Enum.FillDirection.Horizontal, 14, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center).Parent = body
+	local entries = { { "Trade", "trade", ORANGE }, { "Friends", "friends", Kit.color.sky }, { "Bag", "bag", GREEN }, { "Shop", "shop", Kit.color.pink }, { "Settings", "settings", Kit.color.grey } }
 	for i, entry in entries do
 		local name, icon, color = entry[1] :: string, entry[2] :: string, entry[3] :: Color3
-		Kit.button({ BackgroundColor3 = color, Size = UDim2.fromOffset(210, 260), LayoutOrder = i, Radius = 28, Parent = body }, function()
+		Kit.button({ BackgroundColor3 = color, Size = UDim2.fromOffset(174, 260), LayoutOrder = i, Radius = 28, Parent = body }, function()
 			Panels.show(name)
 		end, {
-			Kit.icon(icon, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.fromOffset(150, 150) }),
+			Kit.icon(icon, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.fromOffset(136, 136) }),
 			Kit.outlined(
-				{ Text = name, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -22), Size = UDim2.new(1, 0, 0, 40) },
+				{ Text = name, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -22), Size = UDim2.new(1, 0, 0, 40) },
 				4
 			),
 		})
@@ -374,10 +386,83 @@ local function friends(body: Frame): () -> ()
 	end
 end
 
-local function shop(body: Frame): () -> ()
-	local scroll = Kit.scroll({ Size = UDim2.new(1, 0, 1, -30), Parent = body }, {
+-- What a cosmetic looks like, on its card.
+local function preview(kind: string, id: string, colors: { Color3 }, profile: Types.Profile): Instance
+	local frame = { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(112, 104) }
+	if kind == "hat" then
+		local entry = profile.creatures[profile.companion.id]
+		return Kit.creature(profile.companion.id, { mut = profile.companion.mut, stage = if entry then entry.stage else 1, hat = id }, frame)
+	elseif kind == "portal" then
+		return Kit.portal(colors, frame)
+	elseif kind == "aura" then
+		return Kit.sparkles(colors, frame)
+	end
+	local keys = {}
+	for i, c in colors do
+		table.insert(keys, ColorSequenceKeypoint.new(if #colors > 1 then (i - 1) / (#colors - 1) else 0, c))
+	end
+	if #keys == 1 then
+		table.insert(keys, ColorSequenceKeypoint.new(1, colors[1]))
+	end
+	local ribbon = Kit.box({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 44), Size = UDim2.new(1, -36, 0, 34), BackgroundColor3 = Color3.new(1, 1, 1), Rotation = -4 }, {
+		Kit.corner(17),
+		Kit.stroke(3),
+		Kit.new("UIGradient", { Color = ColorSequence.new(keys) }),
+	})
+	if kind == "title" then
+		Kit.outlined({ Text = id, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = ribbon })
+	end
+	return ribbon
+end
+
+-- Real prices, straight from Roblox, so the card always says what you'd pay.
+local prices: { [string]: string } = {}
+
+local function robux(product: string): string
+	return prices[product] or (if (Shop.products[product] or 0) == 0 then "Free test" else "Robux")
+end
+
+local function loadPrices(done: () -> ())
+	task.spawn(function()
+		local changed = false
+		for product, id in Shop.products do
+			if id ~= 0 and not prices[product] then
+				local ok, info = pcall(function()
+					return MarketplaceService:GetProductInfoAsync(id, Enum.InfoType.Product)
+				end)
+				if ok and info and info.PriceInRobux then
+					prices[product] = `{info.PriceInRobux} Robux`
+					changed = true
+				end
+			end
+		end
+		if changed then
+			done()
+		end
+	end)
+end
+
+local function onSale(product: string?): boolean
+	return product ~= nil and ((Shop.products[product] or 0) ~= 0 or RunService:IsStudio())
+end
+
+local shopTab = "hat"
+
+local function shop(body: Frame, arg: any): () -> ()
+	local tabs: { { id: string, name: string } } = {}
+	for _, pack in Shop.packs do
+		if onSale(pack.product) then
+			tabs = { { id = "special", name = "Special" } }
+		end
+	end
+	for _, tab in { { id = "hat", name = "Hats" }, { id = "aura", name = "Auras" }, { id = "trail", name = "Trails" }, { id = "portal", name = "Portals" }, { id = "title", name = "Titles" } } do
+		table.insert(tabs, tab)
+	end
+	local tab: string = if type(arg) == "string" then arg else shopTab
+	local bar = Kit.box({ Size = UDim2.new(1, 0, 0, 52), Parent = body }, { Kit.list(Enum.FillDirection.Horizontal, 10) })
+	local scroll = Kit.scroll({ Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 1, -90), Parent = body }, {
 		Kit.pad(5),
-		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(216, 150), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(217, 210), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	Kit.text({
 		Text = "Looks only. Nothing here makes you stronger, and nothing is random.",
@@ -390,63 +475,184 @@ local function shop(body: Frame): () -> ()
 		Size = UDim2.new(1, 0, 0, 24),
 		Parent = body,
 	})
-	return State.watch({ "owned", "equipped" }, function(profile)
+
+	local function card(order: number, name: string, line: string, picture: Instance, label: string, color: Color3, fn: () -> ())
+		Kit.box({ BackgroundColor3 = Kit.color.card, LayoutOrder = order, Parent = scroll }, {
+			Kit.corner(22),
+			Kit.shine(),
+			picture,
+			Kit.text({
+				Text = name,
+				TextSize = 20,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(8, 112),
+				Size = UDim2.new(1, -16, 0, 26),
+			}),
+			Kit.text({
+				Text = line,
+				Font = Kit.body,
+				TextSize = 13,
+				TextColor3 = Kit.color.soft,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(8, 136),
+				Size = UDim2.new(1, -16, 0, 18),
+			}),
+			Kit.button({ Text = label, TextSize = 20, BackgroundColor3 = color, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, -28, 0, 44) }, fn),
+		})
+	end
+
+	local view: { draw: (Types.Profile) -> () } = { draw = function() end }
+	local function special(profile: Types.Profile)
+		-- Bundles say exactly what is in them, in full, before anyone taps.
+		for i, pack in Shop.packs do
+			if onSale(pack.product) then
+				local all = true
+				for _, gift in pack.gives do
+					all = all and (profile.owned :: any)[gift.kind][gift.id] == true
+				end
+				Kit.box({ BackgroundColor3 = pack.colors[1]:Lerp(Kit.color.card, 0.5), LayoutOrder = i, Parent = scroll }, {
+					Kit.corner(24),
+					Kit.stroke(4, pack.colors[1]),
+					Kit.shine(),
+					preview("hat", pack.gives[1].kind == "hat" and pack.gives[1].id or pack.gives[2].id, pack.colors, profile),
+					Kit.text({ Text = pack.name, TextSize = 27, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(8, 114), Size = UDim2.new(1, -16, 0, 32) }),
+					Kit.text({
+						Text = pack.text,
+						Font = Kit.body,
+						TextSize = 16,
+						TextWrapped = true,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						Position = UDim2.fromOffset(16, 148),
+						Size = UDim2.new(1, -32, 0, 66),
+					}),
+					Kit.button({
+						Text = if all then "Yours!" else robux(pack.product),
+						BackgroundColor3 = if all then Kit.color.grey else Kit.color.sun,
+						AnchorPoint = Vector2.new(0.5, 1),
+						Position = UDim2.new(0.5, 0, 1, -14),
+						Size = UDim2.new(1, -36, 0, 54),
+					}, function()
+						if not all then
+							State.ask("BuyProduct", pack.product)
+						end
+					end),
+				})
+			end
+		end
+		for product, show in Shop.shows do
+			if onSale(product) then
+				Kit.box({ BackgroundColor3 = Kit.color.card, LayoutOrder = 50, Parent = scroll }, {
+					Kit.corner(24),
+					Kit.stroke(4, Kit.color.pink),
+					Kit.shine(),
+					Kit.icon("popper", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(104, 104) }),
+					Kit.text({ Text = show.name, TextSize = 27, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(8, 114), Size = UDim2.new(1, -16, 0, 32) }),
+					Kit.text({
+						Text = show.text,
+						Font = Kit.body,
+						TextSize = 16,
+						TextWrapped = true,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						Position = UDim2.fromOffset(16, 148),
+						Size = UDim2.new(1, -32, 0, 66),
+					}),
+					Kit.button(
+						{ Text = robux(product), BackgroundColor3 = Kit.color.sun, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(1, -36, 0, 54) },
+						function()
+							State.ask("BuyProduct", product)
+						end
+					),
+				})
+			end
+		end
+	end
+
+	function view.draw(profile: Types.Profile)
+		Kit.clear(bar)
 		Kit.clear(scroll)
-		local function card(order: number, name: string, kind: string, colors: { Color3 }, label: string, color: Color3, fn: () -> ())
-			local keys = {}
-			for i, c in colors do
-				table.insert(keys, ColorSequenceKeypoint.new(if #colors > 1 then (i - 1) / (#colors - 1) else 0, c))
-			end
-			if #keys == 1 then
-				table.insert(keys, ColorSequenceKeypoint.new(1, colors[1]))
-			end
-			Kit.box({ BackgroundColor3 = Kit.color.card, LayoutOrder = order, Parent = scroll }, {
-				Kit.corner(20),
-				Kit.box(
-					{ BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(14, 14), Size = UDim2.new(1, -28, 0, 26) },
-					{ Kit.corner(13), Kit.new("UIGradient", { Color = ColorSequence.new(keys) }) }
-				),
-				Kit.text({
-					Text = name,
-					TextSize = 21,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					Position = UDim2.fromOffset(8, 44),
-					Size = UDim2.new(1, -16, 0, 28),
-				}),
-				Kit.text({ Text = kind, TextSize = 16, TextColor3 = Kit.color.soft, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(8, 70), Size = UDim2.new(1, -16, 0, 20) }),
-				Kit.button({ Text = label, TextSize = 20, BackgroundColor3 = color, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, -28, 0, 44) }, fn),
-			})
+		local layout = scroll:FindFirstChildOfClass("UIGridLayout") :: UIGridLayout
+		layout.CellSize = if tab == "special" then UDim2.fromOffset(298, 290) else UDim2.fromOffset(217, 210)
+		for i, entry in tabs do
+			Kit.button({
+				Text = entry.name,
+				TextSize = 22,
+				BackgroundColor3 = if entry.id == tab then Kit.color.pink elseif entry.id == "special" then Kit.color.sun else Kit.color.cardDeep,
+				Size = UDim2.fromOffset(140, 48),
+				LayoutOrder = i,
+				Parent = bar,
+			}, function()
+				tab = entry.id
+				shopTab = tab
+				view.draw(State.profile :: Types.Profile)
+			end)
+		end
+		if tab == "special" then
+			special(profile)
+			return
 		end
 		for i, cosmetic in Shop.cosmetics do
-			local owned = (profile.owned :: any)[cosmetic.kind][cosmetic.id] == true
-			local worn = (profile.equipped :: any)[cosmetic.kind] == cosmetic.id
-			local onSale = cosmetic.product ~= nil and (Shop.products[cosmetic.product] or 0) ~= 0
-			if owned or cosmetic.coins > 0 or onSale or cosmetic.product == nil then
-				local label = if worn then "Take off" elseif owned then "Wear" elseif cosmetic.coins > 0 then `{cosmetic.coins} coins` elseif onSale then "Robux" else "Meet more creatures"
-				local color = if worn then Kit.color.grey elseif owned then Kit.color.mint elseif cosmetic.coins > 0 or onSale then Kit.color.sun else Kit.color.cardDeep
-				card(i, cosmetic.name, if cosmetic.kind == "trail" then "Trail" else "Portal", cosmetic.colors, label, color, function()
-					if owned then
-						State.ask("EquipCosmetic", cosmetic.kind, if worn then "" else cosmetic.id)
-					elseif cosmetic.coins > 0 then
-						State.ask("BuyCosmetic", cosmetic.id)
-					elseif onSale then
-						State.ask("BuyProduct", cosmetic.product)
-					else
-						State.toast:fire("A reward for growing your collection", "info")
+			if cosmetic.kind == tab then
+				local owned = (profile.owned :: any)[cosmetic.kind][cosmetic.id] == true
+				local worn = (profile.equipped :: any)[cosmetic.kind] == cosmetic.id
+				local sale = onSale(cosmetic.product)
+				if owned or cosmetic.coins > 0 or sale or cosmetic.product == nil then
+					local label = if worn
+						then "Take off"
+						elseif owned then "Wear"
+						elseif cosmetic.coins > 0 then `{cosmetic.coins} coins`
+						elseif sale then robux(cosmetic.product :: string)
+						else "Earn it"
+					local color = if worn then Kit.color.grey elseif owned then Kit.color.mint elseif cosmetic.coins > 0 or sale then Kit.color.sun else Kit.color.cardDeep
+					local how = if cosmetic.product then "Special" elseif cosmetic.coins > 0 then Shop.kinds[cosmetic.kind] else earned[cosmetic.id] or "A reward"
+					card(i, cosmetic.name, how, preview(cosmetic.kind, cosmetic.id, cosmetic.colors, profile), label, color, function()
+						if owned then
+							State.ask("EquipCosmetic", cosmetic.kind, if worn then "" else cosmetic.id)
+						elseif cosmetic.coins > 0 then
+							State.ask("BuyCosmetic", cosmetic.id)
+						elseif sale then
+							State.ask("BuyProduct", cosmetic.product)
+						else
+							State.toast:fire(how, "info")
+						end
+					end)
+				end
+			end
+		end
+		if tab == "title" then
+			local titles: { string } = {}
+			for title in profile.owned.title do
+				table.insert(titles, title)
+			end
+			table.sort(titles)
+			for i, title in titles do
+				local worn = profile.equipped.title == title
+				card(
+					i,
+					title,
+					"Worn above your head",
+					preview("title", title, { Kit.color.sun, Kit.color.pink }, profile),
+					if worn then "Take off" else "Wear",
+					if worn then Kit.color.grey else Kit.color.mint,
+					function()
+						State.ask("EquipCosmetic", "title", if worn then "" else title)
 					end
+				)
+			end
+			if #titles == 0 then
+				card(1, "No titles yet", "Meet creatures and read pages", preview("title", "", { Kit.color.grey, Kit.color.soft }, profile), "How?", Kit.color.cardDeep, function()
+					State.toast:fire("Meet 3 species, or finish a journal chapter", "info")
 				end)
 			end
 		end
-		local order = 100
-		for title in profile.owned.title do
-			order += 1
-			local worn = profile.equipped.title == title
-			card(order, title, "Title", { Kit.color.sun, Kit.color.pink }, if worn then "Take off" else "Wear", if worn then Kit.color.grey else Kit.color.mint, function()
-				State.ask("EquipCosmetic", "title", if worn then "" else title)
-			end)
+	end
+	loadPrices(function()
+		if scroll.Parent and State.profile then
+			view.draw(State.profile)
 		end
 	end)
+	return State.watch({ "owned", "equipped", "companion" }, view.draw)
 end
 
 local function settings(body: Frame): () -> ()
@@ -454,6 +660,7 @@ local function settings(body: Frame): () -> ()
 	local rows = {
 		{ key = "music", name = "Music", text = "The little music box" },
 		{ key = "sfx", name = "Sounds", text = "Boops, coins and bounces" },
+		{ key = "trades", name = "Trade requests", text = "Let other players ask you to trade" },
 		{ key = "lowfx", name = "Smoother play", text = "Fewer effects and shorter views, for older phones" },
 	}
 	return State.watch({ "settings" }, function(profile)

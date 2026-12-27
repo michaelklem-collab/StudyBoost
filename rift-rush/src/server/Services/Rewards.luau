@@ -92,6 +92,18 @@ function Rewards.rankXp(player: Player, amount: number)
 	Data.push(player, "rank", "rankXp")
 end
 
+-- Unlocks a cosmetic. Returns whether it is new.
+function Rewards.unlock(player: Player, kind: string, id: string): boolean
+	local profile = Data.get(player)
+	local list = if profile then (profile.owned :: any)[kind] else nil
+	if not list or list[id] then
+		return false
+	end
+	list[id] = true
+	Data.push(player, "owned")
+	return true
+end
+
 local function milestones(player: Player, profile: Types.Profile)
 	local species = Formulas.speciesCount(profile)
 	for _, milestone in Shop.milestones do
@@ -134,6 +146,19 @@ function Rewards.befriend(player: Player, id: string, mut: string): boolean
 		Analytics.event(player, if isNew then "NewSpecies" else "NewMutation")
 	end
 	return isNew
+end
+
+-- After creatures arrived by trade: celebrate new ones and check the collection rewards.
+function Rewards.welcome(player: Player, fresh: { Types.CreatureRef })
+	local profile = Data.get(player)
+	if not profile then
+		return
+	end
+	milestones(player, profile)
+	Data.push(player, "creatures", "companion", "display", "owned", "equipped", "milestones")
+	for _, ref in fresh do
+		Net.event("Discovery"):FireClient(player, ref.id, ref.mut, true)
+	end
 end
 
 return Rewards

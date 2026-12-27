@@ -5,10 +5,13 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Shop = require(Shared.Config.Shop)
 local Islands = require(Shared.Config.Islands)
+local Net = require(Shared.Net)
+local Types = require(Shared.Types)
 local Data = require(script.Parent.Data)
 local Rewards = require(script.Parent.Rewards)
 local Characters = require(script.Parent.Characters)
@@ -17,20 +20,50 @@ local IslandService = require(script.Parent.Islands)
 local Store = {}
 
 local RECEIPTS_KEPT = 100
+local WEARABLE = { trail = true, portal = true, title = true, hat = true, aura = true }
 
--- What a product name unlocks: which owned list, and which id in it.
-local function unlock(product: string): (string?, string?)
+-- Everything a product name unlocks. Empty for a one-off show or an unknown name.
+local function unlock(product: string): { Shop.Gift }
+	for _, pack in Shop.packs do
+		if pack.product == product then
+			return pack.gives
+		end
+	end
 	for _, cosmetic in Shop.cosmetics do
 		if cosmetic.product == product then
-			return cosmetic.kind, cosmetic.id
+			return { { kind = cosmetic.kind, id = cosmetic.id } }
 		end
 	end
 	for _, theme in Islands.themes do
 		if theme.product == product then
-			return "theme", theme.id
+			return { { kind = "theme", id = theme.id } }
 		end
 	end
-	return nil, nil
+	return {}
+end
+
+local function ownsAll(profile: Types.Profile, gifts: { Shop.Gift }): boolean
+	for _, gift in gifts do
+		if not (profile.owned :: any)[gift.kind][gift.id] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Hands over what a product name stands for.
+local function deliver(player: Player, profile: Types.Profile, product: string): boolean
+	local show = Shop.shows[product]
+	if show then
+		Net.event("Show"):FireAllClients(product, player.DisplayName, show.seconds)
+		return true
+	end
+	local gifts = unlock(product)
+	for _, gift in gifts do
+		(profile.owned :: any)[gift.kind][gift.id] = true
+	end
+	Data.push(player, "owned")
+	return #gifts > 0
 end
 
 function Store.buyWithCoins(player: Player, id: string): string?
@@ -51,7 +84,7 @@ end
 
 function Store.equip(player: Player, kind: string, id: string): string?
 	local profile = Data.get(player)
-	if not profile or (kind ~= "trail" and kind ~= "portal" and kind ~= "title") then
+	if not profile or not WEARABLE[kind] then
 		return "Can't wear that"
 	elseif id ~= "" and not (profile.owned :: any)[kind][id] then
 		return "You don't own that yet"
@@ -67,12 +100,19 @@ end
 
 function Store.prompt(player: Player, product: string): string?
 	local id = Shop.products[product]
-	local kind, item = unlock(product)
+	local gifts = unlock(product)
 	local profile = Data.get(player)
-	if not id or id == 0 or not kind or not item or not profile then
+	if not id or not profile or (#gifts == 0 and not Shop.shows[product]) then
 		return "That isn't for sale right now"
-	elseif (profile.owned :: any)[kind][item] then
+	elseif #gifts > 0 and ownsAll(profile, gifts) then
 		return "You already have it"
+	elseif id == 0 then
+		if RunService:IsStudio() then
+			-- No price set yet: free in Studio, so everything can be tried.
+			deliver(player, profile, product)
+			return nil
+		end
+		return "That isn't for sale right now"
 	end
 	MarketplaceService:PromptProductPurchase(player, id)
 	return nil
@@ -94,18 +134,15 @@ function Store.receipt(info: any): Enum.ProductPurchaseDecision
 				name = product
 			end
 		end
-		local kind, item = unlock(name or "")
-		if not kind or not item then
+		if not name or not deliver(player, profile, name) then
 			warn(`[Store] Unknown product {info.ProductId}`)
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
-		(profile.owned :: any)[kind][item] = true
 		table.insert(profile.receipts, info.PurchaseId)
 		while #profile.receipts > RECEIPTS_KEPT do
 			table.remove(profile.receipts, 1)
 		end
-		Data.push(player, "owned")
-		Rewards.toast(player, "Thank you! It's yours now.", "good")
+		Rewards.toast(player, if Shop.shows[name] then "Thank you! Look up!" else "Thank you! It's yours now.", "good")
 	end
 	return if Data.save(player) then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 end

@@ -9,6 +9,7 @@ local Creatures = require(Shared.Config.Creatures)
 local Mutations = require(Shared.Config.Mutations)
 local Rarities = require(Shared.Config.Rarities)
 local Shop = require(Shared.Config.Shop)
+local Story = require(Shared.Config.Story)
 local Formulas = require(Shared.Lib.Formulas)
 local State = require(script.Parent.Parent.State)
 local Audio = require(script.Parent.Parent.Audio)
@@ -20,6 +21,7 @@ local CreaturePanel = {}
 local function build(body: Frame, arg: any): () -> ()
 	local selected: string = arg or "blobble"
 	local mut = "none"
+	local telling = false -- showing its story instead of its personality
 
 	local header = Kit.box({ Size = UDim2.new(1, 0, 0, 34), Parent = body })
 	local count = Kit.text({ TextSize = 24, Size = UDim2.new(0, 170, 1, 0), Parent = header })
@@ -93,6 +95,7 @@ local function build(body: Frame, arg: any): () -> ()
 			local card = Kit.button({ BackgroundColor3 = if entry then color:Lerp(Kit.color.card, 0.45) else Kit.color.cardDeep, LayoutOrder = i, Radius = 18, Parent = grid }, function()
 				selected = creature.id
 				mut = "none"
+				telling = false
 				view.detail(State.profile :: any)
 			end, children)
 			card.Name = creature.id
@@ -122,18 +125,31 @@ local function build(body: Frame, arg: any): () -> ()
 		Kit.creature(
 			selected,
 			{ silhouette = entry == nil, stage = if entry then entry.stage else 1, mut = mut },
-			{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(134, 134), Parent = detail }
+			{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(122, 122), Parent = detail }
 		)
-		y = 134
+		y = 122
 		if not entry then
 			centered("???", 30, nil, 34)
 			centered(creature.rarity, 20, rarity.color, 26)
 			centered("You haven't met yet. It's out there in the Bounce Jungle.", 18, Kit.color.soft, 70, Kit.body)
 			return
 		end
+		Kit.button({
+			Text = if telling then "Back" else "Story",
+			TextSize = 17,
+			BackgroundColor3 = Color3.fromRGB(196, 118, 72),
+			Radius = 14,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -12, 0, 12),
+			Size = UDim2.fromOffset(74, 44),
+			Parent = detail,
+		}, function()
+			telling = not telling
+			view.detail(State.profile :: any)
+		end)
 		centered(creature.stages[entry.stage], 28, nil, 32)
 		centered(`{creature.rarity}  ·  met {entry.n} times`, 18, rarity.color, 24)
-		centered(creature.personality, 16, Kit.color.soft, 42, Kit.body)
+		centered(if telling then Story.creatures[selected] else creature.personality, 15, if telling then Kit.color.sun else Kit.color.soft, 58, Kit.body)
 		centered(Formulas.passiveText(selected, entry.stage), 19, Kit.color.mint, 28)
 
 		-- Which look to use: the plain one, or any mutation you've found.

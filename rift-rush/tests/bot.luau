@@ -12,9 +12,9 @@ function Bot.server(path: string): any
 	return Mock.module(Mock.server, "ServerScriptService/Server/" .. path)
 end
 
-function Bot.join(id: number, name: string, withClient: boolean?): any
+function Bot.join(id: number, name: string, withClient: boolean?, joinData: any?): any
 	local self = setmetatable({}, Bot) :: any
-	self.vm = Mock.join(id, name, withClient)
+	self.vm = Mock.join(id, name, withClient, joinData)
 	self.player = self.vm.player
 	self.goal = nil
 	self.speed = 22

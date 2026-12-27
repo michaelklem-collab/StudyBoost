@@ -32,6 +32,10 @@ local events = {
 	"Bubble",
 	"Invite",
 	"Islet",
+	"Page",
+	"TradeAsked",
+	"Trade",
+	"Show",
 }
 local unreliable = { "Move" }
 -- Client asks, server answers with a Types.Reply.
@@ -55,6 +59,17 @@ local requests = {
 	"UseBoost",
 	"SetSetting",
 	"BuyProduct",
+	"GoHaven",
+	"TakeNote",
+	"ClaimStall",
+	"SetStall",
+	"LeaveStall",
+	"TradeAsk",
+	"TradeAnswer",
+	"TradeOffer",
+	"TradeReady",
+	"TradeCancel",
+	"Travel",
 }
 
 function Net.setup()

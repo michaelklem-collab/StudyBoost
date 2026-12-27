@@ -8,6 +8,7 @@
 local Shapes = require(script.Parent.Parent.Config.Shapes)
 local Creatures = require(script.Parent.Parent.Config.Creatures)
 local Mutations = require(script.Parent.Parent.Config.Mutations)
+local Hats = require(script.Parent.Parent.Config.Hats)
 
 local Rig = {}
 
@@ -58,10 +59,78 @@ local function sparkles(parent: BasePart, texture: string, color: Color3, rate: 
 	emitter.Parent = parent
 end
 
-export type Look = { mut: string?, stage: number?, scale: number?, silhouette: boolean?, particles: boolean? }
+-- Finds the head (the part the eyes are on), then the top of whatever is stacked on it.
+local function headOf(specs: { Shapes.PartSpec }, stage: number): Shapes.PartSpec?
+	local eye: Vector3? = nil
+	for _, spec in specs do
+		-- The first pale, paired part of any face is the white of an eye.
+		if spec.keep and spec.shape ~= "cyl" and math.abs(spec.pos.X) > 0.1 then
+			eye = Vector3.new(0, spec.pos.Y, spec.pos.Z)
+			break
+		end
+	end
+	local function broad(spec: Shapes.PartSpec): boolean
+		return spec.stage <= stage and not spec.glow and spec.clear < 0.5 and math.min(spec.size.X, spec.size.Z) >= 0.95 and math.abs(spec.pos.X) < 0.3 and spec.pos.Z > -2.6
+	end
+	local head: Shapes.PartSpec? = nil
+	local nearest = math.huge
+	for _, spec in specs do
+		if broad(spec) then
+			local offset = (if eye then eye else Vector3.new(0, 9, 0)) - spec.pos
+			local half = spec.size / 2
+			local distance = Vector3.new(offset.X / half.X, offset.Y / half.Y, offset.Z / half.Z).Magnitude
+			-- Among parts that could be it, the higher one is the head and the lower the body.
+			local score = math.max(distance, 1) - spec.pos.Y * 0.06
+			if spec.keep or spec.size.Z > spec.size.X * 2.2 then
+				score += 1 -- a beak, a mask, a snout or a mouth, not a skull
+			end
+			if score < nearest then
+				nearest = score
+				head = spec
+			end
+		end
+	end
+	for _ = 1, 3 do
+		for _, spec in specs do
+			if head and spec ~= head and broad(spec) and not spec.keep then
+				local top = head.pos.Y + head.size.Y / 2
+				local over = Vector3.new(0, 0, spec.pos.Z - head.pos.Z).Magnitude < head.size.Z * 0.35
+				if over and spec.pos.Y + spec.size.Y / 2 > top and spec.pos.Y - spec.size.Y / 2 < top + 0.2 then
+					head = spec
+				end
+			end
+		end
+	end
+	return head
+end
+
+-- Puts a hat on. It moves with whatever it sits on.
+local function wearing(specs: { Shapes.PartSpec }, hat: { Shapes.PartSpec }, stage: number): { Shapes.PartSpec }
+	local seat = headOf(specs, stage)
+	if not seat then
+		return specs
+	end
+	local top = seat.pos.Y + seat.size.Y / 2
+	local scale = math.clamp((seat.size.X + seat.size.Z) / 5.2, 0.55, 1.25)
+	local base = Vector3.new(seat.pos.X, top - 0.16 * scale, seat.pos.Z)
+	local all = table.clone(specs)
+	for _, piece in hat do
+		local copy = table.clone(piece)
+		copy.pos = base + piece.pos * scale
+		copy.size = piece.size * scale
+		copy.tag = seat.tag
+		copy.pivot = seat.pivot
+		table.insert(all, copy)
+	end
+	return all
+end
+
+export type Look = { mut: string?, stage: number?, scale: number?, silhouette: boolean?, particles: boolean?, hat: string? }
 
 function Rig.build(id: string, look: Look): Rig
-	return Rig.fromSpecs(Shapes[id], Creatures.byId[id].move, id, look)
+	local specs = Shapes[id]
+	local hat = if look.hat and not look.silhouette then Hats[look.hat] else nil
+	return Rig.fromSpecs(if hat then wearing(specs, hat, look.stage or 1) else specs, Creatures.byId[id].move, id, look)
 end
 
 function Rig.fromSpecs(specs: { Shapes.PartSpec }, move: string, name: string, look: Look): Rig
@@ -167,6 +236,7 @@ function Rig.fromSpecs(specs: { Shapes.PartSpec }, move: string, name: string, l
 
 	if biggest then
 		rig.model.PrimaryPart = biggest
+		biggest.CastShadow = not look.silhouette -- one soft shadow each, so nobody looks pasted on
 		if look.particles ~= false and not look.silhouette then
 			if mut == "galaxy" then
 				sparkles(biggest, "rbxasset://textures/particles/sparkles_main.dds", Color3.fromRGB(255, 240, 200), 9, 0.7)

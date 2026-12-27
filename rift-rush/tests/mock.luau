@@ -150,6 +150,8 @@ end
 -- Instances ---------------------------------------------------------------------------
 
 local EVENTS = {
+	"AttributeChanged",
+	"TeleportInitFailed",
 	"PlayerAdded",
 	"PlayerRemoving",
 	"CharacterAdded",
@@ -365,6 +367,9 @@ function meta.__index(self, key: string): any
 		local x, y, w, h = Layout.top(self, view.X, view.Y)
 		return if key == "AbsoluteSize" then roblox.Vector2.new(w, h) else roblox.Vector2.new(x, y)
 	end
+	if d.class == "DataModel" and d.props[key] ~= nil then
+		return d.props[key]
+	end
 	local info = d.class ~= "DataModel" and property(d.class, key)
 	if info then
 		if key == "Position" and isA(d.class, "BasePart") then
@@ -563,6 +568,9 @@ methods.Instance = {
 			if data(self).attributeSignals[name] then
 				data(self).attributeSignals[name]:fire()
 			end
+			if data(self).signals.AttributeChanged then
+				data(self).signals.AttributeChanged:fire(name)
+			end
 		end
 	end,
 	GetAttributeChangedSignal = function(self, name)
@@ -683,6 +691,11 @@ local function remoteMethods(limit: number?)
 				self.OnServerEvent:fire(player, table.unpack(args, 1, args.n))
 			end)
 		end,
+		FireAllClients = function(self, ...)
+			for _, player in table.clone(Mock.players) do
+				self:FireClient(player, ...)
+			end
+		end,
 		FireClient = function(self, player, ...)
 			assert(isMock[player] and player.ClassName == "Player", `{self.Name}:FireClient needs a player`)
 			Mock.traffic[self.Name] = (Mock.traffic[self.Name] or 0) + 1
@@ -775,7 +788,12 @@ local function storable(value: any, path: string)
 	end
 end
 
+-- Set by a test to stop the server dead: nothing in flight ever finishes.
+Mock.crashed = false
 local function maybeFail()
+	if Mock.crashed then
+		coroutine.yield()
+	end
 	task.wait(0.05)
 	if Mock.storeFailures > 0 then
 		Mock.storeFailures -= 1
@@ -800,9 +818,68 @@ methods.DataStoreService = {
 					Mock.store[name .. key] = serde.encode("json", new)
 					Mock.storeWrites += 1
 				end
+				if Mock.afterWrite then
+					Mock.afterWrite(name, key)
+				end
+				if Mock.crashed then
+					coroutine.yield()
+				end
 				return new
 			end,
+			RemoveAsync = function(_, key)
+				maybeFail()
+				Mock.store[name .. key] = nil
+			end,
 		}
+	end,
+}
+Mock.afterWrite = nil :: ((string, string) -> ())?
+
+-- Shared between servers, like the saves: survives Mock.boot unless wiped.
+Mock.memory = {} :: { [string]: { value: any, ends: number } }
+methods.MemoryStoreService = {
+	GetSortedMap = function(_, name)
+		return {
+			SetAsync = function(_, key, value, seconds)
+				task.wait(0.05)
+				storable(value, key)
+				Mock.memory[`{name}/{key}`] = { value = value, ends = clock + seconds }
+			end,
+			GetRangeAsync = function(_, _direction, count)
+				task.wait(0.05)
+				assert(count <= 200)
+				local list = {}
+				for path, entry in Mock.memory do
+					if entry.ends > clock and string.sub(path, 1, #name + 1) == `{name}/` then
+						table.insert(list, { key = string.sub(path, #name + 2), value = entry.value })
+					end
+				end
+				table.sort(list, function(a, b)
+					return a.key < b.key
+				end)
+				return list
+			end,
+		}
+	end,
+}
+Mock.trips = {}
+Mock.teleportFails = false
+methods.TeleportService = {
+	TeleportAsync = function(_, place, players, options)
+		assert(type(place) == "number" and #players > 0)
+		task.wait(0.2)
+		if Mock.teleportFails then
+			error("HTTP 500", 0)
+		end
+		for _, player in players do
+			table.insert(Mock.trips, { player = player, reserved = options.ReservedServerId, data = data(options).teleportData })
+		end
+	end,
+}
+methods.TeleportOptions = {
+	SetTeleportData = function(self, value)
+		storable(value, "TeleportData")
+		data(self).teleportData = value
 	end,
 }
 methods.HttpService = {
@@ -895,6 +972,11 @@ methods.MarketplaceService = {
 	PromptProductPurchase = function(_, player, id)
 		table.insert(Mock.prompts, { player = player, id = id })
 	end,
+	GetProductInfoAsync = function(_, id, kind)
+		assert(typeof(kind) == "EnumItem")
+		task.wait(0.1)
+		return { PriceInRobux = id }
+	end,
 }
 methods.StarterGui = { SetCoreGuiEnabled = function() end }
 methods.SocialService = {
@@ -928,6 +1010,9 @@ methods.Players = {
 	end,
 }
 methods.Player = {
+	GetJoinData = function(self)
+		return { TeleportData = data(self).joinData }
+	end,
 	LoadCharacterAsync = function(self)
 		if self.Character then
 			self.Character:Destroy()
@@ -1104,15 +1189,22 @@ function Mock.boot(root: string, wipe: boolean?)
 	table.clear(tags)
 	table.clear(Mock.renderSteps)
 	table.clear(Mock.players)
-	for _, list in { Mock.errors, Mock.warnings, Mock.prompts, Mock.kicks, Mock.analytics } :: { any } do
+	for _, list in { Mock.errors, Mock.warnings, Mock.prompts, Mock.kicks, Mock.analytics, Mock.trips } :: { any } do
 		table.clear(list)
 	end
 	Mock.storeFailures = 0
+	Mock.afterWrite = nil
+	Mock.crashed = false
+	Mock.teleportFails = false
 	if wipe ~= false then
 		table.clear(Mock.store)
+		table.clear(Mock.memory)
 	end
 	Mock.game = rawNew("DataModel")
 	Mock.game.Name = "Game"
+	data(Mock.game).props.PlaceId = 1
+	data(Mock.game).props.PrivateServerId = Mock.reserved or ""
+	data(Mock.game).props.PrivateServerOwnerId = 0
 	methods.DataModel = {
 		GetService = function(_, name)
 			local service = find(Mock.game, name)
@@ -1143,6 +1235,8 @@ function Mock.boot(root: string, wipe: boolean?)
 			"StarterGui",
 			"UserInputService",
 			"SocialService",
+			"MemoryStoreService",
+			"TeleportService",
 		}
 	do
 		local service = rawNew(name)
@@ -1185,11 +1279,12 @@ function Mock.as(vm: any, fn: () -> ...any)
 	resume(coroutine.create(fn), vm)
 end
 
-function Mock.join(id: number, name: string, withClient: boolean?): any
+function Mock.join(id: number, name: string, withClient: boolean?, joinData: any?): any
 	local player = rawNew("Player")
 	player.Name = name
 	data(player).props.UserId = id
 	data(player).props.DisplayName = name
+	data(player).joinData = joinData
 	propertyCache["Player.UserId"] = { Datatype = "Int64", Tags = {} }
 	local gui = rawNew("PlayerGui")
 	gui.Parent = player
