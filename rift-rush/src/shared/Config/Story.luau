@@ -67,6 +67,83 @@ for i, chapter in chapters do
 	end
 end
 
+-- Echoes: the second half of the story, heard at the old places in the Wilds, in whatever
+-- order you find them. Each is somebody who stayed below when the land let go. The last
+-- one can only be heard when the others have been.
+export type Echo = { id: string, name: string, who: string, text: string }
+local echoes: { Echo } = {
+	{
+		id = "lowhum",
+		name = "Everybody Waves",
+		who = "Marl, who kept the inn",
+		text = "Not all of it went up, you know. They always tell it as if it did. The middle of Everhum stayed right here with its feet on the floor, and so did we. That first morning we stood in the road, looked up at the undersides of our neighbours' gardens, and waved. Somebody waved back. We've done it every morning since.",
+	},
+	{
+		id = "lake",
+		name = "The Ferry Without a Lake",
+		who = "Old Dorrin, ferryman",
+		text = "Half my lake left. The bottom half stayed. My best friend went up with the top half, still paddling, and I could hear him shouting that he'd be back for the oars. I keep them oiled. If you meet a very large beak up there, tell it I'm not cross.",
+	},
+	{
+		id = "bell",
+		name = "The Bell That Rang Itself",
+		who = "Hesper, bell keeper",
+		text = "I didn't ring it that night. Nobody did. It rang once by itself, the same moment the sky went in. I've thought about it for a long time, up here with the snow. Bells ring when something hits them. So I don't think that note was nothing. I think it was the biggest note there's ever been, and it was too low for us to hear.",
+	},
+	{
+		id = "ember",
+		name = "Field Notes, Slightly Burnt",
+		who = "Professor Quill",
+		text = "Day 40. The mountain hums. Day 41. It hums eight beats and skips one. Day 42. I have told everybody and nobody is excited. Day 43. It isn't skipping. It's LISTENING. Day 44. My other boot has melted. Worth it.",
+	},
+	{
+		id = "raceway",
+		name = "First Place",
+		who = "Nyoom's daughter, Dash",
+		text = "Mum was sent to get help. She was the fastest there was, so she ran so fast that she ran right off the edge, and she just kept going. She's a captain now, up there. She doesn't remember who she was fetching help for. It was me. I built this track so I'd be fast enough to go up and tell her I'm fine.",
+	},
+	{
+		id = "arch",
+		name = "What the Wind Left",
+		who = "nobody signed this one",
+		text = "I tried to put it back. I pushed two pieces together here and held them until my hands shook. They stayed up, but there was a hole in the middle again. There's always a hole in the middle. A lady came by with a picnic and said it was the most beautiful thing she'd ever seen. I hid until she'd gone. I think about it all the time.",
+	},
+	{
+		id = "choir",
+		name = "Rehearsal",
+		who = "The Tidewater Choir",
+		text = "We kept its chair. Third row, at the back. The Elders said to take it away and we said yes, yes, of course, and we didn't. When the tide comes in, the water sings all our parts, and there's one gap in every line exactly as long as a breath. We used to think that was the water getting it wrong.",
+	},
+	{
+		id = "harbour",
+		name = "Any Day Now",
+		who = "Bess, harbour master",
+		text = "A small dark round visitor comes on foggy nights. It doesn't speak. It straightens the ropes, moves the boats closer together, and it's always gone by morning. I leave a lamp out and a biscuit. The biscuit goes. Last week it left me a pebble. It's a very good pebble.",
+	},
+	{
+		id = "elder",
+		name = "Rings",
+		who = "Pim, much later",
+		text = "Found you! I knew you'd come down. I'm old now and I live by the tree. You can read a tree's whole life in its rings, did you know? Thick for good years, thin for bad. There's one from the longest night that isn't there at all. Just a smooth little gap. And the tree grew round it, and it's the strongest part of the trunk.",
+	},
+	{
+		id = "stones",
+		name = "Eight of Us",
+		who = "The Elders, together",
+		text = "We each raised one stone here, to say that we were wrong. It took us thirty years to agree on the word. Then we dug one more place and left it open. Travellers ask when we'll finish. It is finished. We're not missing a stone. We're keeping a seat.",
+	},
+}
+local finale: Echo = {
+	id = "ninth",
+	name = "The Ninth Stone",
+	who = "in very small, very careful letters",
+	text = "whoops. hello. i heard you go to all the places. you were quiet at the end of every one. nobody does that bit. i was here the whole time, i just didn't want to be in the way. i have brought my stone. it is only a little one. they left me so much room. you can sit too, if you like. listen. this is my favourite part.",
+}
+local echoById: { [string]: Echo } = { [finale.id] = finale }
+for _, echo in echoes do
+	echoById[echo.id] = echo
+end
+
 -- One thing about each creature that its card tells you once you've met.
 local creatures: { [string]: string } = {
 	blobble = "The first note anyone learns. Every song in Everhum started on a blorp.",
@@ -113,6 +190,7 @@ local folk: { Townsfolk } = {
 				lines = {
 					"Welcome to Skyhaven! It's the biggest piece of the old land still in one piece.",
 					"Pim's journal is scattered through the rifts. Bring me a page and I'll light a stone in the Great Ring.",
+					"And down below, in the Wilds, the old places still hold echoes of the people who stayed. Go and listen.",
 				},
 			},
 			{ page = 4, lines = { "He played the drums at NIGHT? I knew it. I never forget a noise.", "One more stone lit. Look up! The ring remembers." } },
@@ -187,7 +265,11 @@ local folk: { Townsfolk } = {
 		talk = {
 			{
 				page = 0,
-				lines = { "GOTTAGO! Need more traders? There's a whole other Skyhaven just for trading. I fly there. FAST.", "I was sent to get help, a while back. Can't remember who for. HOP ON!" },
+				lines = {
+					"GOTTAGO! Need more traders? There's a whole other Skyhaven just for trading. I fly there. FAST.",
+					"I was sent to get help, a while back. Can't remember who for. HOP ON!",
+					"Somebody down in the Wilds has built a RACETRACK. Whoever it is, I like them. I like them a LOT. Funny, that.",
+				},
 			},
 		},
 	},
@@ -213,7 +295,7 @@ for _, person in folk do
 	folkById[person.id] = person
 end
 
-local Story = { chapters = chapters, pages = pages, creatures = creatures, folk = folk, folkById = folkById }
+local Story = { chapters = chapters, pages = pages, creatures = creatures, folk = folk, folkById = folkById, echoes = echoes, finale = finale, echoById = echoById }
 
 -- What somebody says to a player who has found this many pages.
 function Story.lines(person: Townsfolk, found: number): { string }

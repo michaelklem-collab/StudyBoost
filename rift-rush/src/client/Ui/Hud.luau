@@ -28,6 +28,11 @@ local Hud = {}
 
 -- Something to point at: a place and a word. Used for the exit and by the tutorial.
 Hud.pointer = nil :: { at: Vector3, text: string, color: Color3 }?
+-- Somewhere picked on the map. Shown when nothing more pressing is, until you get there.
+Hud.guide = nil :: { at: Vector3, text: string, color: Color3 }?
+Hud.driving = false
+-- What the DRIVE button does. Set by Main, so the pieces don't need each other.
+Hud.drive = function() end
 
 local layer: Frame
 local homeBar: Frame
@@ -109,7 +114,7 @@ local function buildHome()
 	menuButton("More", "more", "More", Kit.color.grey, 5).Parent = homeBar
 
 	-- Places to go, top right.
-	parts.places = Kit.box({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), Size = UDim2.fromOffset(240, 100), Parent = layer }, {
+	parts.places = Kit.box({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), Size = UDim2.fromOffset(380, 100), Parent = layer }, {
 		Kit.list(Enum.FillDirection.Horizontal, 12, Enum.HorizontalAlignment.Right),
 	})
 	local journal = menuButton("Journal", "journal", "Journal", Color3.fromRGB(196, 118, 72), 1)
@@ -119,7 +124,23 @@ local function buildHome()
 	Journal.unread:connect(function(waiting)
 		unread.Visible = waiting
 	end)
-	parts.haven = Kit.button({ Name = "Skyhaven", BackgroundColor3 = Kit.color.sky, Size = UDim2.fromOffset(118, 98), LayoutOrder = 2, Radius = 22, Parent = parts.places }, function()
+	local atlas = menuButton("Map", "map", "Map", Color3.fromRGB(116, 140, 86), 2)
+	atlas.Size = UDim2.fromOffset(108, 98)
+	atlas.Parent = parts.places
+	parts.drive = Kit.button({ Name = "Drive", BackgroundColor3 = Kit.color.sun, Size = UDim2.fromOffset(118, 98), LayoutOrder = 3, Radius = 22, Visible = false, Parent = parts.places }, function()
+		Hud.drive()
+	end, {
+		Kit.icon("car", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(66, 66) }),
+		Kit.outlined({
+			Text = "Drive",
+			TextSize = 22,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -5),
+			Size = UDim2.new(1, 0, 0, 26),
+		}),
+	})
+	parts.haven = Kit.button({ Name = "Skyhaven", BackgroundColor3 = Kit.color.sky, Size = UDim2.fromOffset(118, 98), LayoutOrder = 3, Radius = 22, Parent = parts.places }, function()
 		if State.ask("GoHaven") then
 			Panels.close()
 		end
@@ -275,6 +296,14 @@ end
 local function stepPointer()
 	local pointer = Hud.pointer
 	local camera = Workspace.CurrentCamera
+	local guide = Hud.guide
+	if not pointer and guide and camera and not State.rift then
+		if ((guide.at - camera.CFrame.Position) * Vector3.new(1, 0, 1)).Magnitude < 60 then
+			Hud.guide = nil
+		else
+			pointer = guide
+		end
+	end
 	-- A banner owns the middle of the screen while it is up.
 	if not pointer or not camera or banner.Visible then
 		arrow.Visible = false
@@ -295,7 +324,7 @@ local function stepPointer()
 	arrow.Position = UDim2.fromOffset((cx - origin.X) / ui, (cy - origin.Y) / ui)
 	arrow.Visible = true
 	local distance = math.floor((pointer.at - camera.CFrame.Position).Magnitude / 3)
-	arrowText.Text = if distance > 12 then `{pointer.text} {distance}m` else pointer.text
+	arrowText.Text = if pointer.text == "" then "" elseif distance > 12 then `{pointer.text} {distance}m` else pointer.text
 	arrowText.TextColor3 = pointer.color
 	parts.arrowTip.TextColor3 = pointer.color
 	parts.arrowTip.Rotation = if outside then math.deg(math.atan2(y - cy, x - cx)) - 90 else 0
@@ -333,8 +362,8 @@ local function refreshMode()
 	local profile = State.profile
 	local inRift = State.rift ~= nil
 	local learning = profile == nil or profile.tutorial == 0
-	homeBar.Visible = not inRift and not learning and not Hud.building
-	stats.Visible = not inRift and profile ~= nil
+	homeBar.Visible = not inRift and not learning and not Hud.building and not Hud.driving
+	stats.Visible = not inRift and profile ~= nil and not Hud.driving
 	parts.places.Visible = homeBar.Visible
 	rift.Visible = inRift
 	parts.snacks.Visible = inRift and not (State.rift and State.rift.tutorial)
@@ -363,8 +392,10 @@ function Hud.step()
 		end
 	end
 	if boop then
-		backHome.Visible = not State.rift and State.profile ~= nil and State.profile.tutorial > 0 and not Folk.atHome()
-		parts.haven.Visible = not Ambience.inHaven()
+		backHome.Visible = not State.rift and State.profile ~= nil and State.profile.tutorial > 0 and not Hud.driving and not Folk.atHome()
+		local wild = Ambience.inWilds()
+		parts.haven.Visible = not wild and not Ambience.inHaven()
+		parts.drive.Visible = wild
 	end
 end
 

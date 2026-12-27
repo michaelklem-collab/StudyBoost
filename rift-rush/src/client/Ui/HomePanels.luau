@@ -14,8 +14,10 @@ local Islands = require(Shared.Config.Islands)
 local Missions = require(Shared.Config.Missions)
 local Shop = require(Shared.Config.Shop)
 local Story = require(Shared.Config.Story)
+local Vehicles = require(Shared.Config.Vehicles)
 local Formulas = require(Shared.Lib.Formulas)
 local State = require(script.Parent.Parent.State)
+local Atlas = require(script.Parent.Atlas)
 local BuildMode = require(script.Parent.BuildMode)
 local Kit = require(script.Parent.Kit)
 local Panels = require(script.Parent.Panels)
@@ -30,6 +32,9 @@ end
 for _, milestone in Shop.milestones do
 	earned[milestone.id] = `Meet {milestone.species} species`
 end
+
+earned.hum = "Hear every echo in the Wilds"
+earned.sunset = "Yours from the start"
 
 local GREEN = Color3.fromRGB(76, 190, 104)
 local ORANGE = Color3.fromRGB(255, 150, 60)
@@ -396,6 +401,13 @@ local function preview(kind: string, id: string, colors: { Color3 }, profile: Ty
 		return Kit.portal(colors, frame)
 	elseif kind == "aura" then
 		return Kit.sparkles(colors, frame)
+	elseif kind == "paint" or kind == "skin" then
+		-- Shown on the car it would go on.
+		local mine = profile.equipped.vehicle
+		local car = if kind == "skin" and Vehicles.byId[mine].mode ~= "land" then "buggy" else mine
+		local paint = if kind == "paint" then id else profile.equipped.paint
+		frame.Size = UDim2.fromOffset(180, 108)
+		return Atlas.picture(car, if kind == "skin" then id else profile.equipped.skin, paint, frame)
 	end
 	local keys = {}
 	for i, c in colors do
@@ -455,7 +467,17 @@ local function shop(body: Frame, arg: any): () -> ()
 			tabs = { { id = "special", name = "Special" } }
 		end
 	end
-	for _, tab in { { id = "hat", name = "Hats" }, { id = "aura", name = "Auras" }, { id = "trail", name = "Trails" }, { id = "portal", name = "Portals" }, { id = "title", name = "Titles" } } do
+	for _, tab in
+		{
+			{ id = "hat", name = "Hats" },
+			{ id = "aura", name = "Auras" },
+			{ id = "trail", name = "Trails" },
+			{ id = "portal", name = "Portals" },
+			{ id = "title", name = "Titles" },
+			{ id = "paint", name = "Paint" },
+			{ id = "skin", name = "Bodies" },
+		}
+	do
 		table.insert(tabs, tab)
 	end
 	local tab: string = if type(arg) == "string" then arg else shopTab
@@ -579,7 +601,7 @@ local function shop(body: Frame, arg: any): () -> ()
 				Text = entry.name,
 				TextSize = 22,
 				BackgroundColor3 = if entry.id == tab then Kit.color.pink elseif entry.id == "special" then Kit.color.sun else Kit.color.cardDeep,
-				Size = UDim2.fromOffset(140, 48),
+				Size = UDim2.fromOffset(108, 48),
 				LayoutOrder = i,
 				Parent = bar,
 			}, function()

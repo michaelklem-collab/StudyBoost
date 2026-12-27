@@ -8,7 +8,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared.Types)
-local Game = require(Shared.Config.Game)
 local Plan = require(Shared.Config.Haven)
 local Creatures = require(Shared.Config.Creatures)
 local Scenery = require(Shared.Lib.Scenery)
@@ -250,8 +249,6 @@ function Haven.isStanding(player: Player): boolean
 	return root ~= nil and Plan.near(root.Position)
 end
 
-local rescuing: { [Player]: boolean } = {}
-
 function Haven.start()
 	local folder = Instance.new("Folder")
 	folder.Name = "Stalls"
@@ -270,33 +267,6 @@ function Haven.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		Haven.leaveStall(player)
-		rescuing[player] = nil
-	end)
-
-	-- Fall off the town or an island and you're put back, instead of dropping for ages.
-	task.spawn(function()
-		while true do
-			task.wait(0.5)
-			for _, player in Players:GetPlayers() do
-				local root = Characters.root(player)
-				if
-					root
-					and not rescuing[player]
-					and player:GetAttribute("Rift") == nil
-					and Data.get(player)
-					and root.Position.Y < Game.IslandHeight - 70
-					and root.Position.X < Game.RiftOriginX - 1500
-				then
-					rescuing[player] = true
-					task.spawn(function()
-						local home = Characters.home
-						local flat = (root.Position - Plan.center.Position) * Vector3.new(1, 0, 1)
-						Characters.teleport(player, if flat.Magnitude < Plan.reach + 40 or not home then Haven.spawnFrame() else home(player))
-						rescuing[player] = nil
-					end)
-				end
-			end
-		end
 	end)
 end
 

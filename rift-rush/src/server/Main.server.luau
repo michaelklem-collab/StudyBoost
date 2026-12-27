@@ -19,6 +19,8 @@ local Haven = require(Server.Services.Haven)
 local Trades = require(Server.Services.Trades)
 local Ferry = require(Server.Services.Ferry)
 local Wilds = require(Server.Services.Wilds)
+local Vehicles = require(Server.Services.Vehicles)
+local Explore = require(Server.Services.Explore)
 local Analytics = require(Server.Services.Analytics)
 local Requests = require(Server.Requests)
 
@@ -75,6 +77,8 @@ Characters.start()
 Islands.start()
 Haven.start()
 Wilds.start()
+Vehicles.start()
+Explore.start()
 Ferry.start()
 -- On a trading server everybody lives in town.
 Characters.home = function(player: Player): CFrame

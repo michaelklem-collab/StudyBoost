@@ -181,6 +181,27 @@ function Landmarks.stoneAt(id: string): CFrame
 	return CFrame.lookAt(ground, Vector3.new(place.x, SEA + place.h, place.z))
 end
 
+-- Where each echo waits. Never right beside the waystone, so there's a little looking to do.
+Landmarks.echoes = {
+	lowhum = { -8, -30, 4 },
+	lake = { -26, 6, 4 },
+	bell = { 0, 9, 4 },
+	ember = { 4, -30, 5 },
+	raceway = { 40, -34, 5 },
+	arch = { 0, -4, 5 },
+	choir = { 0, 7, 5 },
+	harbour = { 13, 20, 4 },
+	elder = { 2, -29, 5 },
+	stones = { 0, 0, 5 },
+	ninth = { 19.7, -7.2, 5 },
+} :: { [string]: { number } }
+
+function Landmarks.echoAt(id: string): Vector3
+	local place, offset = Config.byId[if id == "ninth" then "stones" else id], Landmarks.echoes[id]
+	local x, z = place.x + offset[1], place.z + offset[2]
+	return Vector3.new(x, math.max(SEA + place.h, Land.height(x, z)) + offset[3], z)
+end
+
 -- The places --------------------------------------------------------------------------------
 
 local builders: { [string]: (Instance, CFrame) -> () } = {}

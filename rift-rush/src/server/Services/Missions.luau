@@ -26,7 +26,7 @@ function Missions.refresh(player: Player, profile: Types.Profile)
 		for _, id in today.missions do
 			table.insert(missions, { id = id, progress = 0, claimed = false })
 		end
-		profile.daily = { day = today.day, missions = missions, bonus = false, notes = {} }
+		profile.daily = { day = today.day, missions = missions, bonus = false, notes = {}, finds = {} }
 		Data.push(player, "daily")
 	end
 end

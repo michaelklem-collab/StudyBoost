@@ -34,8 +34,8 @@ local function low(): boolean
 	return State.profile ~= nil and (State.profile :: any).settings.lowfx
 end
 
-local GREENS = { Color3.fromRGB(98, 196, 96), Color3.fromRGB(140, 222, 104), Color3.fromRGB(80, 178, 96) }
-local BLOOMS = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 220, 110), Color3.fromRGB(255, 150, 190), Color3.fromRGB(180, 160, 255) }
+local GREENS = { Color3.fromRGB(84, 108, 52), Color3.fromRGB(104, 126, 62), Color3.fromRGB(70, 94, 48) }
+local BLOOMS = { Color3.fromRGB(240, 236, 224), Color3.fromRGB(232, 196, 92), Color3.fromRGB(206, 120, 140), Color3.fromRGB(140, 122, 184) }
 local GRASSY = { home = true, hub = true, grove = true, garden = true, stone = true, secret = true }
 
 local function blade(parent: Instance, cf: CFrame, size: Vector3, color: Color3): Part

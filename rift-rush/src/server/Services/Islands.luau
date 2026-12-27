@@ -14,6 +14,7 @@ local Game = require(Shared.Config.Game)
 local Config = require(Shared.Config.Islands)
 local Creatures = require(Shared.Config.Creatures)
 local Haven = require(Shared.Config.Haven)
+local Wilds = require(Shared.Config.Wilds)
 local Shop = require(Shared.Config.Shop)
 local Formulas = require(Shared.Lib.Formulas)
 local Scenery = require(Shared.Lib.Scenery)
@@ -364,6 +365,15 @@ function Islands.settleJar(player: Player)
 	end
 end
 
+function Islands.lost(player: Player, at: Vector3): boolean
+	if player:GetAttribute("Rift") ~= nil or at.X > Game.RiftOriginX - 1500 then
+		return false
+	end
+	local profile = Data.get(player)
+	local new = profile ~= nil and profile.tutorial == 0
+	return at.Y < (if new then Game.IslandHeight - 70 else Wilds.SEA - 90) or math.max(math.abs(at.X), math.abs(at.Z)) > Wilds.OCEAN - 60
+end
+
 function Islands.start()
 	worldFolder = Instance.new("Folder")
 	worldFolder.Name = "Islands"
@@ -373,14 +383,21 @@ function Islands.start()
 	infoFolder.Parent = ReplicatedStorage
 	Characters.home = Islands.spawnFrame
 
-	-- Anyone who falls off an island is put back.
+	-- Falling off an island is a way down to the Wilds, except on your very first visit.
+	-- Only the sea floor and the edge of the map send you home.
+	local rescuing: { [Player]: boolean } = {}
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
 			for player in table.clone(islands) do
 				local root = Characters.root(player)
-				if root and root.Position.X < Game.RiftOriginX / 2 and root.Position.Y < Game.IslandHeight - 70 and not root.Anchored then
-					task.spawn(Characters.teleport, player, Islands.spawnFrame(player))
+				local home = Characters.home
+				if root and home and not rescuing[player] and not root.Anchored and Islands.lost(player, root.Position) then
+					rescuing[player] = true
+					task.spawn(function()
+						Characters.teleport(player, home(player))
+						rescuing[player] = nil
+					end)
 				end
 			end
 		end

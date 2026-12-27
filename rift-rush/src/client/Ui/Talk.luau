@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Story = require(Shared.Config.Story)
 local Town = require(script.Parent.Parent.World.Town)
+local Wander = require(script.Parent.Parent.World.Wander)
 local State = require(script.Parent.Parent.State)
 local Hud = require(script.Parent.Hud)
 local Kit = require(script.Parent.Kit)
@@ -97,7 +98,7 @@ function Talk.step(position: Vector3?)
 		return
 	end
 	nextLook = now + 0.15
-	local action = if Panels.open or card or Hud.building then nil else Town.nearby()
+	local action = if Panels.open or card or Hud.building then nil else Wander.nearby() or Town.nearby()
 	local key = if action then action.key .. action.label else ""
 	if key == offering then
 		return

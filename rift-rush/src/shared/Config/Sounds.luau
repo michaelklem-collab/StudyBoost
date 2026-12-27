@@ -18,6 +18,8 @@ local effects: { [string]: Sound } = {
 	win = { id = "rbxasset://sounds/victory.wav", volume = 0.5, speed = 1.1 },
 	nope = { id = "rbxasset://sounds/bass.wav", volume = 0.4, speed = 0.6 },
 	swoosh = { id = "rbxasset://sounds/swordslash.wav", volume = 0.35, speed = 0.7 },
+	land = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.7, speed = 0.8 },
+	honk = { id = PING, volume = 0.7, speed = 0.55 },
 	rumble = { id = "rbxasset://sounds/bass.wav", volume = 0.8, speed = 0.4 },
 }
 
@@ -76,4 +78,4 @@ local songs: { [string]: Song } = {
 	},
 }
 
-return { ping = PING, effects = effects, songs = songs }
+return { ping = PING, wind = "rbxasset://sounds/action_falling.mp3", effects = effects, songs = songs }

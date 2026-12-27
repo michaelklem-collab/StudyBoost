@@ -6,11 +6,13 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)
 local Formulas = require(Shared.Lib.Formulas)
+local Signal = require(Shared.Lib.Signal)
 local Audio = require(script.Parent.Parent.Audio)
 local State = require(script.Parent.Parent.State)
 local Fx = require(script.Parent.Fx)
@@ -28,6 +30,9 @@ local quietUntil = 0 -- no second bounce until this time
 Movement.floorBounce = 0
 -- Studs per second of sideways pull, for the gravity event.
 Movement.drift = Vector3.zero
+-- True while the local player's wing is out.
+Movement.gliding = false
+Movement.glideStarted = Signal.new() :: Signal.Signal<number>
 
 function Movement.root(): BasePart?
 	local character = player.Character
@@ -43,6 +48,7 @@ end
 function Movement.cancel()
 	flight = nil
 	shove = nil
+	Movement.gliding = false
 end
 
 local function up(root: BasePart, power: number)
@@ -126,6 +132,83 @@ local function triggers(root: BasePart)
 	end
 end
 
+-- Gliding --------------------------------------------------------------------------------
+
+local GLIDE_SPEED, GLIDE_SINK = 50, 13
+local folded = false -- tucked in on purpose, for a dive
+local nextJump = 0
+local falling = 0
+local below = RaycastParams.new()
+below.IgnoreWater = false
+below.RespectCanCollide = true
+below.CollisionGroup = "People"
+
+-- How far down the ground (or the water) is.
+local function drop(root: BasePart): number
+	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -800, 0), below)
+	return if hit then root.Position.Y - hit.Position.Y else 800
+end
+
+local function canGlide(): boolean
+	return State.rift == nil and State.profile ~= nil and State.profile.tutorial > 0
+end
+
+-- Jumping in mid-air opens the wing, or folds it to dive.
+function Movement.jumped()
+	local root, humanoid = Movement.root(), Movement.humanoid()
+	local now = os.clock()
+	if not root or not humanoid or humanoid.Sit or not canGlide() or now < nextJump or humanoid.FloorMaterial ~= Enum.Material.Air then
+		return
+	end
+	if Movement.gliding then
+		Movement.gliding = false
+		folded = true
+		nextJump = now + 0.4
+	elseif root.AssemblyLinearVelocity.Y < 0 and drop(root) > 12 then
+		folded = false
+		Movement.gliding = true
+		nextJump = now + 0.4
+		Movement.glideStarted:fire(now)
+		Audio.play("swoosh", 0.8)
+	end
+end
+
+local function glide(root: BasePart, humanoid: Humanoid, dt: number)
+	local onFoot = humanoid.FloorMaterial ~= Enum.Material.Air or humanoid:GetState() == Enum.HumanoidStateType.Swimming
+	if onFoot or not canGlide() then
+		if Movement.gliding then
+			Movement.gliding = false
+			Fx.ring(root.Position - Vector3.new(0, 2.8, 0), Color3.fromRGB(226, 214, 188), 7, 0.4)
+		end
+		folded = false
+		falling = 0
+		return
+	end
+	local velocity = root.AssemblyLinearVelocity
+	falling = if velocity.Y < -48 then falling + dt else 0
+	if not Movement.gliding then
+		-- A long fall opens it by itself, and so does the ground coming up after a dive.
+		if (falling > 0.2 and not folded and drop(root) > 24) or (folded and velocity.Y < -60 and drop(root) < 55) then
+			folded = false
+			Movement.gliding = true
+			Movement.glideStarted:fire(os.clock())
+			Audio.play("swoosh", 0.8)
+		else
+			return
+		end
+	end
+	local move = humanoid.MoveDirection * Vector3.new(1, 0, 1)
+	local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	facing = if facing.Magnitude > 0.05 then facing.Unit else -Vector3.zAxis
+	local way = if move.Magnitude > 0.1 then move.Unit else facing
+	-- Pulling back slows it down, for landing on something small.
+	local pace = if move.Magnitude > 0.1 and move.Unit:Dot(facing) < -0.4 then GLIDE_SPEED * 0.4 else GLIDE_SPEED
+	local ease = 1 - math.exp(-2.6 * dt)
+	local flat = (velocity * Vector3.new(1, 0, 1)):Lerp(way * pace, ease)
+	local sink = velocity.Y + (-GLIDE_SINK - velocity.Y) * (1 - math.exp(-5 * dt))
+	root.AssemblyLinearVelocity = Vector3.new(flat.X, sink + Workspace.Gravity * dt * 0.5, flat.Z)
+end
+
 -- Runs before physics each frame.
 function Movement.step(dt: number)
 	local root = Movement.root()
@@ -133,9 +216,16 @@ function Movement.step(dt: number)
 	if not root or not humanoid or root.Anchored or humanoid.Health <= 0 then
 		flight = nil
 		shove = nil
+		Movement.gliding = false
 		return
 	end
 	local now = os.clock()
+	if humanoid.Sit then
+		flight = nil
+		shove = nil
+		Movement.gliding = false
+		return
+	end
 	if flight then
 		flight.t += dt
 		if flight.t - dt >= flight.arc.seconds then
@@ -166,6 +256,9 @@ function Movement.step(dt: number)
 		end
 		triggers(root)
 	end
+	if not shove then
+		glide(root, humanoid, dt)
+	end
 end
 
 function Movement.start()
@@ -183,6 +276,7 @@ function Movement.start()
 		end
 	end)
 	Net.event("Teleporting").OnClientEvent:Connect(Movement.cancel)
+	UserInputService.JumpRequest:Connect(Movement.jumped)
 end
 
 return Movement

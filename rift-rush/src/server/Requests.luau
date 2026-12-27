@@ -22,6 +22,8 @@ local Store = require(Services.Store)
 local Haven = require(Services.Haven)
 local Trades = require(Services.Trades)
 local Ferry = require(Services.Ferry)
+local Vehicles = require(Services.Vehicles)
+local Explore = require(Services.Explore)
 local Swap = require(Shared.Lib.Swap)
 local Analytics = require(Services.Analytics)
 
@@ -149,7 +151,7 @@ end
 
 function Requests.start()
 	Net.event("Boop").OnServerEvent:Connect(function(player)
-		if allowed(player, "Boop", 4) then
+		if allowed(player, "Boop", 4) and not Vehicles.honk(player) then
 			Rifts.boop(player)
 		end
 	end)
@@ -244,6 +246,15 @@ function Requests.start()
 	on("TradeReady", 3, { flag, whole }, Trades.ready)
 	on("TradeCancel", 2, {}, Trades.cancel)
 	on("Travel", 0.5, {}, Ferry.travel)
+
+	on("Drive", 1, { text }, Vehicles.summon)
+	on("Board", 1, { person }, Vehicles.board)
+	on("HopOut", 2, {}, Vehicles.leave)
+	on("StartRace", 1, { text }, Explore.startRace)
+	on("QuitRace", 1, {}, Explore.quitRace)
+	on("TakeEcho", 2, { text }, Explore.takeEcho)
+	on("TakeFind", 3, { whole }, Explore.takeFind)
+	on("GoPlace", 0.5, { text }, Explore.travel)
 
 	on("SetSetting", 5, { text, flag }, function(player, key, value)
 		local profile = Data.get(player) :: Types.Profile

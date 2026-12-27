@@ -22,17 +22,21 @@ local Actors = require(World.Actors)
 local Ambience = require(World.Ambience)
 local Critters = require(World.Critters)
 local Decor = require(World.Decor)
+local Driving = require(World.Driving)
 local EventFx = require(World.EventFx)
 local Flora = require(World.Flora)
 local Folk = require(World.Folk)
 local Fx = require(World.Fx)
 local Garnish = require(World.Garnish)
+local Glider = require(World.Glider)
 local Loot = require(World.Loot)
 local Movement = require(World.Movement)
 local Nametags = require(World.Nametags)
 local Skyline = require(World.Skyline)
 local Town = require(World.Town)
+local Wander = require(World.Wander)
 local Ui = Client.Ui
+local Atlas = require(Ui.Atlas)
 local BuildMode = require(Ui.BuildMode)
 local CreaturePanel = require(Ui.CreaturePanel)
 local HomePanels = require(Ui.HomePanels)
@@ -41,6 +45,7 @@ local Journal = require(Ui.Journal)
 local Panels = require(Ui.Panels)
 local Popups = require(Ui.Popups)
 local RiftPanel = require(Ui.RiftPanel)
+local Roam = require(Ui.Roam)
 local Screen = require(Ui.Screen)
 local Talk = require(Ui.Talk)
 local Title = require(Ui.Title)
@@ -60,11 +65,15 @@ local function boop()
 		return
 	end
 	lastBoop = now
+	if Driving.dash then
+		Net.event("Boop"):FireServer() -- behind the wheel, it honks
+		return
+	end
 	Decor.glove(player) -- immediately, without waiting for the server
 	if State.rift then
 		Net.event("Boop"):FireServer()
 	else
-		if not Folk.boop(root.Position, Game.BoopRadius) then
+		if not Wander.boop(root.Position) and not Folk.boop(root.Position, Game.BoopRadius) then
 			Audio.play("boop", 1.6)
 		end
 		Tutorial.booped()
@@ -182,6 +191,9 @@ TradePanel.start()
 Talk.start()
 Popups.start()
 Hud.start(boop)
+Hud.drive = Roam.drive
+Roam.start()
+Atlas.start()
 Movement.start()
 Critters.start()
 Loot.start()
@@ -192,6 +204,9 @@ Garnish.start()
 Flora.start()
 Skyline.start()
 Town.start()
+Driving.start()
+Glider.start()
+Wander.start()
 Ambience.start()
 Nametags.start()
 Tutorial.start()
@@ -212,9 +227,14 @@ task.spawn(function()
 	end
 end)
 
-RunService.PreSimulation:Connect(Movement.step)
+RunService.PreSimulation:Connect(function(dt: number)
+	Movement.step(dt)
+	Driving.control(dt)
+end)
 
 RunService:BindToRenderStep("RiftRush", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	Driving.step(dt)
+	Glider.step(dt)
 	Folk.step(dt)
 	Critters.step(dt)
 	Actors.step(dt)
@@ -226,10 +246,12 @@ RunService:BindToRenderStep("RiftRush", Enum.RenderPriority.Camera.Value + 1, fu
 	Flora.step()
 	Skyline.step()
 	Town.step()
+	Wander.step()
 	Ambience.step()
 	BuildMode.step()
 	stepHome()
 	Tutorial.step()
+	Roam.step()
 	Hud.step()
 	local here = Movement.root()
 	Talk.step(if here then here.Position else nil)

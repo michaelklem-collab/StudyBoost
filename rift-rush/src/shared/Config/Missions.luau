@@ -24,6 +24,8 @@ local pool: { Mission } = {
 	{ id = "secret1", stat = "secret", goal = 1, text = "Find a secret hideout", coins = 260, dust = 5 },
 	{ id = "hot1", stat = "hotEscape", goal = 1, text = "Escape with heat at x1.6 or more", coins = 240, dust = 4, boost = "juice" },
 	{ id = "boop40", stat = "boop", goal = 40, text = "Boop 40 times. Anything counts", coins = 160, dust = 2 },
+	{ id = "race2", stat = "race", goal = 2, text = "Finish 2 races in the Wilds", coins = 240, dust = 4 },
+	{ id = "finds5", stat = "find", goal = 5, text = "Find 5 wild friends or chests", coins = 220, dust = 3, boost = "juice" },
 }
 
 local social: { Mission } = {

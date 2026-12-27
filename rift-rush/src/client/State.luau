@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared.Types)
 local Net = require(Shared.Net)
+local Shop = require(Shared.Config.Shop)
 local Signal = require(Shared.Lib.Signal)
 local Daily = require(Shared.Lib.Daily)
 local Formulas = require(Shared.Lib.Formulas)
@@ -20,6 +21,15 @@ State.rift = nil :: any
 State.riftChanged = Signal.new() :: Signal.Signal<any>
 
 function State.start()
+	-- The server finds out which Robux products exist and publishes their ids.
+	for product in Shop.products do
+		local name = `Product_{product}`
+		local function read()
+			Shop.products[product] = (ReplicatedStorage:GetAttribute(name) :: number?) or Shop.products[product]
+		end
+		read()
+		ReplicatedStorage:GetAttributeChangedSignal(name):Connect(read)
+	end
 	Net.event("Profile").OnClientEvent:Connect(function(changes: { [string]: any })
 		if not State.profile then
 			if changes.v == nil then

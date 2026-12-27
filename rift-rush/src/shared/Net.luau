@@ -36,6 +36,7 @@ local events = {
 	"TradeAsked",
 	"Trade",
 	"Show",
+	"Race",
 }
 local unreliable = { "Move" }
 -- Client asks, server answers with a Types.Reply.
@@ -70,6 +71,14 @@ local requests = {
 	"TradeReady",
 	"TradeCancel",
 	"Travel",
+	"Drive",
+	"Board",
+	"HopOut",
+	"StartRace",
+	"QuitRace",
+	"TakeEcho",
+	"TakeFind",
+	"GoPlace",
 }
 
 function Net.setup()

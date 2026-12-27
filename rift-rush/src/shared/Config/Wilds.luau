@@ -14,7 +14,9 @@ export type Place = {
 	blurb: string,
 }
 export type Road = { id: string, wide: number, paved: boolean, closed: boolean, points: { { number } } }
-export type Race = { id: string, name: string, road: string, laps: number, kind: string, gold: number, silver: number, bronze: number }
+-- `road` races follow one of the roads above; the others list their own rings as
+-- { x, z, height above the ground or sea }. The first ring is the start.
+export type Race = { id: string, name: string, mode: string, road: string?, rings: { { number } }?, laps: number, gold: number, silver: number, bronze: number, blurb: string }
 
 local Wilds = {
 	SEA = -300, -- height of the water in the world. A multiple of 4, like all voxels.
@@ -117,9 +119,64 @@ for _, place in places do
 end
 
 local races: { Race } = {
-	{ id = "raceway", name = "Redrock Raceway", road = "circuit", laps = 2, kind = "land", gold = 62, silver = 76, bronze = 100 },
-	{ id = "loop", name = "The Great Loop", road = "loop", laps = 1, kind = "land", gold = 112, silver = 136, bronze = 180 },
+	{ id = "raceway", name = "Redrock Raceway", mode = "land", road = "circuit", laps = 3, gold = 46, silver = 60, bronze = 90, blurb = "Three laps of the red canyon." },
+	{ id = "loop", name = "The Great Loop", mode = "land", road = "loop", laps = 1, gold = 64, silver = 82, bronze = 120, blurb = "Once round the whole of the Wilds." },
+	{
+		id = "tide",
+		name = "Tide Run",
+		mode = "water",
+		rings = {
+			{ 400, 1090, 3 },
+			{ 300, 1130, 3 },
+			{ 170, 1110, 3 },
+			{ 40, 1150, 3 },
+			{ -110, 1120, 3 },
+			{ -250, 1160, 3 },
+			{ -330, 1210, 3 },
+			{ -230, 1250, 3 },
+			{ -80, 1220, 3 },
+			{ 80, 1250, 3 },
+			{ 220, 1210, 3 },
+			{ 360, 1220, 3 },
+			{ 460, 1160, 3 },
+		},
+		laps = 1,
+		gold = 46,
+		silver = 58,
+		bronze = 85,
+		blurb = "Skim the southern shore, past the drowned choir.",
+	},
+	{
+		id = "arch",
+		name = "Through the Arch",
+		mode = "air",
+		rings = {
+			{ 930, -30, 30 },
+			{ 930, -110, 24 },
+			{ 900, -240, 60 },
+			{ 760, -330, 90 },
+			{ 700, -520, 120 },
+			{ 600, -690, 120 },
+			{ 420, -680, 110 },
+			{ 240, -600, 90 },
+			{ 200, -430, 60 },
+			{ 310, -300, 40 },
+			{ 420, -160, 40 },
+			{ 560, -60, 60 },
+			{ 720, 40, 50 },
+			{ 860, 40, 40 },
+		},
+		laps = 1,
+		gold = 34,
+		silver = 44,
+		bronze = 65,
+		blurb = "Thread the Long Arch, round the volcano and home.",
+	},
 }
+local raceById: { [string]: Race } = {}
+for _, race in races do
+	raceById[race.id] = race
+end
 
 return {
 	SEA = Wilds.SEA,
@@ -132,4 +189,5 @@ return {
 	river = river,
 	lake = lake,
 	races = races,
+	raceById = raceById,
 }

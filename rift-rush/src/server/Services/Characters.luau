@@ -17,6 +17,8 @@ local Characters = {}
 -- Set by the services that own places. Returns where this player should be.
 Characters.home = nil :: ((Player) -> CFrame)?
 Characters.rift = nil :: ((Player) -> CFrame?)?
+-- Called just before a player is moved far away, to get them out of any vehicle.
+Characters.beforeMoving = nil :: ((Player) -> ())?
 
 function Characters.root(player: Player): BasePart?
 	local character = player.Character
@@ -53,6 +55,9 @@ function Characters.teleport(player: Player, to: CFrame)
 	local root = Characters.root(player)
 	if not character or not root then
 		return
+	end
+	if Characters.beforeMoving then
+		Characters.beforeMoving(player)
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid and humanoid.Sit then

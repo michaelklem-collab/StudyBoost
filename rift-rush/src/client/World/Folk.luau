@@ -94,8 +94,12 @@ local function stepCompanion(player: Player)
 	end
 	if current then
 		local actor = current.actor
-		local side = (root.CFrame * CFrame.new(3.6, 0, 3.2)).Position
-		local goal = Vector3.new(side.X, feet.Y, side.Z)
+		local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
+		local riding = humanoid ~= nil and humanoid.Sit
+		-- Along for the ride: it sits up behind the driver.
+		local side = (root.CFrame * (if riding then CFrame.new(0.4, 0.2, 3.1) else CFrame.new(3.6, 0, 3.2))).Position
+		local goal = if riding then side else Vector3.new(side.X, feet.Y, side.Z)
+		actor.speed = if riding then 60 else 6
 		if (goal - actor.pos).Magnitude > 60 then
 			actor.pos = goal -- the player teleported
 		end
