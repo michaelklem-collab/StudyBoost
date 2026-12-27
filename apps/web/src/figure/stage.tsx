@@ -57,19 +57,29 @@ function arrow(ctx: CanvasRenderingContext2D, p: [number, number][], u: number, 
   for (const q of [p, head]) stroke(q, w * 2.1, bg, 0.34); stroke(p, w, fg, 0.36); stroke(head, w, fg, 0.95); if (u > 0.01) stroke(cut(u), w, fg, 0.95); ctx.globalAlpha = base;
 }
 
-/** Runs a drawing loop for a canvas that fills its box, only while it can be seen, at a sharpness the device keeps up with. */
+// ---- One loop draws every figure on the page, so that together they never hold up taps and scrolling.
+interface Stage { canvas: HTMLCanvasElement; seen: boolean; last: number; draw: (dt: number) => void; size: () => void }
+const stages = new Set<Stage>(); let raf = 0, before = 0, free = 0;
+/** How finely to draw, learned from how long drawing takes here and shared by all figures. */
+let sharp = 1, slow = 0, quick = 0, raised = 0;
+const sharpen = (to: number) => { sharp = Math.max(0.5, Math.min(1, to)); slow = quick = 0; for (const s of stages) s.size(); void solid().then((x) => x?.trim()); };
+/** Too slow: first a simpler body, then fewer pixels. */
+const ease = () => { slow = 0; void solid().then((x) => { if (x && !x.plain) x.plain = true; else if (sharp > 0.5) sharpen(sharp * 0.75); }); };
+function loop(now: number) {
+  raf = requestAnimationFrame(loop); const gap = now - before; before = now; const start = performance.now(); if (start < free) return;
+  // What is behind an open window can't be seen, so it waits.
+  const top = [...document.querySelectorAll('dialog[open]')].at(-1); const due = [...stages].filter((s) => s.seen && (!top || top.contains(s.canvas))).sort((a, b) => a.last - b.last); if (!due.length) return;
+  let end = start, n = 0; for (const s of due) { s.draw(Math.min(0.25, (now - s.last) / 1000)); s.last = now; n++; end = performance.now(); if (end - start > 9) break; }
+  // After a long drawing, leave the page at least as long to itself.
+  const each = (end - start) / n; free = end - start > 9 ? end + (end - start) : 0; if (each > 20 || (gap > 34 && gap < 500 && !free)) { quick = 0; if (++slow > 5) ease(); } else { slow = Math.max(0, slow - 0.5); if (sharp < 1 && raised < 2 && each < 4 && ++quick > 300) { raised++; sharpen(sharp / 0.75); } }
+}
+/** Draws into a canvas that fills its box, only while it can be seen, at a sharpness the device keeps up with. */
 export function useStage(canvas: RefObject<HTMLCanvasElement | null>, box: RefObject<HTMLElement | null>, frame: ((dt: number) => Frame | null) | undefined) {
   const latest = useRef(frame); latest.current = frame; const on = !!frame;
   useEffect(() => {
-    const c = canvas.current, el = box.current; if (!c || !el || !on) return undefined; const ctx = c.getContext('2d')!; let raf = 0, last = performance.now(), seen = true, w = 0, h = 0, sharp = 1, slow = 0; let s: Solid | null | undefined;
-    const load = () => { void solid().then((x) => { s = x; }); }; load();
-    const size = () => { const d = Math.min(2, devicePixelRatio) * sharp; w = Math.round(el.clientWidth * d); h = Math.round(el.clientHeight * d); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h; };
-    const ro = new ResizeObserver(size); ro.observe(el); size(); const io = new IntersectionObserver(([x]) => { seen = !!x?.isIntersecting; }); io.observe(el);
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick); const gap = (now - last) / 1000; last = now; if (!seen || !w || !h || s === undefined) return; if (s?.lost) { s = undefined; load(); return; }
-      slow = gap > 0.034 && gap < 0.5 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && sharp > 0.5) { sharp *= 0.75; slow = 0; size(); }
-      const f = latest.current?.(Math.min(0.1, gap)); if (f) paint(ctx, s, w, h, f);
-    };
-    raf = requestAnimationFrame(tick); return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
+    const c = canvas.current, el = box.current; if (!c || !el || !on) return undefined; const ctx = c.getContext('2d')!; let w = 0, h = 0; let s: Solid | null | undefined; const load = () => { void solid().then((x) => { s = x; }); }; load();
+    const me: Stage = { canvas: c, seen: true, last: performance.now(), size: () => { const d = Math.max(Math.min(2, devicePixelRatio) * sharp, Math.min(1, devicePixelRatio)); w = Math.round(el.clientWidth * d); h = Math.round(el.clientHeight * d); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h; }, draw: (dt) => { if (!w || !h || s === undefined) return; if (s?.lost) { s = undefined; load(); return; } const f = latest.current?.(dt); if (f) paint(ctx, s, w, h, f); } };
+    const ro = new ResizeObserver(me.size); ro.observe(el); me.size(); const io = new IntersectionObserver(([x]) => { me.seen = !!x?.isIntersecting; }); io.observe(el);
+    stages.add(me); if (!raf) { before = performance.now(); raf = requestAnimationFrame(loop); } return () => { stages.delete(me); ro.disconnect(); io.disconnect(); if (!stages.size) { cancelAnimationFrame(raf); raf = 0; } };
   }, [on, canvas, box]);
 }
