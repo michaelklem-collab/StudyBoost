@@ -161,6 +161,7 @@ local EVENTS = {
 	"Heartbeat",
 	"PreSimulation",
 	"RenderStepped",
+	"PreRender",
 	"InputBegan",
 	"InputEnded",
 	"Activated",
@@ -188,7 +189,7 @@ local EVENTS = {
 }
 local CONTAINERS = { Workspace = true }
 local isMock: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
-local tags: { [string]: { list: { any }, added: any } } = {}
+local tags: { [string]: { list: { any }, added: any, removed: any } } = {}
 local methods: { [string]: { [string]: (any, ...any) -> ...any } } = {}
 Mock.methods = methods
 
@@ -292,6 +293,7 @@ local function untag(self)
 		local at = entry and table.find(entry.list, self)
 		if at then
 			table.remove(entry.list, at)
+			entry.removed:fire(self)
 		end
 	end
 end
@@ -774,11 +776,15 @@ methods.UserInputService = {
 		assert(typeof(pad) == "EnumItem" and typeof(key) == "EnumItem")
 		return false
 	end,
+	GetMouseDelta = function()
+		return roblox.Vector2.new(0, 0)
+	end,
 	GetLastInputType = function()
 		return roblox.Enum.UserInputType[Mock.hands]
 	end,
 }
 Mock.hands = "Keyboard" -- what the player last touched
+Mock.preferred = "KeyboardAndMouse" -- or Touch, or Gamepad
 methods.GuiService = {
 	-- Roblox picks the first button it can find in there.
 	Select = function(self, parent)
@@ -1091,7 +1097,7 @@ methods.HttpService = {
 }
 methods.CollectionService = {
 	AddTag = function(_, item, tag)
-		tags[tag] = tags[tag] or { list = {}, added = newSignal(tag) }
+		tags[tag] = tags[tag] or { list = {}, added = newSignal(tag), removed = newSignal(tag) }
 		if not data(item).tags[tag] then
 			data(item).tags[tag] = true
 			if inGame(item) then
@@ -1119,8 +1125,12 @@ methods.CollectionService = {
 		return if tags[tag] then table.clone(tags[tag].list) else {}
 	end,
 	GetInstanceAddedSignal = function(_, tag)
-		tags[tag] = tags[tag] or { list = {}, added = newSignal(tag) }
+		tags[tag] = tags[tag] or { list = {}, added = newSignal(tag), removed = newSignal(tag) }
 		return tags[tag].added
+	end,
+	GetInstanceRemovedSignal = function(_, tag)
+		tags[tag] = tags[tag] or { list = {}, added = newSignal(tag), removed = newSignal(tag) }
+		return tags[tag].removed
 	end,
 }
 methods.TweenService = {
@@ -1133,10 +1143,19 @@ methods.TweenService = {
 		end
 		return {
 			Play = function()
+				-- A newer tween of the same property takes over from an older one.
+				local owners = data(target).tweens or {}
+				data(target).tweens = owners
+				local mine = {}
+				for key in goal do
+					owners[key] = mine
+				end
 				task.delay(info.Time, function()
 					if not data(target).destroyed then
 						for key, value in goal do
-							target[key] = value
+							if owners[key] == mine then
+								target[key] = value
+							end
 						end
 					end
 				end)
@@ -1469,6 +1488,12 @@ Mock.special = {
 	},
 }
 -- LocalPlayer is a real property, so intercept it before the database answers.
+-- Newer than the class list these tests read.
+Mock.special.UserInputService = {
+	PreferredInput = function()
+		return roblox.Enum.PreferredInput and roblox.Enum.PreferredInput[Mock.preferred] or { Name = Mock.preferred }
+	end,
+}
 propertyCache["Players.LocalPlayer"] = false
 propertyCache["Players.MaxPlayers"] = false
 Mock.special.Players.MaxPlayers = function()
@@ -1785,6 +1810,7 @@ function Mock.run(seconds: number, each: ((number) -> ())?, rate: number?)
 		for _, step in table.clone(Mock.renderSteps) do
 			resume(coroutine.create(step.fn), step.vm, dt)
 		end
+		Mock.game.RunService.PreRender:fire(dt)
 		Mock.game.RunService.PreSimulation:fire(dt)
 		Mock.game.RunService.Heartbeat:fire(dt)
 	end

@@ -214,7 +214,10 @@ function Bot.use(self: any, id: string, seconds: number?): boolean
 		local at = self:root() and self:root().Position
 		local level = self:level()
 		local use = level and level.uses[id]
-		table.insert(self.log, `couldn't use {id}: at {at and level and at - level.origin}, it is {if use then `at {use.anchor.Position - level.origin} enabled {use.prompt.Enabled}` else "missing"}, lost {self.lost}`)
+		table.insert(
+			self.log,
+			`couldn't use {id}: at {at and level and at - level.origin}, it is {if use then `at {use.anchor.Position - level.origin} enabled {use.prompt.Enabled}` else "missing"}, lost {self.lost}`
+		)
 	end
 	return ok
 end

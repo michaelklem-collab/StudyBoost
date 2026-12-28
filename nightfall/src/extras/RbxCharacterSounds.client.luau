@@ -1,0 +1,2 @@
+-- Stands in for Roblox's default character sounds, which would put a cheerful running
+-- noise under everything. Footsteps are done in Client/Feel instead.

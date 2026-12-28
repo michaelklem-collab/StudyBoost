@@ -79,6 +79,7 @@ local function template(_now: number): Profile
 			subtitles = 2, -- 0 off, 1 normal, 2 large
 			quality = 0, -- 0 automatic, 1 low, 2 medium, 3 high
 			look = 0.5,
+			gamma = 0.5, -- how much can be made out in the dark
 			shake = true,
 			bob = true,
 		},

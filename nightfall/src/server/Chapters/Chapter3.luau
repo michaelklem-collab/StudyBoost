@@ -254,6 +254,7 @@ function Chapter.play(run: any, level: any)
 	run:tell("Scare", "drain", { part = level.water, down = 1.2, seconds = 6 })
 	run:wait(5)
 	level.rooms.pumps.look = "service" -- nothing left to splash in
+	level.rooms.pumps.model:SetAttribute("Step", "concrete")
 	run:unlock("dormitory", true)
 	run:goal("Go through the dormitory")
 

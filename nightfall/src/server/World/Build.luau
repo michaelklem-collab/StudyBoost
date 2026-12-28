@@ -578,7 +578,9 @@ function Build.finish(self: any): any
 		if dress ~= nil and not (room :: any).bare then
 			local _ = (dress :: any)(self, room)
 		end
-		room.model:SetAttribute("Look", room.look)
+		room.model:SetAttribute("Step", look.step)
+		room.model:SetAttribute("Reverb", look.reverb)
+		room.model:SetAttribute("Name", room.name)
 		room.model:SetAttribute("From", self.origin + Vector3.new(room.x, 0, room.z))
 		room.model:SetAttribute("To", self.origin + Vector3.new(room.x + room.w, room.h, room.z + room.d))
 		CollectionService:AddTag(room.model, "Room")

@@ -151,6 +151,14 @@ function place(node: any, x: number, y: number, pw: number, ph: number, scale: n
 		local _, reach = placeChildren(node, 0, 0, w, h, inner)
 		w = math.max(w, reach, if isText then Layout.textWidth(node.Text, node.TextSize * inner) else 0)
 	end
+	if auto:find("Y") and not cellH then
+		local _, _, reach = placeChildren(node, 0, 0, w, h, inner)
+		h = math.max(h, reach, if isText and node.Text ~= "" then Layout.textLines(node.Text, node.TextSize * inner, w) * node.TextSize * inner * 1.2 else 0)
+	end
+	local cap = component(node, "UISizeConstraint")
+	if cap then
+		w, h = math.min(w, cap.MaxSize.X * scale), math.min(h, cap.MaxSize.Y * scale)
+	end
 	local px, py = x, y
 	if not cellW and not flow then
 		px += position.X.Scale * pw + position.X.Offset * scale - anchor.X * w

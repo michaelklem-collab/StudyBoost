@@ -37,6 +37,7 @@ local ranges: { [string]: { number } } = {
 	voices = { 0, 1 },
 	scares = { 0, 1 },
 	look = { 0.1, 1 },
+	gamma = { 0, 1 },
 	intensity = { 0, 2, 1 },
 	subtitles = { 0, 2, 1 },
 	quality = { 0, 3, 1 },

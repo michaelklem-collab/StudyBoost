@@ -11,7 +11,10 @@ local function must(ok: boolean, bot: any, what: string)
 	if not ok then
 		local run = bot:run()
 		error(
-			`{what} | {table.concat(bot.log, " ; ")} | at {bot:root() and bot:level() and bot:root().Position - bot:level().origin} lost {bot.lost} anchored {bot:root() and bot:root().Anchored} | objective: {run and run.objective and run.objective.text} | errors: {table.concat(Mock.errors, "\n")}`,
+			`{what} | {table.concat(bot.log, " ; ")} | at {bot:root() and bot:level() and bot:root().Position - bot:level().origin} lost {bot.lost} anchored {bot:root() and bot:root().Anchored} | objective: {run and run.objective and run.objective.text} | errors: {table.concat(
+				Mock.errors,
+				"\n"
+			)}`,
 			0
 		)
 	end
