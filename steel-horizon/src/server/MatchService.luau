@@ -1,0 +1,695 @@
+--!nonstrict
+-- The match state machine: voting, map load, spawning, objectives, scoring, results.
+-- Everything a client needs to draw is an attribute under ReplicatedStorage.Match.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Teams = game:GetService("Teams")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Net = require(Shared.Net)
+local Modes = require(Shared.Defs.Modes)
+local Maps = require(Shared.Defs.Maps)
+local Defs = require(Shared.Defs.Vehicles)
+local Builder = require(script.Parent.MapBuilder)
+local Destruction = require(script.Parent.Destruction)
+local Vehicles = require(script.Parent.VehicleService)
+local Weapons = require(script.Parent.WeaponService)
+local Weather = require(script.Parent.WeatherService)
+local Infantry = require(script.Parent.Infantry)
+local M = {}
+local SIDES = { "Volk", "Sokol" }
+local OTHER = { Volk = "Sokol", Sokol = "Volk" }
+
+local folder = Instance.new("Folder")
+folder.Name = "Match"
+folder:SetAttribute("Phase", "Boot")
+folder.Parent = ReplicatedStorage
+M.folder = folder
+M.mode = Modes.Conquest
+M.mapId = "Countryside"
+M.zones = {}
+M.flags = {}
+M.score = { Volk = 0, Sokol = 0 }
+M.live = false
+M.onLoad = nil
+local forced = nil -- admin override {mode, map}
+local respawnAt = {}
+local skipVote = false
+
+local function now()
+	return workspace:GetServerTimeNow()
+end
+local function phase(p, seconds)
+	folder:SetAttribute("EndsAt", now() + (seconds or 0))
+	folder:SetAttribute("Phase", p)
+	M.live = p == "Live"
+end
+
+for _, side in SIDES do
+	local t = Instance.new("Team")
+	t.Name = Config.TEAMS[side].name
+	t.TeamColor = BrickColor.new(if side == "Volk" then "Bright red" else "Bright blue")
+	t.AutoAssignable = false
+	t.Parent = Teams
+end
+
+-- With no character there is nothing for streaming to follow, so the deploy screen would
+-- look at an empty field. Two anchors keep each side's base streamed in.
+local homes = {}
+for _, side in SIDES do
+	local p = Instance.new("Part")
+	p.Name = "Home" .. side
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency = true, false, false, false, 1
+	p.Size = Vector3.one
+	p.Parent = workspace
+	homes[side] = p
+end
+local function focusHome(player, delay: number?)
+	task.delay(delay or 0, function()
+		if player.Parent and not player:GetAttribute("Alive") and not Vehicles.byPlayer[player] then
+			player.ReplicationFocus = homes[player:GetAttribute("Side") or "Volk"]
+		end
+	end)
+end
+
+-- players ------------------------------------------------------------------
+local function headcount(side)
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("Side") == side then
+			n += 1
+		end
+	end
+	return n
+end
+
+function M.assign(player, side)
+	player:SetAttribute("Side", side)
+	player.Team = Teams:FindFirstChild(Config.TEAMS[side].name)
+	focusHome(player)
+end
+
+M.focusHome = focusHome
+
+function M.award(player, points: number, why: string)
+	if typeof(player) == "Instance" and player.Parent then
+		player:SetAttribute("Score", ((player:GetAttribute("Score") :: any) or 0) + points)
+		local ls = player:FindFirstChild("leaderstats")
+		if ls then
+			ls.Score.Value = player:GetAttribute("Score")
+		end
+		Net.Event:FireClient(player, "Points", points, why)
+	end
+end
+
+local function joined(player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	for _, n in { "Score", "Kills", "Deaths" } do
+		local v = Instance.new("IntValue")
+		v.Name = n
+		v.Parent = ls
+	end
+	ls.Parent = player
+	for _, n in { "Score", "Kills", "Deaths" } do
+		player:SetAttribute(n, 0)
+	end
+	player:SetAttribute("Alive", false)
+	M.assign(player, if headcount("Volk") <= headcount("Sokol") then "Volk" else "Sokol")
+	player:SetAttribute("Admin", M.isAdmin(player))
+end
+
+function M.isAdmin(player): boolean
+	return RunService:IsStudio() or (game.PrivateServerId ~= "" and game.PrivateServerOwnerId == player.UserId) or (game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId)
+end
+
+local function bump(player, stat)
+	player:SetAttribute(stat, ((player:GetAttribute(stat) :: any) or 0) + 1)
+	local ls = player:FindFirstChild("leaderstats")
+	if ls and ls:FindFirstChild(stat) then
+		ls[stat].Value = player:GetAttribute(stat)
+	end
+end
+
+local function resetStats()
+	for _, p in Players:GetPlayers() do
+		for _, n in { "Score", "Kills", "Deaths" } do
+			p:SetAttribute(n, 0)
+			local ls = p:FindFirstChild("leaderstats")
+			if ls then
+				ls[n].Value = 0
+			end
+		end
+	end
+end
+
+-- scoring ---------------------------------------------------------------------
+local function publish()
+	for _, s in SIDES do
+		folder:SetAttribute("Score" .. s, math.max(0, math.floor(M.score[s] + 0.5)))
+	end
+end
+
+function M.loss(side: string, weight: number)
+	if not M.live then
+		return
+	end
+	if M.mode.tickets then
+		M.score[side] -= M.mode.killTicket * weight
+	elseif M.mode.killScore and weight > 0.5 then
+		M.score[OTHER[side]] += M.mode.killScore
+	end
+	publish()
+end
+
+local WEIGHT = { jet = 1, heli = 1, tank = 1, ifv = 0.8, apc = 0.6, car = 0.35, infantry = 0.35 }
+local POINTS = { jet = 150, heli = 140, tank = 130, ifv = 100, apc = 80, car = 40, infantry = 30 }
+
+Vehicles.onKilled = function(rec, killer, weapon)
+	local victim = rec.crew[1]
+	local vname = if victim then victim.DisplayName else rec.bot
+	if not vname then
+		return -- abandoned hulls are not kills
+	end
+	local kp = killer and killer.player
+	Net.Event:FireAllClients("Kill", if kp then kp.DisplayName else killer and killer.bot, killer and killer.team, vname, rec.team, weapon or "Crash", rec.d.name)
+	if victim then
+		bump(victim, "Deaths")
+	end
+	if kp and killer.team ~= rec.team then
+		bump(kp, "Kills")
+		M.award(kp, POINTS[rec.d.class], rec.d.name .. " destroyed")
+	end
+	M.loss(rec.team, WEIGHT[rec.d.class])
+end
+
+Vehicles.onCrewLost = function(player)
+	respawnAt[player] = now() + Config.RESPAWN
+	player:SetAttribute("RespawnAt", respawnAt[player])
+	focusHome(player, 4)
+end
+
+Infantry.onDied = function(player, hum)
+	respawnAt[player] = now() + Config.RESPAWN
+	player:SetAttribute("RespawnAt", respawnAt[player])
+	focusHome(player, 4)
+	bump(player, "Deaths")
+	local kname = hum:GetAttribute("Killer")
+	local kp = kname and Players:FindFirstChild(kname)
+	Net.Event:FireAllClients("Kill", kp and kp.DisplayName, kp and kp:GetAttribute("Side"), player.DisplayName, player:GetAttribute("Side"), hum:GetAttribute("Weapon") or "Lost", "Infantry")
+	if kp and kp ~= player then
+		bump(kp, "Kills")
+		M.award(kp, POINTS.infantry, "Soldier down")
+	end
+	M.loss(player:GetAttribute("Side"), WEIGHT.infantry)
+	M.dropFlag(player)
+end
+
+-- spawning ---------------------------------------------------------------------
+function M.spots(side: string, class: string): { CFrame }
+	local sp = Builder.layout.spawns[side]
+	return if class == "jet" then sp.jet elseif class == "heli" then sp.heli elseif class == "infantry" then sp.infantry else sp.ground
+end
+
+function M.zoneSpot(z, side)
+	-- the edge of the sector nearest home, facing the front
+	local home = if side == "Volk" then 1 else -1
+	local p = z.cf.Position + Vector3.new(math.random(-60, 60), 0, home * (z.radius + 45))
+	local y = Builder.world:height(p.X, p.Z)
+	return CFrame.new(p.X, y + 0.5, p.Z) * CFrame.Angles(0, if home == 1 then 0 else math.pi, 0)
+end
+
+function M.airSpot(side: string, i: number)
+	local home = if side == "Volk" then 1 else -1
+	local p = Vector3.new((i % 5 - 2) * 420 + math.random(-60, 60), 1150 + math.random(0, 260), home * 3500)
+	return CFrame.new(p) * CFrame.Angles(0, if home == 1 then 0 else math.pi, 0)
+end
+
+local airCount = 0
+function M.spawnVehicle(id: string, side: string, opts)
+	local d = Defs[id]
+	opts = opts or {}
+	if d.class == "jet" and (M.mode.airStart or opts.air) then
+		airCount += 1
+		local cf = M.airSpot(side, airCount)
+		opts.velocity = cf.LookVector * d.vc * 1.15
+		return Vehicles.spawn(id, side, cf, opts)
+	end
+	if opts.zone then
+		local cf = M.zoneSpot(opts.zone, side)
+		if not Vehicles.occupied(cf, 30) then
+			return Vehicles.spawn(id, side, cf, opts)
+		end
+	end
+	local spots = M.spots(side, d.class)
+	local clearance = if d.class == "jet" then 60 elseif d.class == "heli" then 45 else 26
+	for _, cf in spots do
+		if not Vehicles.occupied(cf, clearance) then
+			return Vehicles.spawn(id, side, cf, opts)
+		end
+	end
+	return nil
+end
+
+function M.canSpawn(player): boolean
+	return M.live and not Vehicles.byPlayer[player] and not player:GetAttribute("Alive") and now() >= (respawnAt[player] or 0) - 0.25
+end
+
+function M.requestSpawn(player, id, point, air)
+	if not M.canSpawn(player) or type(id) ~= "string" then
+		return
+	end
+	local side = player:GetAttribute("Side")
+	local class = if id == "infantry" then "infantry" else Defs[id] and Defs[id].class
+	if not class or type(Defs[id]) == "function" or not table.find(M.mode.classes, class) then
+		return
+	end
+	local zone
+	if type(point) == "string" and (class == "infantry" or class == "car" or class == "apc") then
+		for _, z in M.zones do
+			if z.id == point and z.owner == side then
+				zone = z
+			end
+		end
+	end
+	respawnAt[player] = now() + 3
+	if class == "infantry" then
+		local spots = M.spots(side, "infantry")
+		local cf = if zone then M.zoneSpot(zone, side) else spots[math.random(#spots)]
+		Infantry.spawn(player, cf)
+		return
+	end
+	-- clean up this player's previous, empty vehicle
+	for _, rec in Vehicles.list do
+		if rec.owner == player and not rec.crew[1] and not rec.dead then
+			Vehicles.destroy(rec)
+		end
+	end
+	local rec = M.spawnVehicle(id, side, { zone = zone, air = air == true and M.mode.free })
+	if not rec then
+		respawnAt[player] = 0
+		Net.Event:FireClient(player, "Toast", "Every spawn pad is occupied. Try again in a moment.")
+		return
+	end
+	rec.owner = player
+	player:SetAttribute("Alive", true)
+	Vehicles.enter(player, rec)
+end
+
+-- flags ---------------------------------------------------------------------------
+local function flagState(side, state, pos, by)
+	local f = M.flags[side]
+	f.state, f.pos, f.by = state, pos, by
+	folder:SetAttribute("Flag" .. side, state)
+	folder:SetAttribute("Flag" .. side .. "Pos", pos)
+	folder:SetAttribute("Flag" .. side .. "By", by and by.UserId or nil)
+end
+
+function M.dropFlag(player)
+	for side, f in M.flags do
+		if f.by == player then
+			local p = f.pos
+			flagState(side, "dropped", Vector3.new(p.X, Builder.world:height(p.X, p.Z), p.Z), nil)
+			f.droppedAt = os.clock()
+			Net.Event:FireAllClients("Radio", "flag_dropped", side)
+		end
+	end
+end
+
+local function whereIs(player)
+	local rec = Vehicles.byPlayer[player]
+	if rec and not rec.dead then
+		return rec.root.Position, rec.root.AssemblyLinearVelocity.Magnitude, rec
+	end
+	local char = player.Character
+	local root = char and char.PrimaryPart
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if root and hum and hum.Health > 0 then
+		return root.Position, 0, nil
+	end
+	return nil
+end
+M.whereIs = whereIs
+
+local function tickFlags()
+	for _, side in SIDES do
+		local f = M.flags[side]
+		if f.state == "carried" then
+			local pos = f.by and f.by.Parent and whereIs(f.by)
+			if not pos then
+				M.dropFlag(f.by)
+			else
+				f.pos = pos
+				folder:SetAttribute("Flag" .. side .. "Pos", pos)
+				local home = M.flags[OTHER[side]]
+				if home.state == "home" and (pos - home.home).Magnitude < 42 then
+					M.score[OTHER[side]] += 1
+					M.award(f.by, 400, "Flag captured")
+					Net.Event:FireAllClients("Radio", "flag_captured", OTHER[side])
+					flagState(side, "home", f.home, nil)
+					publish()
+				end
+			end
+		else
+			if f.state == "dropped" and os.clock() - f.droppedAt > 40 then
+				flagState(side, "home", f.home, nil)
+			end
+			for _, p in Players:GetPlayers() do
+				local pos, speed, rec = whereIs(p)
+				if pos and speed < 34 and not (rec and rec.d.class == "jet") and (pos - f.pos).Magnitude < 32 then
+					if p:GetAttribute("Side") ~= side then
+						flagState(side, "carried", pos, p)
+						Net.Event:FireAllClients("Radio", "flag_taken", side)
+						break
+					elseif f.state == "dropped" then
+						flagState(side, "home", f.home, nil)
+						M.award(p, 100, "Flag returned")
+						Net.Event:FireAllClients("Radio", "flag_returned", side)
+						break
+					end
+				end
+			end
+		end
+	end
+end
+
+-- sectors --------------------------------------------------------------------------
+local function setOwner(z, owner)
+	z.owner = owner
+	z.node:SetAttribute("Owner", owner)
+end
+
+-- in Combined Arms a side may only push the sector next to ground it already holds
+local function locked(z, side): boolean
+	if not M.mode.frontline then
+		return false
+	end
+	local prev = M.zones[z.index + (if side == "Volk" then -1 else 1)]
+	return prev ~= nil and prev.owner ~= side
+end
+
+local function tickZones(dt)
+	for _, z in M.zones do
+		local power = { Volk = 0, Sokol = 0 }
+		local here = {}
+		local c = z.cf.Position
+		local function count(pos, side, player)
+			local dx, dz = pos.X - c.X, pos.Z - c.Z
+			if dx * dx + dz * dz < z.radius * z.radius and math.abs(pos.Y - c.Y) < 75 and not locked(z, side) then
+				power[side] += 1
+				if player then
+					table.insert(here, player)
+				end
+			end
+		end
+		for _, rec in Vehicles.list do
+			if not rec.dead and rec.d.class ~= "jet" and (rec.crew[1] or rec.bot) then
+				count(rec.root.Position, rec.team, rec.crew[1])
+			end
+		end
+		for _, p in Players:GetPlayers() do
+			if not Vehicles.byPlayer[p] then
+				local pos = whereIs(p)
+				if pos then
+					count(pos, p:GetAttribute("Side"), p)
+				end
+			end
+		end
+		local net = power.Volk - power.Sokol
+		local contested = power.Volk > 0 and power.Sokol > 0
+		if net ~= 0 then
+			local before = z.progress
+			z.progress = math.clamp(before + math.sign(net) * (0.075 + 0.035 * math.min(math.abs(net) - 1, 3)) * dt, -1, 1)
+			if z.owner and math.sign(z.progress) ~= (if z.owner == "Volk" then 1 else -1) then
+				Net.Event:FireAllClients("Radio", "sector_lost", z.owner, z.name)
+				setOwner(z, nil)
+			end
+			local taker = if z.progress >= 1 then "Volk" elseif z.progress <= -1 then "Sokol" else nil
+			if taker and z.owner ~= taker then
+				setOwner(z, taker)
+				Net.Event:FireAllClients("Radio", "sector_taken", taker, z.name)
+				for _, p in here do
+					if p:GetAttribute("Side") == taker then
+						M.award(p, 200, "Sector " .. z.id .. " captured")
+					end
+				end
+			end
+		end
+		z.node:SetAttribute("Progress", math.floor(z.progress * 100) / 100)
+		z.node:SetAttribute("Contested", contested)
+	end
+	if M.mode.bleed and M.mode.bleed > 0 and M.mode.tickets then
+		local held = { Volk = 0, Sokol = 0 }
+		for _, z in M.zones do
+			if z.owner then
+				held[z.owner] += 1
+			end
+		end
+		local diff = held.Volk - held.Sokol
+		if diff ~= 0 then
+			M.score[if diff > 0 then "Sokol" else "Volk"] -= M.mode.bleed * math.abs(diff) * dt * 0.22
+			publish()
+		end
+	end
+end
+
+-- 10 Hz
+function M.tick(dt)
+	if not M.live then
+		return
+	end
+	if #M.zones > 0 then
+		tickZones(dt)
+	end
+	if M.mode.flags then
+		tickFlags()
+	end
+	Weather.tick(M.mapId)
+end
+
+local function leader(): string
+	return if M.score.Volk > M.score.Sokol then "Volk" elseif M.score.Sokol > M.score.Volk then "Sokol" else "Draw"
+end
+
+local function winner(): string?
+	local mode = M.mode
+	if mode.free then
+		return nil
+	end
+	for _, s in SIDES do
+		if mode.tickets and M.score[s] <= 0 then
+			return OTHER[s]
+		elseif mode.target and M.score[s] >= mode.target then
+			return s
+		end
+	end
+	if now() > folder:GetAttribute("EndsAt") then
+		return leader()
+	end
+	return nil
+end
+
+-- flow -----------------------------------------------------------------------------
+local function everyoneOut()
+	for _, p in Players:GetPlayers() do
+		Vehicles.leave(p)
+		Infantry.remove(p)
+		p:SetAttribute("Alive", false)
+		p:SetAttribute("RespawnAt", nil)
+		respawnAt[p] = 0
+		focusHome(p)
+	end
+	for _, rec in table.clone(Vehicles.list) do
+		Vehicles.destroy(rec)
+	end
+	Weapons.clear()
+end
+
+function M.load(modeId: string, mapId: string)
+	M.mode, M.mapId = Modes[modeId], mapId
+	phase("Loading", 60)
+	folder:SetAttribute("Progress", 0)
+	folder:SetAttribute("Mode", modeId)
+	folder:SetAttribute("Map", mapId)
+	folder:SetAttribute("Winner", nil)
+	everyoneOut()
+	for _, z in M.zones do
+		z.node:Destroy()
+	end
+	M.zones, M.flags = {}, {}
+	Destruction.reset()
+	Weather.start(folder, mapId)
+	local w, layout = Builder.build(mapId, function(f)
+		folder:SetAttribute("Progress", math.floor(f * 100) / 100)
+	end)
+	for _, b in w.def.bases do
+		homes[b.team].Position = Vector3.new(b.x, b.y + 12, b.z + b.dir * 200)
+	end
+	local mode = M.mode
+	if mode.zones then
+		local list = table.clone(layout.zones)
+		if mode.frontline then
+			table.sort(list, function(a, b)
+				return a.cf.Z > b.cf.Z
+			end)
+		end
+		for i, z in list do
+			local node = Instance.new("Configuration")
+			node.Name = z.id
+			local rec = { id = z.id, name = z.name, cf = z.cf, radius = z.radius, index = i, progress = 0, owner = nil, node = node }
+			node:SetAttribute("Index", i)
+			node:SetAttribute("Title", z.name)
+			node:SetAttribute("Position", z.cf.Position)
+			node:SetAttribute("Radius", z.radius)
+			node.Parent = folder
+			M.zones[i] = rec
+			if mode.frontline and i ~= math.ceil(#list / 2) then
+				local side = if i < #list / 2 then "Volk" else "Sokol"
+				rec.progress = if side == "Volk" then 1 else -1
+				setOwner(rec, side)
+			end
+			node:SetAttribute("Progress", rec.progress)
+		end
+	end
+	for _, s in SIDES do
+		folder:SetAttribute("Flag" .. s, nil)
+		M.score[s] = mode.tickets or 0
+	end
+	if mode.flags then
+		for i, s in SIDES do
+			local best
+			for _, z in layout.zones do
+				if not best or (if i == 1 then z.cf.Z > best.cf.Z else z.cf.Z < best.cf.Z) then
+					best = z
+				end
+			end
+			local p = best.cf.Position + Vector3.new(0, 0, if i == 1 then 24 else -24)
+			p = Vector3.new(p.X, w:height(p.X, p.Z), p.Z)
+			M.flags[s] = { home = p, pos = p }
+			flagState(s, "home", p, nil)
+		end
+	end
+	resetStats()
+	publish()
+	if M.onLoad then
+		M.onLoad(w, layout, mode)
+	end
+	phase("Live", if mode.free then 1e7 else Config.ROUND_TIME)
+	Net.Event:FireAllClients("Radio", "start", mode.name, Maps[mapId].name)
+end
+
+local function vote(): (string, string)
+	local options = {}
+	local used = {}
+	for i = 1, 3 do
+		local modeId, mapId
+		for _ = 1, 40 do
+			modeId = Modes.ORDER[math.random(#Modes.ORDER)]
+			local list = Modes[modeId].maps
+			mapId = list[math.random(#list)]
+			if not used[modeId] and not used[mapId] and mapId ~= M.mapId then
+				break
+			end
+		end
+		used[modeId], used[mapId] = true, true
+		options[i] = { modeId, mapId }
+		folder:SetAttribute("Option" .. i, modeId .. "|" .. mapId)
+		folder:SetAttribute("Votes" .. i, 0)
+	end
+	for _, p in Players:GetPlayers() do
+		p:SetAttribute("Vote", nil)
+	end
+	phase("Vote", Config.INTERMISSION)
+	while now() < folder:GetAttribute("EndsAt") and not forced do
+		local n = { 0, 0, 0 }
+		for _, p in Players:GetPlayers() do
+			local v = p:GetAttribute("Vote")
+			if v then
+				n[v] += 1
+			end
+		end
+		for i = 1, 3 do
+			folder:SetAttribute("Votes" .. i, n[i])
+		end
+		task.wait(0.4)
+	end
+	local best, top = {}, -1
+	for i = 1, 3 do
+		local v = folder:GetAttribute("Votes" .. i)
+		if v > top then
+			best, top = { i }, v
+		elseif v == top then
+			table.insert(best, i)
+		end
+	end
+	local o = options[best[math.random(#best)]]
+	return o[1], o[2]
+end
+
+function M.run()
+	local modeId, mapId = "Conquest", "Countryside"
+	if game.PrivateServerId ~= "" then
+		modeId, mapId = "FreeRoam", "Airbase" -- private servers open in the sandbox
+	end
+	while true do
+		if forced then
+			modeId, mapId = forced[1], forced[2]
+			forced = nil
+		end
+		M.load(modeId, mapId)
+		local win
+		repeat
+			task.wait(0.5)
+			win = winner()
+		until win or forced or skipVote
+		if not forced then
+			folder:SetAttribute("Winner", win or if M.mode.free then "Draw" else leader())
+			phase("End", 14)
+			task.wait(14)
+			skipVote = false
+			modeId, mapId = vote()
+		end
+	end
+end
+
+-- private-server controls ------------------------------------------------------------
+function M.admin(player, key, a, b)
+	if not M.isAdmin(player) then
+		return
+	end
+	if key == "Match" and Modes[a] and Maps[b] and type(Modes[a]) == "table" and Modes[a].classes and Maps[b].name then
+		forced = { a, b }
+	elseif key == "Weather" and table.find(Weather.KINDS, a) then
+		Weather.set(a, true)
+	elseif key == "Clock" and type(a) == "number" and a == a then
+		Weather.clock(math.clamp(a, 0, 24), if b == true then 0 else nil)
+	elseif key == "Bots" and type(a) == "number" and a == a then
+		folder:SetAttribute("Bots", math.clamp(math.floor(a), 0, 12))
+	elseif key == "EndRound" then
+		skipVote = true
+	end
+end
+
+function M.switchSide(player)
+	local side = player:GetAttribute("Side")
+	if player:GetAttribute("Alive") or (headcount(OTHER[side]) - headcount(side) >= 1 and not M.mode.free) then
+		Net.Event:FireClient(player, "Toast", "Teams would be unbalanced.")
+		return
+	end
+	M.assign(player, OTHER[side])
+end
+
+function M.start()
+	for _, p in Players:GetPlayers() do
+		task.spawn(joined, p)
+	end
+	Players.PlayerAdded:Connect(joined)
+	Players.PlayerRemoving:Connect(function(p)
+		M.dropFlag(p)
+		respawnAt[p] = nil
+	end)
+	task.spawn(M.run)
+end
+
+return M

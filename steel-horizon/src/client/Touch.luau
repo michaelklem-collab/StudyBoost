@@ -1,0 +1,154 @@
+--!nonstrict
+-- Phone and tablet controls: stick, throttle lever, and only the buttons the ride needs.
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local Ui = require(script.Parent.Ui)
+local Controls = require(script.Parent.Controls)
+local Pilot = require(script.Parent.Pilot)
+local T = {}
+T.last = nil :: any
+local make = Ui.make
+if not Ui.touch then
+	T.update = function(_mode) end
+	return T
+end
+
+local gui, stage = Ui.screen("Touch", 6)
+gui.Enabled = false
+local function round(parent, size, pos, text, z)
+	local b = make("TextButton", { Text = text, AutoButtonColor = false, FontFace = Ui.BOLD, TextSize = math.floor(size * 0.2), TextColor3 = Ui.BONE, BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(size, size), ZIndex = z or 2, Parent = parent }, {
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		make("UIStroke", { Color = Ui.BONE, Transparency = 0.55, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	})
+	return b
+end
+
+-- stick ---------------------------------------------------------------------------
+local base = round(stage, 150, UDim2.new(0, 130, 1, -120), "", 2)
+local knob = round(base, 62, UDim2.fromScale(0.5, 0.5), "", 3)
+knob.BackgroundColor3, knob.BackgroundTransparency, knob.Active = Ui.BONE, 0.6, false
+local stickInput, lever, looks = nil, nil, {}
+
+local function scale(): number
+	return stage.UIScale.Scale
+end
+base.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch then
+		stickInput = i
+	end
+end)
+
+-- throttle / collective lever ---------------------------------------------------------
+local rail = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 246, 1, -42), Size = UDim2.fromOffset(44, 200), Parent = stage })
+local fill = make("Frame", { BackgroundColor3 = Ui.AMBER, BackgroundTransparency = 0.25, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), Parent = rail })
+rail.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch then
+		lever = i
+	end
+end)
+
+local function setLever(y: number)
+	local f = math.clamp((rail.AbsolutePosition.Y + rail.AbsoluteSize.Y - y) / rail.AbsoluteSize.Y, 0, 1)
+	Controls.touchThrottle = f
+	fill.Size = UDim2.fromScale(1, f)
+end
+
+UserInputService.TouchMoved:Connect(function(i, _)
+	if i == stickInput then
+		local c = base.AbsolutePosition + base.AbsoluteSize / 2
+		local d = Vector2.new(i.Position.X, i.Position.Y) - c
+		local r = 58 * scale()
+		local m = math.min(d.Magnitude, r)
+		local v = if d.Magnitude > 0 then d.Unit * m / r else Vector2.zero
+		knob.Position = UDim2.new(0.5, v.X * 58, 0.5, v.Y * 58)
+		Controls.stick = Vector2.new(v.X, -v.Y)
+	elseif i == lever then
+		setLever(i.Position.Y)
+	elseif looks[i] then
+		Controls.touchLook(Vector2.new(i.Delta.X, i.Delta.Y))
+	end
+end)
+UserInputService.TouchStarted:Connect(function(i, processed)
+	if not processed and i ~= stickInput and i ~= lever then
+		looks[i] = true
+	end
+end)
+UserInputService.TouchEnded:Connect(function(i)
+	looks[i] = nil
+	if i == stickInput then
+		stickInput = nil
+		knob.Position = UDim2.fromScale(0.5, 0.5)
+		Controls.stick = Vector2.zero
+	elseif i == lever then
+		lever = nil
+		local v = Pilot.view
+		if v and v.d.class == "heli" then -- a collective springs back to hover
+			Controls.touchThrottle = 0.5
+			fill.Size = UDim2.fromScale(1, 0.5)
+		end
+	end
+end)
+
+-- buttons --------------------------------------------------------------------------------
+local AIR, GROUND, FOOT, ALL = 1, 2, 4, 7
+local buttons = {}
+local function hold(field, text, size, x, y, show)
+	local b = round(stage, size, UDim2.new(1, x, 1, y), text)
+	b.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch then
+			Controls[field] = true
+			b.BackgroundTransparency = 0.2
+		end
+	end)
+	b.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch then
+			Controls[field] = false
+			b.BackgroundTransparency = 0.55
+		end
+	end)
+	table.insert(buttons, { b = b, show = show })
+end
+local function tap(action, text, size, x, y, show, class)
+	local b = round(stage, size, UDim2.new(1, x, 1, y), text)
+	b.Activated:Connect(function()
+		Controls.emit(action, true)
+	end)
+	table.insert(buttons, { b = b, show = show, class = class })
+end
+hold("touchFire", "FIRE", 104, -92, -112, ALL)
+hold("touchLaunch", "LAUNCH", 82, -198, -76, AIR)
+hold("touchZoom", "AIM", 66, -204, -170, ALL)
+hold("touchBrake", "BRAKE", 66, -286, -66, AIR + GROUND)
+tap("NextWeapon", "WPN", 60, -128, -218, ALL)
+tap("Flares", "FLARE", 60, -52, -214, AIR + GROUND)
+tap("Lock", "HOLD", 54, -276, -146, AIR)
+tap("Gear", "GEAR", 50, -350, -58, AIR, "jet")
+tap("Camera", "VIEW", 50, -200, -252, AIR + GROUND)
+tap("Reload", "RELOAD", 60, -52, -214, FOOT)
+tap("Enter", "BOARD", 66, -290, -76, FOOT)
+tap("Exit", "EXIT", 50, -134, -288, AIR + GROUND)
+tap("Map", "MAP", 46, -60, -288, ALL)
+tap("Menu", "II", 46, -40, -480, ALL)
+
+function T.update(mode: string)
+	local v = Pilot.view
+	local bit = if mode == "foot" then FOOT elseif v and v.d.air then AIR else GROUND
+	local on = mode ~= "none" and Controls.enabled
+	gui.Enabled = on
+	GuiService.TouchControlsEnabled = mode == "foot"
+	if not on then
+		return
+	end
+	base.Visible = mode ~= "foot"
+	rail.Visible = v ~= nil and v.d.air == true
+	for _, e in buttons do
+		e.b.Visible = bit32.band(e.show, bit) ~= 0 and (e.class == nil or (v and v.d.class == e.class))
+	end
+	if T.last ~= v then
+		T.last = v
+		Controls.touchThrottle = if not v or not v.d.air then nil elseif v.d.class == "heli" then 0.5 elseif v.model:GetAttribute("Airborne") then 0.86 else 0
+		fill.Size = UDim2.fromScale(1, Controls.touchThrottle or 0)
+	end
+end
+
+return T

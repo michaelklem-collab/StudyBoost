@@ -1,0 +1,286 @@
+--!nonstrict
+-- STEEL HORIZON client entry point: wires the network to the presentation and runs the frame.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+ReplicatedFirst:RemoveDefaultLoadingScreen()
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local match = ReplicatedStorage:WaitForChild("Match")
+local C = script.Parent
+local Menu = require(C:WaitForChild("Menu"))
+local Settings = require(C.Settings)
+local Controls = require(C.Controls)
+local Camera = require(C.CameraRig)
+local View = require(C.View)
+local ViewFx = require(C.ViewFx)
+local Fx = require(C.Fx)
+local Audio = require(C.Audio)
+local Sky = require(C.Sky)
+local Scenery = require(C.Scenery)
+local Pilot = require(C.Pilot)
+local Soldier = require(C.Soldier)
+local Hud = require(C.Hud)
+local Cockpit = require(C.Cockpit)
+local Showroom = require(C.Showroom)
+local TacMap = require(C.TacMap)
+local Touch = require(C.Touch)
+local me = Players.LocalPlayer
+
+for _, t in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
+	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, t, false)
+end
+
+-- vehicles in and out of the world ----------------------------------------------------------
+local byModel = {}
+local function added(model)
+	if byModel[model] or not model:IsDescendantOf(workspace) then
+		return
+	end
+	byModel[model] = true
+	for _ = 1, 100 do
+		if model.PrimaryPart or not model.Parent then
+			break
+		end
+		task.wait(0.1)
+	end
+	if model.PrimaryPart and model.Parent and byModel[model] then
+		byModel[model] = View.new(model) or true
+	end
+end
+local function removed(model)
+	local v = byModel[model]
+	byModel[model] = nil
+	if type(v) == "table" then
+		if Pilot.view == v then
+			Pilot.stop()
+		end
+		ViewFx.stop(v)
+		v:destroy()
+	end
+end
+for _, m in CollectionService:GetTagged("Vehicle") do
+	task.spawn(added, m)
+end
+CollectionService:GetInstanceAddedSignal("Vehicle"):Connect(added)
+CollectionService:GetInstanceRemovedSignal("Vehicle"):Connect(removed)
+
+-- theatre ------------------------------------------------------------------------------------
+local loaded = nil
+local function theatre()
+	local id = match:GetAttribute("Map")
+	if id and (loaded ~= id or match:GetAttribute("Phase") == "Loading") then
+		loaded = id
+		Fx.clear()
+		Scenery.load(id)
+		Pilot.world = Scenery.world
+		Showroom.load(Scenery.world)
+		TacMap.load(Scenery.world)
+	end
+end
+theatre()
+match:GetAttributeChangedSignal("Phase"):Connect(theatre)
+match:GetAttributeChangedSignal("Map"):Connect(theatre)
+Net.Action:FireServer("Sync")
+
+-- events ----------------------------------------------------------------------------------------
+local on = {}
+function on.Collapse(pos, floors)
+	Fx.explosion(pos, 26 + floors * 4, "collapse")
+	Audio.at("explosion_far", pos, 1.4, 0.7, 2600)
+	Fx.shake(pos, 1.4)
+end
+function on.Fell(list)
+	Scenery.fell(list)
+end
+function on.Felled(ids)
+	Scenery.felled(ids)
+end
+function on.Destroyed(id, pos, class)
+	local v = View.byId(id)
+	Fx.explosion(pos, if class == "car" then 16 elseif class == "jet" or class == "heli" then 24 else 26, "vehicle")
+	Audio.explosion(pos, 26)
+	if v then
+		v:scorch()
+	end
+end
+function on.Explosion(pos, radius, kind)
+	Fx.explosion(pos, radius, kind)
+	Audio.explosion(pos, radius)
+end
+function on.Missile(id, wi, pos, vel, _, target)
+	local w = Fx.weapon(wi)
+	Fx.missile(id, w, pos, vel, target)
+	Audio.gun("missile", pos, 1.1)
+end
+function on.MissileEnd(id)
+	Fx.missileEnd(id)
+end
+function on.Flares(id)
+	local v = View.byId(id)
+	if v then
+		Fx.flares(v.cf, v.vel)
+		Audio.at("rifle", v.pos, 0.6, 0.6, 700)
+	end
+end
+function on.SmokeScreen(id)
+	local v = View.byId(id)
+	if v then
+		Fx.smokeScreen(v.cf)
+		Audio.at("missile", v.pos, 0.5, 1.6, 600)
+	end
+end
+function on.Eject(id)
+	local v = View.byId(id)
+	if v then
+		v:hide("canopy", true)
+		v:hide("pilot", true)
+		Fx.burst("muzzle", v.cf, 1.6, 2)
+		Audio.at("missile", v.pos, 1, 1.4, 900)
+	end
+end
+on.Launch, on.Hurt, on.Hit, on.Kill, on.Points, on.Toast, on.Radio = Hud.launch, Hud.hurt, Hud.hit, Hud.kill, Hud.points, Hud.toast, Hud.radio
+on.Recoil = Pilot.recoil
+Net.Event.OnClientEvent:Connect(function(op, ...)
+	local f = on[op]
+	if f then
+		f(...)
+	end
+end)
+
+local shots = {}
+function shots.Debris(list)
+	Fx.debris(list)
+end
+function shots.Shots(list)
+	for _, s in list do
+		if s[5] ~= me.UserId then
+			local w = Fx.weapon(s[1])
+			local v = View.byId(s[2])
+			Fx.tracer(w, s[3], s[4], if v then { v.model } else {})
+			Fx.burst(if (w.size or 0) >= 0.8 then "cannon" else "muzzle", Fx.facing(s[3], s[4]), 1, 0.6)
+			if not v or os.clock() - (v.shotAt or 0) > 0.09 or w.rpm < 200 then
+				if v then
+					v.shotAt = os.clock()
+				end
+				Audio.gun(w.sound, s[3], if (w.size or 0) >= 0.8 then 1.6 else 0.8)
+			end
+		end
+	end
+end
+function shots.Impacts(list)
+	for _, i in list do
+		Fx.impact(i[1], i[2], i[3], i[4])
+		Audio.impact(i[3], i[1], i[4])
+	end
+end
+Net.Shots.OnClientEvent:Connect(function(op, list)
+	if shots[op] then
+		shots[op](list)
+	end
+end)
+Net.Pose.OnClientEvent:Connect(View.readPoses)
+Net.Missiles.OnClientEvent:Connect(Fx.missileSnapshot)
+
+for _, name in { "Exit", "Seat" } do
+	Controls.on(name, function(down)
+		if down and Controls.enabled and Pilot.view and not Pilot.view.dead then
+			Net.Action:FireServer(name)
+		end
+	end)
+end
+
+-- frame ----------------------------------------------------------------------------------------------
+RunService.PreSimulation:Connect(function(dt)
+	Pilot.pre(math.min(dt, 0.05))
+end)
+
+local lostAt, lostPos, lostYaw = -100, nil, 0
+local wasSeat, slowAt = nil, 0
+local function frame(dt: number)
+	dt = math.min(dt, 0.1)
+	-- who are we right now?
+	local id, seat = me:GetAttribute("Vehicle"), me:GetAttribute("Seat")
+	if id then
+		if Pilot.view and (Pilot.view.id ~= id or wasSeat ~= seat) then
+			Pilot.stop()
+		end
+		if not Pilot.view then
+			local v = View.byId(id)
+			if v and v.ready and v.root and v.root.Parent and Pilot.world then
+				wasSeat = seat
+				Showroom.hide()
+				Soldier.stop()
+				Pilot.start(v, seat or 1, Pilot.world)
+			end
+		end
+	elseif Pilot.view then
+		lostAt, lostPos, lostYaw = os.clock(), Pilot.view.pos, 0
+		Pilot.stop()
+	end
+	local mode
+	if Pilot.view then
+		mode = "vehicle"
+	elseif Soldier.active() then
+		mode = "foot"
+		Showroom.hide()
+	elseif not me:GetAttribute("Alive") and os.clock() - lostAt > 4.2 then
+		mode = "menu"
+	else
+		mode = "limbo"
+	end
+	local live = match:GetAttribute("Phase") == "Live"
+	Controls.enabled = live and Menu.modal == nil and (mode == "vehicle" or mode == "foot")
+	Controls.poll(dt)
+	UserInputService.MouseBehavior = if Controls.enabled and not Settings.touch then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = not Controls.enabled
+
+	local cam = workspace.CurrentCamera.CFrame.Position
+	View.updateAll(dt, cam)
+	if mode == "vehicle" then
+		Pilot.render(dt)
+	elseif mode == "foot" then
+		lostPos = me.Character.PrimaryPart.Position
+		lostAt = os.clock()
+		Soldier.render(dt)
+	elseif mode == "menu" then
+		Soldier.stop()
+		Showroom.render(dt)
+	else
+		Soldier.stop()
+		if lostPos then -- stay with the wreck for a moment
+			lostYaw += dt * 0.12
+			Camera.behind(lostPos, lostYaw, -0.32, 90, dt, {})
+		else
+			Showroom.render(dt)
+		end
+	end
+	local fp = mode == "vehicle" and Pilot.hud.fp == true
+	for v in View.list do
+		ViewFx.update(v, dt, fp and v == Pilot.view)
+		if v ~= Pilot.view and v.d.class == "jet" and not v.dead and v.id ~= 0 then
+			if Audio.flyby(v, dt) then
+				Fx.shake(v.pos, 0.8)
+			end
+		end
+	end
+	local at = workspace.CurrentCamera.CFrame.Position
+	Soldier.update(dt)
+	Fx.update(dt)
+	Scenery.update(dt, at)
+	Sky.update(dt)
+	Audio.update(dt)
+	Cockpit.update(dt)
+	Hud.update(dt, if live and (mode == "vehicle" or mode == "foot") then mode else "none")
+	Menu.update(dt, mode)
+	Touch.update(if mode == "vehicle" or mode == "foot" then mode else "none")
+	if os.clock() - slowAt > 1 then
+		slowAt = os.clock()
+		Sky.slow()
+	end
+end
+RunService:BindToRenderStep("SteelHorizon", Enum.RenderPriority.Camera.Value + 1, frame)

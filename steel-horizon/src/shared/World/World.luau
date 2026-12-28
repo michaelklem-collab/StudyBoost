@@ -1,0 +1,313 @@
+--!nonstrict
+--!native
+--!optimize 2
+-- Deterministic world description shared by server (terrain, colliders) and clients
+-- (horizon mesh, forests, minimap). World.new(id):height(x, z) is the single truth.
+local Config = require(script.Parent.Parent.Config)
+local Maps = require(script.Parent.Parent.Defs.Maps)
+local W = {}
+W.__index = W
+local noise, floor, abs, max, min, clamp, sqrt, sin = math.noise, math.floor, math.abs, math.max, math.min, math.clamp, math.sqrt, math.sin
+local CELL = 4
+
+local function smooth(t)
+	t = clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+function W.hash(a: number, b: number, c: number): number
+	local n = bit32.bxor((a * 374761393) % 4294967296, (b * 668265263) % 4294967296, (c * 2147483647) % 4294967296)
+	n = (bit32.bxor(n, bit32.rshift(n, 13)) * 1274126177) % 4294967296
+	return bit32.bxor(n, bit32.rshift(n, 16)) / 4294967296
+end
+
+-- pads sit on voxel boundaries so slabs lie flush with the terrain
+local function level(y)
+	return floor(y / 4 + 0.5) * 4
+end
+
+function W.new(id: string)
+	local def = Maps[id]
+	local self = setmetatable({ id = id, def = def, pads = {}, roads = {}, overlay = {}, sea = def.sea }, W)
+	for _, b in def.bases do
+		b.y = level(b.y)
+		self:pad(b.x, b.z, 1020, 520, b.y, 520)
+	end
+	for _, p in def.extraPads or {} do
+		self:pad(p[1], p[2], p[3], p[4], level(p[5]), p[6])
+	end
+	for _, z in def.zones do
+		if z.kind == "bridge" then
+			z.y0 = level(max(def.sea + 26, self:raw(z.x, z.z + 320) * 0.5 + self:raw(z.x, z.z - 320) * 0.5))
+			local gap = (if def.river then def.river.width else 80) + 70
+			self:pad(z.x, z.z + gap + 110, 190, 110, z.y0, 170)
+			self:pad(z.x, z.z - gap - 110, 190, 110, z.y0, 170)
+			z.gap = gap
+		else
+			z.y0 = level(z.y or max(self:raw(z.x, z.z), def.sea + 14))
+			self:pad(z.x, z.z, z.size * 0.92, z.size * 0.92, z.y0, z.size * 0.9)
+		end
+	end
+	-- road network: each base to its near zones, a ring through the zones, C to all
+	local by = {}
+	for _, z in def.zones do
+		by[z.id] = z
+	end
+	local function p(z, dz)
+		return { z.x, z.z + (dz or 0) }
+	end
+	local v, s = def.bases[1], def.bases[2]
+	local c = by.C
+	local cn, cs = if c.gap then c.gap + 40 else 0, if c.gap then -c.gap - 40 else 0
+	self:road({ { v.x, v.z - 560 }, p(by.A, 60), { (by.A.x + c.x) / 2, (by.A.z + c.z) / 2 + 160 }, p(c, cn) })
+	self:road({ { v.x, v.z - 560 }, p(by.B, 60), { (by.B.x + c.x) / 2, (by.B.z + c.z) / 2 + 160 }, p(c, cn) })
+	self:road({ { s.x, s.z + 560 }, p(by.D, -60), { (by.D.x + c.x) / 2, (by.D.z + c.z) / 2 - 160 }, p(c, cs) })
+	self:road({ { s.x, s.z + 560 }, p(by.E, -60), { (by.E.x + c.x) / 2, (by.E.z + c.z) / 2 - 160 }, p(c, cs) })
+	return self
+end
+
+function W:pad(x, z, hx, hz, y, blend)
+	table.insert(self.pads, { x, z, hx, hz, y, blend })
+end
+
+-- terrain before pads and roads
+function W:raw(x: number, z: number): number
+	local d = self.def
+	local s = d.seed * 13.7
+	local f = d.freq
+	local n
+	if d.ridge then
+		local a = 1 - abs(noise(x * f + s, z * f, 1.3)) * 2
+		local b = 1 - abs(noise(x * f * 2.1, z * f * 2.1 + s, 4.1)) * 2
+		n = max(a, -0.2) ^ 1 * 0.62 + b * 0.24 * clamp(a + 0.3, 0, 1)
+		-- open central valley so armour can move
+		local vx = abs(x + noise(z * 0.0006, s, 2) * 900) / 2600
+		local mask = smooth((vx - 0.16) / d.valley) * 0.9 + 0.1
+		n = (n - 0.12) * mask
+		n += noise(x * f * 5, z * f * 5, s) * 0.05 * mask
+	else
+		n = noise(x * f + s, z * f, 1.3) + 0.42 * noise(x * f * 2.3, z * f * 2.3 + s, 4.1) + 0.16 * noise(x * f * 5.1 + s, z * f * 5.1, 8.8)
+	end
+	local h = n * d.amp + noise(x * 0.011, z * 0.011, s) * d.detail + (d.lift or 0)
+	if d.dunes then
+		local wav = 1 - abs(noise(x * 0.0021 + z * 0.0009, z * 0.0011, s + 3))
+		h += wav * wav * 34 * smooth((noise(x * 0.0004, z * 0.0004, s) + 0.25) * 2)
+	end
+	if d.river then
+		local r = d.river
+		local cz = r.z + sin(x * r.freq + s) * r.amp * smooth(abs(x) / 1300) + noise(x * 0.0012, s, 0.5) * 60 * smooth(abs(x) / 900)
+		local dist = abs(z - cz)
+		local bank = smooth((dist - r.width) / 260)
+		local bed = d.sea - r.depth * (1 - smooth(dist / r.width)) * 0.6 - 4
+		h = bed + (max(h, d.sea + 10) - bed) * bank
+	end
+	if d.lake then
+		local dist = sqrt((x - 900) ^ 2 + (z + 200) ^ 2) + noise(x * 0.002, z * 0.002, s) * 220
+		h -= (1 - smooth((dist - 380) / 420)) * (h - d.sea + 26)
+	end
+	if d.coast then
+		local c = d.coast
+		local shore = c.x + noise(z * 0.0009, s, 1.7) * c.wobble
+		local off = x - shore
+		if off > -700 then
+			local t = smooth((off + 700) / 700)
+			h = h * (1 - t) + 6 * t
+			if off > 0 then
+				h = 6 - off * c.slope - smooth(off / 600) * 20
+				h = max(h, -90 + noise(x * 0.004, z * 0.004, s) * 12)
+			end
+		end
+	end
+	-- rim: hills climb towards the edge to frame the horizon
+	local e = max(abs(x), abs(z)) - 4500
+	if e > 0 and not (d.coast and x > 0) then
+		h += smooth(e / 5200) * (if d.ridge then 520 elseif d.biome == "desert" then 260 else 180) * (0.6 + noise(x * 0.0007, z * 0.0007, s + 9))
+	end
+	return h
+end
+
+-- natural terrain plus levelled pads; smooth enough to sample every 8 studs
+function W:ground(x: number, z: number)
+	local h = self:raw(x, z)
+	local pads = self.pads
+	local onPad = 0
+	for i = 1, #pads do
+		local p = pads[i]
+		local dx, dz = abs(x - p[1]) - p[3], abs(z - p[2]) - p[4]
+		local b = p[6]
+		if dx < b and dz < b then
+			dx, dz = max(dx, 0), max(dz, 0)
+			local dist = sqrt(dx * dx + dz * dz)
+			if dist < b then
+				local t = 1 - smooth(dist / b)
+				h += (p[5] - h) * t
+				onPad = max(onPad, t)
+			end
+		end
+	end
+	return h, onPad
+end
+
+function W:cut(x: number, z: number, h: number)
+	local o = self.overlay[floor(x / CELL + 0.5) * 65536 + floor(z / CELL + 0.5)]
+	if o then
+		return h + (o[1] - h) * o[2], o[2]
+	end
+	return h, 0
+end
+
+function W:height(x: number, z: number)
+	local h, onPad = self:ground(x, z)
+	local y, road = self:cut(x, z, h)
+	return y, onPad, road
+end
+
+function W:road(points)
+	-- Catmull-Rom centreline sampled every 16 studs, graded, then rasterised
+	local pts = {}
+	for i = 1, #points - 1 do
+		local a, b, c, d = points[max(1, i - 1)], points[i], points[i + 1], points[min(#points, i + 2)]
+		local n = max(2, floor(sqrt((c[1] - b[1]) ^ 2 + (c[2] - b[2]) ^ 2) / 16))
+		for k = 0, n - 1 do
+			local t = k / n
+			local t2, t3 = t * t, t * t * t
+			local function cr(q)
+				return 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t2 + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t3)
+			end
+			table.insert(pts, { cr(1), cr(2) })
+		end
+	end
+	table.insert(pts, points[#points])
+	for _, p in pts do
+		p[3] = max((self:height(p[1], p[2])), self.sea + 8)
+	end
+	for pass = 1, 900 do -- relax until the grade is drivable
+		local worst = 0
+		for i = 2, #pts - 1 do
+			pts[i][3] = (pts[i - 1][3] + pts[i][3] * 2 + pts[i + 1][3]) / 4
+			worst = max(worst, abs(pts[i][3] - pts[i - 1][3]))
+		end
+		if pass >= 26 and worst < 16 * 0.3 then
+			break
+		end
+	end
+	table.insert(self.roads, pts)
+	local half, blend = 17, 46
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		local dx, dz = b[1] - a[1], b[2] - a[2]
+		local l2 = dx * dx + dz * dz
+		local x0, x1 = floor((min(a[1], b[1]) - half - blend) / CELL), floor((max(a[1], b[1]) + half + blend) / CELL) + 1
+		local z0, z1 = floor((min(a[2], b[2]) - half - blend) / CELL), floor((max(a[2], b[2]) + half + blend) / CELL) + 1
+		for ix = x0, x1 do
+			for iz = z0, z1 do
+				local px, pz = ix * CELL, iz * CELL
+				local t = clamp(((px - a[1]) * dx + (pz - a[2]) * dz) / l2, 0, 1)
+				local ox, oz = px - a[1] - dx * t, pz - a[2] - dz * t
+				local dist = sqrt(ox * ox + oz * oz)
+				if dist < half + blend then
+					local w = 1 - smooth((dist - half) / blend)
+					local key = ix * 65536 + iz
+					local cur = self.overlay[key]
+					if not cur or w > cur[2] then
+						self.overlay[key] = { a[3] + (b[3] - a[3]) * t, w, dist }
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Patchwork farmland: returns the crop hash of the field at x,z, or nil on a boundary strip
+function W:field(x, z)
+	if not self.def.fields then
+		return nil
+	end
+	local u, v = x * 0.94 + z * 0.34, z * 0.94 - x * 0.34
+	local fu, fv = floor(u / 420), floor(v / 270)
+	if u - fu * 420 < 16 or v - fv * 270 < 16 then
+		return nil
+	end
+	local k = W.hash(fu, fv, 19)
+	return if k < 0.5 then k else nil
+end
+
+-- Surface material name for a column
+function W:material(x, z, h, slope, onPad, road)
+	local b = self.def.biome
+	local n = noise(x * 0.018, z * 0.018, 3.3) + 0.4 * noise(x * 0.07, z * 0.07, 6.1)
+	if road > 0.97 then
+		return if b == "snow" then "Ground" elseif b == "desert" then "Ground" else "Asphalt"
+	elseif road > 0.6 then
+		return if b == "snow" then "Snow" elseif b == "desert" then "Sand" else "Ground"
+	end
+	if h < self.sea + 5 and b ~= "snow" and b ~= "desert" then
+		return if h < self.sea - 6 then "Mud" else "Sand"
+	end
+	if b == "snow" then
+		if h < self.sea + 2 then
+			return "Ice"
+		end
+		return if slope > 1.1 then "Rock" elseif slope > 0.8 and n > 0 then "Slate" else "Snow"
+	elseif b == "desert" then
+		return if slope > 1.0 then "Sandstone" elseif slope > 0.62 and n > -0.1 then "Sandstone" elseif n > 0.42 then "Ground" else "Sand"
+	elseif b == "alpine" then
+		if slope > 0.95 then
+			return if h > 430 and n > 0.2 then "Snow" else "Rock"
+		elseif h > 400 + n * 90 then
+			return "Snow"
+		elseif slope > 0.7 then
+			return "Slate"
+		end
+		return if h > 260 + n * 60 then "Ground" else "Grass"
+	elseif b == "steppe" then
+		return if slope > 0.8 then "Slate" elseif n > 0.5 then "Ground" elseif n < -0.35 then "LeafyGrass" else "Grass"
+	end
+	if slope > 0.95 then
+		return "Rock"
+	end
+	local crop = if slope < 0.3 and onPad < 0.1 then self:field(x, z) else nil
+	if crop then
+		return if crop < 0.2 then "Mud" elseif crop < 0.34 then "LeafyGrass" else "Ground"
+	end
+	return if n > 0.55 then "Ground" elseif n < -0.3 then "LeafyGrass" else "Grass"
+end
+
+-- Trees and rocks for one 256-stud chunk; ids are stable so destruction replicates by id.
+W.CHUNK = 256
+function W:scatter(cx: number, cz: number, density: number?)
+	local out = {}
+	local d = self.def
+	local step = 22
+	local n = floor(W.CHUNK / step)
+	local kinds = d.trees
+	local x0, z0 = cx * W.CHUNK, cz * W.CHUNK
+	for i = 0, n - 1 do
+		for j = 0, n - 1 do
+			local gx, gz = cx * n + i, cz * n + j
+			local r = W.hash(gx, gz, Config.TREE_SEED)
+			local r2 = W.hash(gx, gz, 77)
+			local x, z = x0 + (i + 0.15 + r * 0.7) * step, z0 + (j + 0.15 + r2 * 0.7) * step
+			local f = noise(x * 0.0016 + d.seed, z * 0.0016, 2.2) + 0.45 * noise(x * 0.006, z * 0.006, d.seed)
+			local cover = clamp((f + d.forest * 0.75 - 0.32) * 2.6, 0, 1)
+			local roll = W.hash(gx, gz, 991)
+			local isRock = roll > 0.988
+			if (roll < cover * 0.8 + 0.006 or isRock) and (not density or W.hash(gx, gz, 5) < density) then
+				local h, pad, road = self:height(x, z)
+				if pad < 0.35 and road < 0.02 and h > self.sea + 7 and not self:field(x, z) then
+					local hx = self:height(x + 6, z)
+					local hz = self:height(x, z + 6)
+					local slope = sqrt((hx - h) ^ 2 + (hz - h) ^ 2) / 6
+					local treeline = if d.biome == "alpine" then 400 else 1e9
+					if isRock or (slope < 0.75 and h < treeline) then
+						local kind = if isRock then "rock" else kinds[1 + floor(W.hash(gx, gz, 31) * #kinds)]
+						table.insert(out, { id = gx * 65536 + gz, x = x, y = h - 0.6, z = z, s = 0.72 + W.hash(gx, gz, 13) * 0.65, yaw = r * 6.283, kind = kind })
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
+return W

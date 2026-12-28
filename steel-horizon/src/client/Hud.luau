@@ -1,0 +1,995 @@
+--!nonstrict
+--!native
+-- Heads-up displays. Aircraft get a collimated HUD drawn in world directions; armour gets
+-- a gunner's reticle; everyone shares compass, scope, score, feed and warnings.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local WDefs = require(Shared.Defs.Weapons)
+local Canvas = require(script.Parent.Canvas)
+local Pilot = require(script.Parent.Pilot)
+local View = require(script.Parent.View)
+local Camera = require(script.Parent.CameraRig)
+local Controls = require(script.Parent.Controls)
+local Settings = require(script.Parent.Settings)
+local Fx = require(script.Parent.Fx)
+local Audio = require(script.Parent.Audio)
+local H = {}
+local me = Players.LocalPlayer
+local match = ReplicatedStorage:WaitForChild("Match")
+local rgb = Color3.fromRGB
+local clamp, floor, rad, sin, cos, abs, max, min = math.clamp, math.floor, math.rad, math.sin, math.cos, math.abs, math.max, math.min
+
+local GREEN, BONE, AMBER, RED, DIM, INK = rgb(104, 248, 148), rgb(232, 228, 214), rgb(255, 184, 76), rgb(255, 82, 66), rgb(150, 152, 144), rgb(12, 15, 14)
+local VOLK, SOKOL = Config.TEAMS.Volk.color, Config.TEAMS.Sokol.color
+H.GREEN, H.BONE, H.AMBER, H.RED, H.DIM, H.INK = GREEN, BONE, AMBER, RED, DIM, INK
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "HUD"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 2
+gui.Parent = me:WaitForChild("PlayerGui")
+local root = Instance.new("Frame")
+root.BackgroundTransparency = 1
+root.Size = UDim2.fromScale(1, 1)
+root.Parent = gui
+local scaler = Instance.new("UIScale")
+scaler.Parent = root
+local G = Canvas.new(root)
+local k = 1
+local function proj(p: Vector3): (Vector2, boolean)
+	local v, front = Camera.project(p)
+	return v / k, front
+end
+H.gui = gui
+
+-- gunner sight mask
+local mask = Instance.new("Frame")
+mask.BackgroundTransparency = 1
+mask.Size = UDim2.fromScale(1, 1)
+mask.ZIndex = 0
+mask.Visible = false
+mask.Parent = root
+local maskParts = {}
+for i = 1, 4 do
+	local f = Instance.new("Frame")
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = Color3.new()
+	f.Parent = mask
+	maskParts[i] = f
+end
+local hurt = Instance.new("Frame")
+hurt.BackgroundColor3 = rgb(150, 20, 10)
+hurt.BackgroundTransparency = 1
+hurt.Size = UDim2.fromScale(1, 1)
+hurt.ZIndex = 0
+hurt.Parent = gui
+local hg = Instance.new("UIGradient")
+hg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 1), NumberSequenceKeypoint.new(0.7, 1), NumberSequenceKeypoint.new(1, 0) })
+hg.Parent = hurt
+
+local feed, notes, toasts = {}, {}, {}
+local hitT, hitKind, hitKill = 0, nil, false
+local hurtT, hurtFrom = 0, nil
+local launches = {}
+local subtitle, subT = nil, 0
+H.soldier = nil :: any -- filled by Soldier
+H.ping, H.beep, H.pull = 0, 0, 0
+
+local function teamColor(side): Color3
+	return if side == "Volk" then VOLK elseif side == "Sokol" then SOKOL else BONE
+end
+H.teamColor = teamColor
+local function relation(side): Color3
+	return if side == me:GetAttribute("Side") then rgb(110, 184, 255) else rgb(255, 96, 78)
+end
+
+-- events ------------------------------------------------------------------------------
+function H.kill(killer, kteam, victim, vteam, weapon, what)
+	table.insert(feed, 1, { killer, kteam, victim, vteam, weapon, what, os.clock() })
+	feed[7] = nil
+end
+function H.points(n: number, why: string)
+	table.insert(notes, 1, { n, why, os.clock() })
+	notes[5] = nil
+	Audio.ui("tick", 0.6, 1.4)
+end
+function H.toast(s: string)
+	table.insert(toasts, 1, { s, os.clock() })
+	toasts[3] = nil
+end
+function H.hit(dmg: number, note, killed: boolean)
+	hitT, hitKind, hitKill = os.clock(), note, killed == true
+	if dmg > 0 or note then
+		Audio.ui("hit", if killed then 0.9 else 0.45, if note == "ricochet" then 0.6 elseif killed then 0.8 else 1.2)
+	end
+end
+function H.hurt(frac: number, pos)
+	hurtT = max(hurtT, clamp(frac * 3, 0.25, 1))
+	hurtFrom = pos
+	Fx.shake(nil, clamp(frac * 2.4, 0.08, 0.7))
+end
+function H.launch(id: number, seeker: string)
+	table.insert(launches, { id = id, seeker = seeker, t = os.clock() })
+	Audio.ui("rwr_lock", 0.9, 1.4)
+end
+Controls.on("Toast", H.toast)
+
+local RADIO = {
+	start = function(mode, map) return "COMMAND", string.upper(mode) .. " at " .. map .. ". All callsigns, weapons free." end,
+	sector_taken = function(side, name) return "COMMAND", if side == me:GetAttribute("Side") then name .. " is ours. Hold it." else "We have lost contact with " .. name .. ". Enemy holds the sector." end,
+	sector_lost = function(side, name) return "FORWARD POST", if side == me:GetAttribute("Side") then name .. " is falling. We need support." else "Enemy pushed off " .. name .. ". Move in." end,
+	flag_taken = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "They have our standard. Stop that vehicle." else "We have their standard. Cover the carrier." end,
+	flag_dropped = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our standard is on the ground. Recover it." else "Carrier is down. Pick the standard up." end,
+	flag_returned = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our standard is home." else "They recovered their standard." end,
+	flag_captured = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Standard captured. Good work." else "They captured our standard." end,
+}
+function H.radio(key: string, ...)
+	local f = RADIO[key]
+	if f then
+		local who, what = f(...)
+		subtitle, subT = { who, what }, os.clock()
+		if Settings.get("radio") then
+			Audio.ui("radio_static", 0.45, 1)
+		end
+	end
+end
+
+-- shared pieces ---------------------------------------------------------------------------
+local function clock(s: number): string
+	s = max(0, floor(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+local zones = {}
+function H.zones()
+	table.clear(zones)
+	for _, z in match:GetChildren() do
+		if z:IsA("Configuration") then
+			table.insert(zones, z)
+		end
+	end
+	table.sort(zones, function(a, b)
+		return (a:GetAttribute("Index") or 0) < (b:GetAttribute("Index") or 0)
+	end)
+	return zones
+end
+
+local function score(W: number)
+	local mode = match:GetAttribute("Mode")
+	local phase = match:GetAttribute("Phase")
+	if phase ~= "Live" or not mode then
+		return
+	end
+	local cx = W / 2
+	local free = mode == "FreeRoam"
+	if not free then
+		local v, s = match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0
+		G:rect(cx - 170, 14, 340, 38, INK, 0.42)
+		G:rect(cx - 170, 14, 4, 38, VOLK)
+		G:rect(cx + 166, 14, 4, 38, SOKOL)
+		G:text(cx - 154, 26, "VOLK", 12, VOLK, 0, Canvas.HEAD)
+		G:text(cx + 154, 26, "SOKOL", 12, SOKOL, 1, Canvas.HEAD)
+		G:text(cx - 154, 41, tostring(v), 17, BONE, 0, Canvas.BOLD)
+		G:text(cx + 154, 41, tostring(s), 17, BONE, 1, Canvas.BOLD)
+		G:text(cx, 33, clock((match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow()), 19, BONE, 0.5, Canvas.BOLD)
+	end
+	local list = H.zones()
+	local n = #list
+	for i, z in list do
+		local x = cx + (i - (n + 1) / 2) * 40
+		local owner = z:GetAttribute("Owner")
+		local c = if owner then teamColor(owner) else DIM
+		local blink = z:GetAttribute("Contested") and os.clock() % 0.6 < 0.3
+		G:diamond(x, 72, 14, 2, if blink then AMBER else c)
+		G:text(x, 72, z.Name, 13, if blink then AMBER else c, 0.5, Canvas.BOLD)
+		local p = z:GetAttribute("Progress") or 0
+		if abs(p) < 0.995 and abs(p) > 0.01 then
+			G:rect(x - 13, 91, 26, 3, INK, 0.4)
+			G:rect(x - 13, 91, 26 * abs(p), 3, if p > 0 then VOLK else SOKOL)
+		end
+	end
+	for i, side in { "Volk", "Sokol" } do
+		local st = match:GetAttribute("Flag" .. side)
+		if st then
+			G:text(cx + (if i == 1 then -154 else 154), 62, "STANDARD " .. string.upper(st), 11, if st == "home" then DIM else AMBER, if i == 1 then 0 else 1)
+		end
+	end
+end
+
+local function edge(p: Vector2, front: boolean, W: number, HH: number, m: number): (number, number, boolean)
+	local x, y = p.X, p.Y
+	if not front then
+		x, y = W - x, HH + 200
+	end
+	local off = not front or x < m or x > W - m or y < m or y > HH - m
+	return clamp(x, m, W - m), clamp(y, m, HH - m), off
+end
+
+local function objectives(W, HH, from: Vector3)
+	for _, z in zones do
+		local pos = z:GetAttribute("Position")
+		local p, front = proj(pos + Vector3.new(0, 34, 0))
+		local x, y, off = edge(p, front, W, HH, 46)
+		local dist = (pos - from).Magnitude
+		local owner = z:GetAttribute("Owner")
+		local c = if owner then relation(owner) else BONE
+		if not off or dist > 260 then
+			local a = if off then 0.55 else clamp(dist / 9000, 0.05, 0.5)
+			G:diamond(x, y, 9, 2, c, a)
+			G:text(x, y, z.Name, 11, c, 0.5, Canvas.BOLD, a)
+			if not off then
+				G:text(x, y + 18, string.format("%.1f km", dist / 1000), 11, c, 0.5, Canvas.MONO, a + 0.1)
+			end
+		end
+	end
+	for _, side in { "Volk", "Sokol" } do
+		local pos = match:GetAttribute("Flag" .. side .. "Pos")
+		if pos and match:GetAttribute("Flag" .. side) then
+			local p, front = proj(pos + Vector3.new(0, 26, 0))
+			local x, y = edge(p, front, W, HH, 46)
+			local c = relation(side)
+			G:line(x - 6, y - 12, x - 6, y + 12, 2, c)
+			G:rect(x - 5, y - 12, 16, 10, c)
+		end
+	end
+end
+
+local function contacts(W, HH, own, from: Vector3, air: boolean)
+	local side = me:GetAttribute("Side")
+	local cam = workspace.CurrentCamera.CFrame
+	for v in View.list do
+		if v ~= own and v.id ~= 0 and not v.dead and (v.model:GetAttribute("Pilot") or 0) ~= 0 then
+			local rel = v.pos - from
+			local dist = rel.Magnitude
+			local friend = v.team == side
+			local range = if friend then 6000 elseif air and v.d.air then 5200 * (1 - (v.d.stealth or 0)) elseif air then 2100 else 950
+			if dist < range then
+				-- line of sight is refreshed a few times a second per contact
+				if not friend then
+					if os.clock() > (v.seenAt or 0) then
+						v.seenAt = os.clock() + 0.35 + math.random() * 0.1
+						local rp = H.ray
+						rp.FilterDescendantsInstances = { v.model, own and own.model or v.model, me.Character or v.model }
+						v.seen = workspace:Raycast(cam.Position, v.pos + Vector3.new(0, 3, 0) - cam.Position, rp) == nil
+					end
+					if not v.seen then
+						continue
+					end
+				end
+				local p, front = proj(v.pos + Vector3.new(0, if v.d.air then 0 else 13, 0))
+				if front and p.X > 0 and p.X < W and p.Y > 0 and p.Y < HH then
+					local c = if friend then rgb(110, 184, 255) else RED
+					local a = if friend then clamp(0.2 + dist / 6000, 0.2, 0.75) else clamp(dist / 9000, 0, 0.4)
+					if v.d.air then
+						G:bracket(p.X, p.Y, clamp(4200 / max(dist, 1), 8, 40), 1.5, c, a)
+					else
+						G:line(p.X - 6, p.Y - 5, p.X, p.Y + 3, 2, c, a)
+						G:line(p.X + 6, p.Y - 5, p.X, p.Y + 3, 2, c, a)
+					end
+					local near = Vector2.new(p.X - W / 2, p.Y - HH / 2).Magnitude < 170
+					if near or dist < 420 then
+						local r = clamp(4200 / max(dist, 1), 8, 40)
+						G:text(p.X, p.Y + (if v.d.air then r + 10 else -16), v.d.name, 12, c, 0.5, Canvas.MONO, a)
+						if near then
+							G:text(p.X, p.Y + (if v.d.air then r + 23 else -29), (v.model:GetAttribute("PilotName") or "") .. "  " .. string.format("%.1f", dist / 1000), 11, c, 0.5, Canvas.MONO, a + 0.12)
+						end
+					end
+				end
+			end
+		end
+	end
+end
+H.ray = RaycastParams.new()
+H.ray.FilterType = Enum.RaycastFilterType.Exclude
+H.ray.CollisionGroup = "Projectile"
+
+-- north-up is useless at 700 km/h: the scope turns with you
+local function scope(x: number, y: number, r: number, own, heading: number, range: number, col: Color3)
+	if Settings.touch then
+		x, y, r = 84, 150, 62
+	end
+	G:dot(x, y, r, INK, 0.52)
+	G:ring(x, y, r, 1.5, col, 0.35)
+	G:ring(x, y, r / 2, 1, col, 0.75)
+	G:line(x, y - r, x, y - r + 8, 2, col)
+	local function plot(p: Vector3): (number, number, number)
+		local dx, dz = p.X - own.X, p.Z - own.Z
+		local c, s = cos(heading), sin(heading)
+		local rx, ry = dx * c - dz * s, dx * s + dz * c
+		local d = math.sqrt(rx * rx + ry * ry) / range
+		local k = if d > 1 then 1 / d else 1
+		return x + rx / range * r * k, y + ry / range * r * k, d
+	end
+	for _, z in zones do
+		local px, py = plot(z:GetAttribute("Position"))
+		local owner = z:GetAttribute("Owner")
+		G:text(px, py, z.Name, 11, if owner then relation(owner) else BONE, 0.5, Canvas.BOLD)
+	end
+	local side = me:GetAttribute("Side")
+	for v in View.list do
+		if v.id ~= 0 and not v.dead and (v.model:GetAttribute("Pilot") or 0) ~= 0 and (v.pos - own).Magnitude > 1 then
+			local friend = v.team == side
+			local px, py, dd = plot(v.pos)
+			if dd <= 1 and (friend or v.seen) then
+				local c = if friend then rgb(110, 184, 255) else RED
+				if v.d.air then
+					local l = v.cf.LookVector
+					local cc, ss = cos(heading), sin(heading)
+					local lx, ly = l.X * cc - l.Z * ss, l.X * ss + l.Z * cc
+					G:line(px - lx * 4, py - ly * 4, px + lx * 6, py + ly * 6, 2.5, c)
+				else
+					G:rect(px - 2.5, py - 2.5, 5, 5, c)
+				end
+			end
+		end
+	end
+	for _, m in Fx.missiles do
+		local px, py, dd = plot(m.pos)
+		if dd <= 1 then
+			G:dot(px, py, 2, AMBER)
+		end
+	end
+	G:text(x + r - 4, y + r - 2, string.format("%d", range / 100), 10, col, 1, Canvas.MONO, 0.4)
+end
+
+local function compass(W, y: number, heading: number, col: Color3)
+	local cx = W / 2
+	local deg = math.deg(heading) % 360
+	for d = -50, 50, 5 do
+		local v = (floor(deg / 5 + 0.5) * 5 + d) % 360
+		local off = (v - deg + 540) % 360 - 180
+		if abs(off) < 46 then
+			local x = cx + off * 4.4
+			local a = clamp(abs(off) / 46, 0, 1) ^ 2
+			if v % 30 == 0 then
+				local name = ({ [0] = "N", [90] = "E", [180] = "S", [270] = "W" })[v] or string.format("%02d", v / 10)
+				G:text(x, y, name, 13, col, 0.5, Canvas.BOLD, a)
+			else
+				G:line(x, y - 3, x, y + 3, 1.5, col, a)
+			end
+		end
+	end
+	G:line(cx - 5, y + 14, cx, y + 9, 2, col)
+	G:line(cx + 5, y + 14, cx, y + 9, 2, col)
+end
+
+local function modules(x: number, y: number, view, col: Color3)
+	local m = view.model
+	local hp = (m:GetAttribute("Health") or 0) / (m:GetAttribute("MaxHealth") or 1)
+	local list = if view.d.class == "jet" then { { "HULL", hp }, { "WING L", m:GetAttribute("wingL") }, { "WING R", m:GetAttribute("wingR") }, { "TAIL", m:GetAttribute("tail") }, { "ENG", m:GetAttribute("engine") } } elseif view.d.class == "heli" then { { "HULL", hp }, { "ROTOR", m:GetAttribute("rotor") }, { "TAIL", m:GetAttribute("tail") }, { "ENG", m:GetAttribute("engine") } } elseif view.d.tracked then { { "HULL", hp }, { "TRK L", m:GetAttribute("trackL") }, { "TRK R", m:GetAttribute("trackR") }, { "ENG", m:GetAttribute("engine") } } else { { "HULL", hp }, { "ENG", m:GetAttribute("engine") } }
+	local w = 46
+	local x0 = x - (#list * (w + 6) - 6) / 2
+	for i, q in list do
+		local v = q[2] or 1
+		local c = if v > 0.66 then col elseif v > 0.33 then AMBER else RED
+		local px = x0 + (i - 1) * (w + 6)
+		G:rect(px, y, w, 5, INK, 0.45)
+		G:rect(px, y, w * clamp(v, 0, 1), 5, c)
+		G:text(px + w / 2, y + 13, q[1], 10, c, 0.5)
+	end
+	if m:GetAttribute("Servicing") then
+		G:text(x, y - 16, "REARMING AND REPAIRING", 13, AMBER, 0.5, Canvas.BOLD)
+	end
+end
+
+local function weapons(W, HH, h, view, col: Color3)
+	local d = view.d
+	local x, y = W - 28, HH - 42
+	if Settings.touch then
+		x, y = W - 92, 26 -- the thumbs own the lower corners: one line for the selected store, up top
+		local i = h.weapon or 1
+		local w = WDefs[d.weapons[i][1]]
+		local n = h.ammo and h.ammo(i) or 0
+		G:text(x - 46, y, w.name, 15, col, 1, Canvas.BOLD)
+		G:text(x, y, tostring(n), 17, if n == 0 then RED else col, 1, Canvas.BOLD)
+		local fl = view.model:GetAttribute("Flares") or d.flares
+		if fl then
+			G:text(x, y + 22, "FLARES " .. fl, 12, if fl < 9 then AMBER else col, 1)
+		end
+		return
+	end
+	local flares = view.model:GetAttribute("Flares") or d.flares
+	if flares then
+		G:text(x, y, "FLARES " .. flares, 13, if flares < 9 then AMBER else col, 1)
+		G:text(x - 122, y, "F", 11, DIM, 1)
+		y -= 22
+	end
+	for i = #d.weapons, 1, -1 do
+		local w = WDefs[d.weapons[i][1]]
+		local n = h.ammo and h.ammo(i) or 0
+		local sel = h.weapon == i or (d.air and w.kind == "gun")
+		local c = if n == 0 then RED elseif sel then col else DIM
+		if h.weapon == i then
+			G:rect(x - 212, y - 10, 216, 20, col, 0.86)
+			G:rect(x + 1, y - 10, 3, 20, col)
+		end
+		G:text(x - 44, y, w.name, 13, c, 1, if sel then Canvas.BOLD else Canvas.MONO)
+		G:text(x - 6, y, tostring(n), 14, c, 1, Canvas.BOLD)
+		G:text(x - 204, y, tostring(i), 11, DIM, 0)
+		y -= 22
+	end
+end
+
+-- aircraft ----------------------------------------------------------------------------------
+local function heading(v: Vector3): number
+	return math.atan2(v.X, -v.Z)
+end
+
+local function tape(x: number, y: number, hh: number, value: number, step: number, per: number, right: boolean, col: Color3, fmt)
+	-- moving scale with the live value boxed in the middle
+	local dir = if right then 1 else -1
+	local first = floor((value - hh / per * step) / step) * step
+	for v = max(first, 0), value + hh / per * step, step do
+		local py = y - (v - value) / step * per
+		if abs(py - y) < hh and abs(py - y) > 15 then
+			local major = floor(v / step + 0.5) % 2 == 0
+			G:line(x, py, x + dir * (if major then 9 else 5), py, 1.5, col, 0.1)
+			if major then
+				G:text(x + dir * 14, py, fmt(v), 11, col, if right then 0 else 1)
+			end
+		end
+	end
+	G:line(x, y - hh, x, y + hh, 1.5, col, 0.45)
+	local w = 66
+	local bx = if right then x + 6 else x - 6 - w
+	G:rect(bx, y - 13, w, 26, INK, 0.35)
+	G:box(bx, y - 13, w, 26, 1.5, col)
+	G:text(bx + w / 2, y, fmt(value), 17, col, 0.5, Canvas.BOLD)
+end
+
+local function comma(v: number): string
+	return tostring(floor(v + 0.5))
+end
+
+local function warnings(cx, y, list)
+	for _, w in list do
+		local on = not w[3] or os.clock() % 0.4 < 0.24
+		if on then
+			G:text(cx, y, w[1], 17, w[2], 0.5, Canvas.BOLD)
+		end
+		y += 22
+	end
+end
+
+local function threats(view): { any }
+	local list = {}
+	local own = view.pos
+	for i = #launches, 1, -1 do
+		if os.clock() - launches[i].t > 9 then
+			table.remove(launches, i)
+		end
+	end
+	local closest
+	for _, m in Fx.missiles do
+		if m.target == view.id then
+			local dist = (m.pos - own).Magnitude
+			if not closest or dist < closest[2] then
+				closest = { m, dist }
+			end
+		end
+	end
+	if closest then
+		table.insert(list, closest)
+	end
+	return list
+end
+
+local function rwr(x, y, r, view, col)
+	if Settings.touch then
+		x, y, r = 192, 178, 34
+	end
+	local cf = view.cf
+	local head = heading(cf.LookVector)
+	G:dot(x, y, r, INK, 0.52)
+	G:ring(x, y, r, 1.5, col, 0.4)
+	G:line(x - 4, y, x + 4, y, 1.5, col)
+	G:line(x, y - 6, x, y + 4, 1.5, col)
+	G:text(x, y + r + 10, "RWR", 10, col, 0.5, Canvas.MONO, 0.3)
+	local spikes = 0
+	for v in View.list do
+		if v.team ~= view.team and v.d.class == "jet" and not v.dead and v.id ~= 0 then
+			local rel = view.pos - v.pos
+			local dist = rel.Magnitude
+			if dist < 5600 and dist > 1 and v.cf.LookVector:Dot(rel.Unit) > 0.9 then
+				spikes += 1
+				local a = heading(-rel) - head
+				local rr = r * clamp(dist / 5600, 0.3, 0.92)
+				G:text(x + sin(a) * rr, y - cos(a) * rr, string.match(v.d.name, "%d+") or "?", 11, AMBER, 0.5, Canvas.BOLD)
+			end
+		end
+	end
+	for _, m in Fx.missiles do
+		if m.target == view.id and os.clock() % 0.3 < 0.2 then
+			local rel = m.pos - view.pos
+			local a = heading(rel) - head
+			G:line(x + sin(a) * r * 0.3, y - cos(a) * r * 0.3, x + sin(a) * r, y - cos(a) * r, 3, RED)
+		end
+	end
+	if spikes > 0 and os.clock() > H.ping then
+		H.ping = os.clock() + 2.4
+		Audio.ui("rwr_search", 0.3, 0.8)
+	end
+end
+
+local function direction(from: Vector3, dir: Vector3): (Vector2, boolean)
+	return proj(from + dir * 3000)
+end
+
+local function ladder(eye: Vector3, view, col, W, HH)
+	local cf = view.cf
+	local look = cf.LookVector
+	local h = heading(look)
+	for p = -80, 80, 10 do
+		local pr = rad(p)
+		local function at(yaw)
+			return direction(eye, Vector3.new(sin(h + yaw) * cos(pr), sin(pr), -cos(h + yaw) * cos(pr)))
+		end
+		local wide = if p == 0 then 0.3 else 0.1
+		local gap = if p == 0 then 0.07 else 0.045
+		local a, fa = at(-wide)
+		local b, fb = at(-gap)
+		local c, fc = at(gap)
+		local e, fe = at(wide)
+		if fa and fb and fc and fe then
+			local mid = (b + c) / 2
+			local off = (mid - Vector2.new(W / 2, HH / 2)).Magnitude
+			if off < HH * 0.36 then
+				local al = clamp(off / (HH * 0.36), 0.12, 1) ^ 2 * 0.8 + 0.1
+				if p < 0 then -- dashed below the horizon
+					for _, s in { { a, b }, { c, e } } do
+						local q = s[2] - s[1]
+						G:line(s[1].X, s[1].Y, s[1].X + q.X * 0.4, s[1].Y + q.Y * 0.4, 1.5, col, al)
+						G:line(s[1].X + q.X * 0.6, s[1].Y + q.Y * 0.6, s[2].X, s[2].Y, 1.5, col, al)
+					end
+				else
+					G:line(a.X, a.Y, b.X, b.Y, 1.5, col, al)
+					G:line(c.X, c.Y, e.X, e.Y, 1.5, col, al)
+				end
+				if p ~= 0 then
+					G:text(a.X - 4, a.Y, tostring(abs(p)), 11, col, 1, Canvas.MONO, al)
+					G:text(e.X + 4, e.Y, tostring(abs(p)), 11, col, 0, Canvas.MONO, al)
+				end
+			end
+		end
+	end
+end
+
+local function aircraft(W, HH, h)
+	local view = h.view
+	local d, info, sim = view.d, h.info or {}, h.sim
+	if not sim then
+		return
+	end
+	local jet = d.class == "jet"
+	local cam = workspace.CurrentCamera.CFrame
+	local col = GREEN
+	local cx, cy = W / 2, HH / 2
+	local cf = view.cf
+	local speed = view.vel.Magnitude
+	local alt = cf.Y - Pilot.world.sea
+	local ground = max(Pilot.world:height(cf.X, cf.Z), Pilot.world.sea)
+	local agl = cf.Y - ground
+	-- flight symbology, projected through the real camera so it stays conformal
+	local bs, bf = direction(cam.Position, cf.LookVector)
+	if bf then
+		G:line(bs.X - 26, bs.Y, bs.X - 9, bs.Y, 2, col)
+		G:line(bs.X + 9, bs.Y, bs.X + 26, bs.Y, 2, col)
+		G:line(bs.X - 9, bs.Y, bs.X, bs.Y + 8, 2, col)
+		G:line(bs.X + 9, bs.Y, bs.X, bs.Y + 8, 2, col)
+	end
+	if jet and speed > 20 then
+		local vp, vf = direction(cam.Position, view.vel.Unit)
+		if vf then
+			G:ring(vp.X, vp.Y, 7, 2, col)
+			G:line(vp.X - 18, vp.Y, vp.X - 7, vp.Y, 2, col)
+			G:line(vp.X + 7, vp.Y, vp.X + 18, vp.Y, 2, col)
+			G:line(vp.X, vp.Y - 14, vp.X, vp.Y - 7, 2, col)
+		end
+		if h.fp then
+			ladder(cam.Position, view, col, W, HH)
+		end
+	end
+	if h.aim and Controls.device ~= "gamepad" then
+		local ap, af = direction(cam.Position, h.aim)
+		if af then
+			G:ring(ap.X, ap.Y, if jet then 15 else 12, 2, BONE, 0.15)
+			G:dot(ap.X, ap.Y, 2, BONE)
+		end
+	end
+	local tx = if jet then 250 else 220
+	tape(cx - tx, cy, 118, speed * Config.KMH, 50, 26, false, col, comma)
+	tape(cx + tx, cy, 118, alt * 3, 100, 26, true, col, comma)
+	G:text(cx - tx - 38, cy + 136, "km/h", 11, col, 0.5, Canvas.MONO, 0.3)
+	G:text(cx + tx + 38, cy + 136, "m", 11, col, 0.5, Canvas.MONO, 0.3)
+	local vs = view.vel.Y
+	G:line(cx + tx - 6, cy, cx + tx - 6, cy - clamp(vs, -80, 80), 3, col, 0.1)
+	if agl < 420 then
+		G:text(cx + tx + 38, cy + 160, "R " .. comma(agl * 3), 13, if agl < 90 and vs < -15 then RED else col, 0.5, Canvas.BOLD)
+	end
+	-- left block: energy state
+	local lx, ly = cx - tx - 72, cy + 160
+	if jet then
+		G:text(lx, ly, string.format("M %.2f", speed / Config.SOUND_SPEED), 13, col, 0)
+		G:text(lx, ly + 17, string.format("G %.1f", info.g or 1), 13, if (info.g or 1) > d.gmax - 0.6 then AMBER else col, 0)
+		G:text(lx, ly + 34, string.format("a %.0f", math.deg(info.alpha or 0)), 13, if info.stall then RED else col, 0)
+	else
+		G:text(lx, ly, string.format("NR %d%%", (sim.rpm or 0) * 100), 13, if (sim.rpm or 0) < 0.8 then AMBER else col, 0)
+		G:text(lx, ly + 17, string.format("VS %+.0f", vs * Config.KMH / 3.6), 13, if info.vrs and info.vrs > 0.2 then RED else col, 0)
+	end
+	-- throttle / collective
+	local bx, by, bh = cx - tx - 104, cy - 70, 140
+	if jet then
+		G:box(bx, by, 9, bh, 1.5, col, 0.35)
+		local t = clamp((sim.spool or 0) / 1.1, 0, 1)
+		local dry = 0.92 / 1.1
+		G:rect(bx, by + bh * (1 - min(t, dry)), 9, bh * min(t, dry), col, 0.2)
+		if t > dry then
+			G:rect(bx, by + bh * (1 - t), 9, bh * (t - dry), AMBER)
+		end
+		G:line(bx - 5, by + bh * (1 - sim.u.throttle / 1.1), bx + 14, by + bh * (1 - sim.u.throttle / 1.1), 2, BONE)
+		G:line(bx, by + bh * (1 - dry), bx + 9, by + bh * (1 - dry), 1.5, AMBER)
+		G:text(bx + 4, by + bh + 12, if sim.u.throttle > 0.93 then "AB" else string.format("%d", sim.u.throttle / 0.92 * 100), 12, if sim.u.throttle > 0.93 then AMBER else col, 0.5)
+	else
+		G:box(bx, by, 9, bh, 1.5, col, 0.35)
+		local c = sim.u.collective * 0.5 + 0.5
+		G:rect(bx, by + bh * (1 - c) - 2, 9, 4, col)
+	end
+	-- configuration
+	local chips = {}
+	if jet then
+		if view.gear > 0.02 then
+			table.insert(chips, { if view.gear > 0.98 then "GEAR" else "GEAR ~", view.gear > 0.98 })
+		end
+		if sim.u.flaps > 0.5 then
+			table.insert(chips, { "FLAPS", true })
+		end
+		if sim.u.brake > 0.5 then
+			table.insert(chips, { if sim.onGround then "BRAKE" else "AIRBRAKE", true })
+		end
+	end
+	if not h.instructor then
+		table.insert(chips, { "DIRECT", false })
+	end
+	for i, c in chips do
+		G:text(cx - tx - 4, cy + 143 + i * 17, c[1], 13, if c[2] then col else AMBER, 0, Canvas.BOLD)
+	end
+	-- target cues ---------------------------------------------------------------------------
+	local w = h.weapon and WDefs[d.weapons[h.weapon][1]]
+	if h.target then
+		local p, f = proj(h.target.pos)
+		if f then
+			local c = if h.locked then RED else AMBER
+			local s = 34 - 14 * h.lockT
+			G:diamond(p.X, p.Y, s, 2.5, c)
+			G:text(p.X, p.Y + s + 14, if h.locked then "LOCK" else "SEEK", 13, c, 0.5, Canvas.BOLD)
+		end
+	elseif w and (w.seeker == "ir" or w.seeker == "radar") and bf then
+		G:ring(bs.X, bs.Y, HH * 0.5 * math.tan(rad(w.cone * 0.55)) / math.tan(rad(workspace.CurrentCamera.FieldOfView / 2)), 1, col, 0.72)
+	end
+	if h.lead then
+		local p, f = proj(h.lead)
+		if f and h.range < 1400 then
+			G:ring(p.X, p.Y, 10, 2, RED)
+			G:dot(p.X, p.Y, 2, RED)
+			local q, qf = proj(h.leadView.pos)
+			if qf then
+				G:line(p.X, p.Y, q.X, q.Y, 1, RED, 0.6)
+			end
+		end
+	end
+	if h.ccip then
+		local p, f = proj(h.ccip)
+		if f then
+			G:ring(p.X, p.Y, 17, 2, col)
+			G:dot(p.X, p.Y, 2.5, col)
+			if bf then
+				G:line(bs.X, bs.Y + 10, p.X, p.Y - 17, 1.5, col, 0.4)
+			end
+		end
+	end
+	if w and w.seeker == "laser" and h.designate then
+		local p, f = proj(h.designate)
+		if f then
+			G:box(p.X - 13, p.Y - 13, 26, 26, 2, if h.held then AMBER else col)
+			G:text(p.X, p.Y + 26, if h.held then "DESIGNATED" else "T  HOLD POINT", 11, if h.held then AMBER else col, 0.5)
+		end
+	end
+	-- warnings
+	local list = {}
+	for _, t in threats(view) do
+		table.insert(list, { string.format("MISSILE  %.1f  FLARES [F]", t[2] / 1000), RED, true })
+		if os.clock() > H.beep then
+			H.beep = os.clock() + clamp(t[2] / 3000, 0.12, 0.7)
+			Audio.ui("rwr_lock", 0.7, 1.5)
+		end
+	end
+	if jet then
+		if info.stall and not sim.onGround then
+			table.insert(list, { "STALL", RED, true })
+		end
+		if not sim.onGround and vs < -20 and agl / -vs < 4.2 and (sim.u.gear < 0.5 or vs < -60) then
+			table.insert(list, { "PULL UP", RED, true })
+			if os.clock() > H.pull then
+				H.pull = os.clock() + 0.6
+				Audio.ui("stall", 0.7, 1.3)
+			end
+		elseif agl < 120 and speed < d.vc * 0.62 and sim.u.gear < 0.5 and not sim.onGround then
+			table.insert(list, { "GEAR  [G]", AMBER, true })
+		end
+	else
+		if info.vrs and info.vrs > 0.2 then
+			table.insert(list, { "VORTEX RING: FLY OUT", RED, true })
+		end
+		if info.overspeed then
+			table.insert(list, { "OVERSPEED", AMBER, true })
+		end
+	end
+	local pos = cf.Position
+	if max(abs(pos.X), abs(pos.Z)) > Config.AIR_LIMIT - 900 then
+		table.insert(list, { "LEAVING THE BATTLE AREA: TURN BACK", RED, true })
+	end
+	warnings(cx, cy - 190, list)
+	compass(W, 112, heading(cf.LookVector), col)
+	scope(112, HH - 118, 82, cf.Position, heading(cf.LookVector), if jet then 4200 else 2000, col)
+	if jet then
+		rwr(250, HH - 90, 44, view, col)
+	end
+	weapons(W, HH, h, view, col)
+	modules(cx, HH - 42, view, col)
+end
+
+-- armour -----------------------------------------------------------------------------------------
+local function ground(W, HH, h)
+	local view = h.view
+	local d = view.d
+	local cx, cy = W / 2, HH / 2
+	local col = BONE
+	local speed = view.vel.Magnitude
+	local w = h.weapon and WDefs[d.weapons[h.weapon][1]]
+	local ready = (h.reload or 0) <= 0
+	mask.Visible = h.sight
+	if h.sight then
+		local r = min(W, HH) * 0.47
+		maskParts[1].Position, maskParts[1].Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(cx - r * 1.5, HH)
+		maskParts[2].Position, maskParts[2].Size = UDim2.fromOffset(cx + r * 1.5, 0), UDim2.fromOffset(W, HH)
+		maskParts[3].Position, maskParts[3].Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(W, cy - r)
+		maskParts[4].Position, maskParts[4].Size = UDim2.fromOffset(0, cy + r), UDim2.fromOffset(W, HH)
+		col = GREEN
+		-- stadia: chevron with range drops
+		G:line(cx - 9, cy + 9, cx, cy, 2, col)
+		G:line(cx + 9, cy + 9, cx, cy, 2, col)
+		for i = 1, 4 do
+			local ww = 22 - i * 3
+			G:line(cx - ww, cy + 16 + i * 22, cx + ww, cy + 16 + i * 22, 1.5, col, 0.25)
+			G:text(cx + ww + 6, cy + 16 + i * 22, tostring(i * 4), 10, col, 0, Canvas.MONO, 0.3)
+		end
+		for s = -1, 1, 2 do
+			for i = 1, 5 do
+				local x = cx + s * (30 + i * 24)
+				G:line(x, cy, x, cy + (if i % 2 == 0 then 12 else 7), 1.5, col, 0.25)
+			end
+		end
+		G:text(cx - r * 1.5 + 24, cy - r + 24, "x" .. (h.mag or 3), 15, col, 0, Canvas.BOLD)
+		G:text(cx, cy - 74, if h.range then string.format("%04d m", h.range) else "----", 17, if h.range then col else DIM, 0.5, Canvas.BOLD)
+	end
+	if d.turret then
+		if h.bore then
+			local p, f = proj(h.bore)
+			if f then
+				local c = if ready then (if h.slewing then AMBER else GREEN) else DIM
+				if w and (w.size or 0) >= 0.8 or h.sight then
+					G:ring(p.X, p.Y, 13, 2, c)
+				else
+					for a = 0, 3 do
+						local t = a * math.pi / 2
+						G:line(p.X + cos(t) * 8, p.Y + sin(t) * 8, p.X + cos(t) * 16, p.Y + sin(t) * 16, 2, c)
+					end
+				end
+				G:dot(p.X, p.Y, 1.8, c)
+				if not ready then
+					G:rect(p.X - 26, p.Y + 24, 52, 4, INK, 0.4)
+					G:rect(p.X - 26, p.Y + 24, 52 * (1 - h.reload), 4, AMBER)
+				end
+			end
+		end
+		if not h.sight then
+			G:line(cx - 11, cy, cx - 4, cy, 2, BONE, 0.25)
+			G:line(cx + 4, cy, cx + 11, cy, 2, BONE, 0.25)
+			G:line(cx, cy + 4, cx, cy + 11, 2, BONE, 0.25)
+			if h.range and w then
+				G:text(cx + 34, cy + 22, string.format("%d m", h.range), 12, if h.range > (w.range or 2600) then RED else BONE, 0, Canvas.MONO, 0.15)
+			end
+		end
+	end
+	-- hull / turret clock
+	local x, y = 246, HH - 92
+	local cam = workspace.CurrentCamera.CFrame.LookVector
+	local rel = heading(view.cf.LookVector) - heading(cam)
+	local c, s = cos(rel), sin(rel)
+	local function pt(px, py)
+		return x + px * c - py * s, y + px * s + py * c
+	end
+	local ax, ay = pt(-14, -24)
+	local bx, by = pt(14, -24)
+	local ex, ey = pt(14, 24)
+	local fx, fy = pt(-14, 24)
+	G:line(ax, ay, bx, by, 2.5, col)
+	G:line(bx, by, ex, ey, 2, col, 0.3)
+	G:line(ex, ey, fx, fy, 2, col, 0.3)
+	G:line(fx, fy, ax, ay, 2, col, 0.3)
+	if d.turret then
+		local t = rel - view.yaw
+		G:ring(x, y, 9, 2, col, 0, 0.6)
+		G:line(x, y, x + sin(t) * 34, y - cos(t) * 34, 3, AMBER)
+	end
+	G:text(x, HH - 38, string.format("%d km/h", speed * 1.2), 15, BONE, 0.5, Canvas.BOLD)
+	if d.aps then
+		G:text(x, HH - 20, "AFGHANIT ACTIVE", 10, GREEN, 0.5)
+	end
+	compass(W, 112, heading(cam), BONE)
+	scope(112, HH - 118, 82, view.pos, heading(cam), 1500, BONE)
+	weapons(W, HH, h, view, GREEN)
+	modules(cx, HH - 42, view, GREEN)
+	local list = {}
+	if (view.model:GetAttribute("trackL") or 1) <= 0.05 or (view.model:GetAttribute("trackR") or 1) <= 0.05 then
+		table.insert(list, { if d.tracked then "TRACK BROKEN: STAY PUT TO REPAIR" else "TYRES SHREDDED", RED, true })
+	end
+	for _, t in threats(view) do
+		table.insert(list, { string.format("INCOMING  %.0f m   SMOKE [F]", t[2]), RED, true })
+	end
+	warnings(cx, cy - 190, list)
+end
+
+local function infantry(W, HH, s)
+	local cx, cy = W / 2, HH / 2
+	if s.chute then
+		G:text(cx, cy + 120, "CANOPY OPEN", 15, BONE, 0.5, Canvas.BOLD)
+	end
+	local gap = 7 + (s.bloom or 0) * 60
+	if not s.zoom then
+		for a = 0, 3 do
+			local t = a * math.pi / 2
+			G:line(cx + cos(t) * gap, cy + sin(t) * gap, cx + cos(t) * (gap + 8), cy + sin(t) * (gap + 8), 2, BONE, 0.1)
+		end
+	else
+		G:dot(cx, cy, 1.8, RED)
+	end
+	local x, y = W - 28, HH - 46
+	if Settings.touch then
+		x, y = W - 92, 62
+	end
+	local w = s.weapon
+	G:text(x, y - 32, w.name, 14, DIM, 1)
+	G:text(x - 62, y, tostring(s.mag), 34, if s.mag <= w.mag * 0.25 then AMBER else BONE, 1, Canvas.BOLD)
+	G:text(x, y + 5, "/ " .. s.reserve, 17, DIM, 1)
+	if s.reloading then
+		G:text(cx, cy + 46, "RELOADING", 13, AMBER, 0.5, Canvas.BOLD)
+	end
+	G:rect(cx - 90, HH - 40, 180, 5, INK, 0.45)
+	G:rect(cx - 90, HH - 40, 180 * clamp(s.health / 100, 0, 1), 5, if s.health < 35 then RED else BONE)
+	if s.prompt then
+		G:text(cx, cy + 86, s.prompt, 15, BONE, 0.5, Canvas.BOLD)
+	end
+	local cam = workspace.CurrentCamera.CFrame
+	compass(W, 112, heading(cam.LookVector), BONE)
+	scope(112, HH - 118, 82, cam.Position, heading(cam.LookVector), 1000, BONE)
+end
+
+local function overlay(W, HH)
+	local now = os.clock()
+	for i = #feed, 1, -1 do
+		local f = feed[i]
+		if now - f[7] > 8 then
+			table.remove(feed, i)
+		end
+	end
+	for i, f in feed do
+		local y = (if Settings.touch then 100 else 30) + (i - 1) * 21
+		local a = clamp((now - f[7] - 6.5) / 1.5, 0, 1)
+		local x = W - 28
+		local vt = f[3] .. "  " .. f[6]
+		G:text(x, y, vt, 13, relation(f[4]), 1, Canvas.MONO, a)
+		local w1 = #vt * 7.9 + 12
+		local mid = "[" .. f[5] .. "]"
+		G:text(x - w1, y, mid, 12, DIM, 1, Canvas.MONO, a)
+		if f[1] then
+			G:text(x - w1 - #mid * 7.3 - 12, y, f[1], 13, relation(f[2]), 1, Canvas.MONO, a)
+		end
+	end
+	for i = #notes, 1, -1 do
+		if now - notes[i][3] > 3.4 then
+			table.remove(notes, i)
+		end
+	end
+	for i, n in notes do
+		local a = clamp((now - n[3] - 2.4), 0, 1)
+		G:text(W / 2 + 16, HH * 0.66 + (i - 1) * 22, n[2], 14, BONE, 0, Canvas.MONO, a)
+		G:text(W / 2 + 4, HH * 0.66 + (i - 1) * 22, "+" .. n[1], 18, AMBER, 1, Canvas.BOLD, a)
+	end
+	for i = #toasts, 1, -1 do
+		if now - toasts[i][2] > 4 then
+			table.remove(toasts, i)
+		end
+	end
+	for i, t in toasts do
+		G:text(W / 2, HH * 0.24 + (i - 1) * 22, t[1], 15, AMBER, 0.5, Canvas.MONO, clamp(now - t[2] - 3, 0, 1))
+	end
+	if subtitle and now - subT < 6.5 then
+		local a = clamp(now - subT - 5.6, 0, 1)
+		local n = floor((now - subT) * 46)
+		local y = HH - 96
+		G:text(W / 2, y - 18, subtitle[1], 11, AMBER, 0.5, Canvas.BOLD, a)
+		G:text(W / 2, y, string.sub(subtitle[2], 1, n), 15, BONE, 0.5, Canvas.MONO, a)
+	end
+	if now - hitT < 0.32 then
+		local cx, cy = W / 2, HH / 2
+		local k = (now - hitT) / 0.32
+		local c = if hitKill then RED elseif hitKind == "ricochet" then DIM else BONE
+		local r0, r1 = 9 + k * 5, 18 + k * 6
+		for a = 0, 3 do
+			local t = math.pi / 4 + a * math.pi / 2
+			G:line(cx + cos(t) * r0, cy + sin(t) * r0, cx + cos(t) * r1, cy + sin(t) * r1, if hitKill then 3 else 2, c, k * k)
+		end
+		if hitKind == "ricochet" then
+			G:text(cx, cy + 40, "RICOCHET", 12, DIM, 0.5, Canvas.BOLD, k * k)
+		end
+	end
+	if hurtFrom and hurtT > 0.02 then
+		local cam = workspace.CurrentCamera.CFrame
+		local l = cam:PointToObjectSpace(hurtFrom)
+		local a = math.atan2(l.X, -l.Z)
+		local r = HH * 0.3
+		for k = -3, 3 do
+			local t = a + k * 0.05
+			local t2 = t + 0.05
+			G:line(W / 2 + sin(t) * r, HH / 2 - cos(t) * r, W / 2 + sin(t2) * r, HH / 2 - cos(t2) * r, 5, RED, 1 - hurtT * (1 - abs(k) / 5))
+		end
+	end
+end
+
+-- called once per frame. mode: "vehicle" | "foot" | "none"
+function H.update(dt: number, mode: string)
+	local full = gui.AbsoluteSize
+	k = math.clamp(if Settings.touch then math.min(full.X / 1000, full.Y / 520) else math.min(full.X / 1280, full.Y / 760), 0.55, 1.8) * Settings.get("hudScale")
+	if scaler.Scale ~= k then
+		scaler.Scale = k
+		root.Size = UDim2.fromScale(1 / k, 1 / k)
+	end
+	local size = full / k
+	local W, HH = size.X, size.Y
+	hurtT = max(0, hurtT - dt * 0.9)
+	hurt.BackgroundTransparency = 1 - hurtT * 0.45
+	mask.Visible = false
+	G:begin()
+	if mode ~= "none" and W > 0 then
+		score(W)
+		local cam = workspace.CurrentCamera.CFrame.Position
+		if mode == "vehicle" and Pilot.hud.view then
+			local h = Pilot.hud
+			local v = h.view
+			objectives(W, HH, v.pos)
+			contacts(W, HH, v, v.pos, v.d.air)
+			if h.driver and not v.dead then
+				if v.d.air then
+					aircraft(W, HH, h)
+				else
+					ground(W, HH, h)
+				end
+			elseif not v.dead then
+				G:text(W / 2, HH - 60, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Exit, Controls.LABEL.Seat), 14, BONE, 0.5)
+				modules(W / 2, HH - 42, v, BONE)
+			end
+		elseif mode == "foot" and H.soldier then
+			objectives(W, HH, cam)
+			contacts(W, HH, nil, cam, false)
+			infantry(W, HH, H.soldier)
+		end
+		overlay(W, HH)
+	end
+	G:finish()
+end
+
+return H

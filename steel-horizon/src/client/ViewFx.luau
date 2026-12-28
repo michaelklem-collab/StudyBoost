@@ -1,0 +1,319 @@
+--!nonstrict
+--!native
+-- Effects that belong to a vehicle: afterburners, vapour, contrails, exhaust, dust,
+-- nav lights, battle damage and engine sound.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Factory = require(script.Parent.Factory)
+local Fx = require(script.Parent.Fx)
+local Audio = require(script.Parent.Audio)
+local Settings = require(script.Parent.Settings)
+local S = Config.STUDS_PER_M
+local X = {}
+local rgb, clamp = Color3.fromRGB, math.clamp
+local seq, hue = Fx.seq, Fx.hue
+X.humidity = 0.5
+X.wet = false
+X.night = 0
+
+local DUST = { Grass = rgb(134, 122, 98), LeafyGrass = rgb(124, 116, 92), Ground = rgb(142, 122, 94), Mud = rgb(96, 82, 64), Sand = rgb(206, 184, 142), Sandstone = rgb(190, 152, 116), Snow = rgb(236, 240, 244), Ice = rgb(226, 236, 242), Rock = rgb(140, 136, 128), Slate = rgb(128, 126, 122), Asphalt = rgb(120, 118, 114), Concrete = rgb(168, 164, 156), Water = rgb(232, 240, 244) }
+
+local function flame()
+	-- unit-length plume with shock diamonds; scaled per frame
+	return Factory.prop("plume", function(M, _, V)
+		M:node("inner", V(0, 0, 0))
+		M:mat("burner"):lathe(V(0, 0, 0), V(0, 0, 1), { { 0, 0.62 }, { 0.08, 0.72 }, { 0.2, 0.42 }, { 0.32, 0.6 }, { 0.46, 0.3 }, { 0.58, 0.44 }, { 0.72, 0.16 }, { 0.84, 0.2 }, { 1, 0.02 } }, 14)
+		M:node("outer", V(0, 0, 0))
+		M:mat("burner"):lathe(V(0, 0, 0), V(0, 0, 1), { { 0, 0.92 }, { 0.12, 1.04 }, { 0.4, 0.86 }, { 0.75, 0.42 }, { 1, 0.04 } }, 14)
+	end)
+end
+
+local function mount(view, cf: CFrame)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency, p.CastShadow = true, false, false, false, 1, false
+	p.Size = Vector3.one * 0.2
+	p.CFrame = cf
+	p.Parent = view.holder
+	return p
+end
+
+local function start(view)
+	local fx = { t = 0, seed = math.random() * 50 }
+	view.fx = fx
+	local hull = mount(view, view.cf)
+	fx.hull = hull
+	fx.engine = Audio.engine(view.d, hull)
+	local d = view.d
+	local function att(name)
+		local a = view.template.attach[name]
+		if not a then
+			return nil
+		end
+		local at = Instance.new("Attachment")
+		local p = Vector3.new(a.pos.x, a.pos.y, a.pos.z) * S + view.rig.offset
+		local dir = Vector3.new(a.dir.x, a.dir.y, a.dir.z)
+		-- +Y of the attachment points along the exhaust
+		local side = if math.abs(dir.Y) > 0.95 then Vector3.xAxis else dir:Cross(Vector3.yAxis).Unit
+		at.CFrame = CFrame.fromMatrix(p, side, dir)
+		at.Parent = hull
+		return at, a
+	end
+	-- damage smoke and fire live on the hull of everything
+	fx.smoke = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(46, 42, 40), rgb(92, 88, 84)), size = seq(2.4, 8, 14), alpha = seq(0.3, 0.5, 1), life = { 1.6, 3.4 }, speed = { 3, 9 }, spread = 30, drag = 1, acc = Vector3.new(0, 7, 0), rate = 1, on = false })
+	fx.fire = Fx.emitter(hull, { tex = Fx.TEX.fire, color = hue(rgb(255, 210, 130), rgb(255, 110, 36), rgb(80, 30, 16)), size = seq(3.4, 4.4, 1), alpha = seq(0.15, 0.3, 1), life = { 0.35, 0.8 }, speed = { 5, 15 }, spread = 24, drag = 1, acc = Vector3.new(0, 14, 0), light = 0.9, bright = 5, rate = 1, on = false })
+	if d.class == "jet" then
+		fx.plumes = {}
+		for _, side in { "R", "L" } do
+			local a = view.template.attach["nozzle" .. side]
+			if a then
+				local pl = { side = side, r = (a.radius or 0.36) * S, parts = {} }
+				for i, q in Factory.clone(flame(), view.holder) do
+					q.part.Color = if i % 2 == 1 then rgb(255, 214, 170) else rgb(255, 126, 52)
+					q.part.CastShadow = false
+					q.size = q.part.Size
+					table.insert(pl.parts, q)
+				end
+				local at = att("nozzle" .. side)
+				pl.light = Instance.new("PointLight")
+				pl.light.Color, pl.light.Range, pl.light.Shadows, pl.light.Brightness = rgb(255, 150, 80), 40, false, 0
+				pl.light.Parent = at
+				pl.haze = Fx.emitter(at, { tex = Fx.TEX.smoke, color = hue(rgb(96, 92, 88), rgb(140, 138, 136)), size = seq(pl.r * 1.4, pl.r * 5), alpha = seq(0.88, 1), life = { 0.25, 0.6 }, speed = { 60, 100 }, spread = 4, rate = 14 * Settings.q().fx, on = false })
+				-- contrail
+				local b = Instance.new("Attachment")
+				b.Position = at.Position + Vector3.new(0, -2.4, 0)
+				b.Parent = hull
+				pl.trail = Instance.new("Trail")
+				pl.trail.Attachment0, pl.trail.Attachment1, pl.trail.FaceCamera, pl.trail.Lifetime, pl.trail.Enabled = at, b, true, 7, false
+				pl.trail.Transparency, pl.trail.WidthScale, pl.trail.LightInfluence, pl.trail.MinLength = seq(1, 0.55, 0.72, 0.9, 1), seq(0.6, 1.8, 3.2, 4.4), 1, 4
+				pl.trail.Parent = hull
+				table.insert(fx.plumes, pl)
+			end
+		end
+	end
+	if d.air then
+		fx.tips = {}
+		for _, side in { "R", "L" } do
+			local at, a = att("tip" .. side)
+			if at then
+				local lamp = Instance.new("Part")
+				lamp.Shape = Enum.PartType.Ball
+				lamp.Size = Vector3.one * 0.42
+				lamp.Anchored, lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.CastShadow = true, false, false, false, false
+				lamp.Material = Enum.Material.Neon
+				lamp.Color = if a.nav == "green" or side == "R" then rgb(60, 255, 120) else rgb(255, 48, 40)
+				lamp.Parent = view.holder
+				local pl = Instance.new("PointLight")
+				pl.Color, pl.Range, pl.Brightness, pl.Shadows = lamp.Color, 14, 2, false
+				pl.Parent = lamp
+				local tip = { lamp = lamp, at = at }
+				if d.class == "jet" then
+					local b = Instance.new("Attachment")
+					b.Position = at.Position + Vector3.new(0, 0.45, 0)
+					b.Parent = hull
+					tip.trail = Instance.new("Trail")
+					tip.trail.Attachment0, tip.trail.Attachment1, tip.trail.FaceCamera, tip.trail.Lifetime, tip.trail.Enabled = at, b, true, 0.8, false
+					tip.trail.Transparency, tip.trail.WidthScale, tip.trail.LightInfluence, tip.trail.MinLength = seq(0.45, 0.7, 1), seq(1, 1.8, 2.6), 1, 0.4
+					tip.trail.Parent = hull
+				end
+				table.insert(fx.tips, tip)
+			end
+		end
+	end
+	if d.class == "jet" then
+		-- condensation over the wing roots, plus the transonic cone
+		fx.vapour = {}
+		for s = -1, 1, 2 do
+			local at = Instance.new("Attachment")
+			at.CFrame = CFrame.new(s * 2.1 * S, 0.7 * S, 1.2 * S) * CFrame.Angles(math.rad(90), 0, 0)
+			at.Parent = hull
+			table.insert(fx.vapour, Fx.emitter(at, { tex = Fx.TEX.puff, color = hue(rgb(246, 249, 252)), size = seq(3.4, 7, 5), alpha = seq(0.62, 0.72, 1), life = { 0.05, 0.13 }, speed = { 4, 26 }, spread = 16, rate = 110 * Settings.q().fx, on = false }))
+		end
+		local ringAt = Instance.new("Attachment")
+		ringAt.Position = Vector3.new(0, 0, 3 * S)
+		ringAt.Parent = hull
+		fx.cone = Fx.emitter(ringAt, { tex = Fx.TEX.puff, color = hue(rgb(248, 250, 252)), size = seq(10, 24, 30), alpha = seq(0.72, 0.66, 1), life = { 0.06, 0.12 }, speed = { 8, 50 }, spread = 180, rate = 130 * Settings.q().fx, on = false })
+	elseif d.class == "heli" then
+		fx.wash = mount(view, view.cf)
+		fx.washE = Fx.emitter(fx.wash, { tex = Fx.TEX.puff, size = seq(3, 11, 17), alpha = seq(0.5, 0.7, 1), life = { 0.8, 1.9 }, speed = { 26, 54 }, spread = 90, drag = 2.2, rate = 30 * Settings.q().fx, on = false, acc = Vector3.new(0, 4, 0) })
+		fx.washE.Shape = Enum.ParticleEmitterShape.Disc
+		fx.washE.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		fx.wash.Size = Vector3.new(26, 0.4, 26)
+	else
+		fx.dust = {}
+		for s = -1, 1, 2 do
+			local at = Instance.new("Attachment")
+			at.CFrame = CFrame.new(s * 1.35 * S, view.rig.offset.Y + 0.3, view.rig.wheels[1].z * -0.5 + 2 * S)
+			at.Parent = hull
+			table.insert(fx.dust, Fx.emitter(at, { tex = Fx.TEX.puff, size = seq(1.4, 5.5, 9), alpha = seq(0.45, 0.66, 1), life = { 0.8, 2.3 }, speed = { 3, 9 }, spread = 40, drag = 1.6, rate = 20, on = false, acc = Vector3.new(0, 2, 0) }))
+		end
+	end
+	for _, n in { "exhaust", "exhaustR", "exhaustL" } do
+		local at = att(n)
+		if at then
+			fx.exhaust = fx.exhaust or {}
+			table.insert(fx.exhaust, Fx.emitter(at, { tex = Fx.TEX.smoke, color = hue(rgb(58, 54, 50), rgb(128, 124, 120)), size = seq(0.6, 3, 5), alpha = seq(0.55, 0.78, 1), life = { 0.5, 1.4 }, speed = { 5, 13 }, spread = 12, drag = 1.8, acc = Vector3.new(0, 5, 0), rate = 12 }))
+		end
+	end
+	if not d.air then -- headlights
+		local at = Instance.new("Attachment")
+		at.CFrame = CFrame.new(0, view.rig.offset.Y + 1.1 * S, view.template.bounds.z0 * S + view.rig.offset.Z)
+		at.Parent = hull
+		local sl = Instance.new("SpotLight")
+		sl.Face, sl.Range, sl.Angle, sl.Brightness, sl.Shadows, sl.Enabled = Enum.NormalId.Front, 60, 74, 5, false, false
+		sl.Color = rgb(255, 238, 206)
+		local lampPart = mount(view, view.cf)
+		sl.Parent = lampPart
+		fx.head = { part = lampPart, light = sl, off = CFrame.new(at.Position) }
+	end
+end
+
+local down = RaycastParams.new()
+down.FilterType = Enum.RaycastFilterType.Exclude
+down.CollisionGroup = "Vehicle"
+
+local function enable(e, on: boolean)
+	if e.Enabled ~= on then
+		e.Enabled = on
+	end
+end
+
+local P, C = {}, {}
+function X.update(view, dt: number, fp: boolean)
+	if not view.ready then
+		return 0
+	end
+	if not view.fx then
+		start(view)
+	end
+	local fx, d = view.fx, view.d
+	fx.t += dt
+	local n = 1
+	P[1], C[1] = fx.hull, view.cf
+	local speed = view.vel.Magnitude
+	local dist = view.dist or 0
+	local burner = 0
+	local thr = view.throttle
+	if d.class == "jet" then
+		burner = if view.dead then 0 else clamp((thr - 0.9) / 0.2, 0, 1)
+		for _, pl in fx.plumes do
+			local cf = view:point("nozzle" .. pl.side)
+			local on = burner > 0.02
+			local flick = 0.93 + 0.07 * math.noise(fx.t * 40, fx.seed) * 2
+			if cf then
+				local len = (2.6 + 6.2 * burner) * pl.r * 2.0 * flick
+				local w = pl.r * (0.94 + 0.08 * burner)
+				for i, q in pl.parts do
+					local k = if i % 2 == 1 then 0.72 else 1
+					local size = Vector3.new(q.size.X / S * w, q.size.Y / S * w, q.size.Z / S * len * k)
+					q.part.Size = size
+					q.part.Transparency = if not on then 1 elseif i % 2 == 1 then 0.32 - burner * 0.12 else 0.78 - burner * 0.1
+					n += 1
+					P[n], C[n] = q.part, cf * CFrame.new(0, 0, -size.Z / 2) * CFrame.Angles(0, math.pi, 0)
+				end
+			end
+			pl.light.Brightness = burner * 7 * flick
+			enable(pl.haze, not view.dead and thr > 0.15 and dist < 700)
+			enable(pl.trail, not view.dead and view.pos.Y > 1500 and speed > 170)
+		end
+		local g = math.abs(view.g)
+		local q = clamp(speed / d.vc, 0, 1.6)
+		local moist = 0.6 + X.humidity * 0.8
+		local vap = (g * moist * math.min(q, 1.1) > 5.2 or (view.alpha > math.rad(17) and speed > 130 and moist > 0.8)) and not view.dead
+		for _, e in fx.vapour do
+			enable(e, vap and not fp)
+		end
+		for _, t in fx.tips do
+			if t.trail then
+				enable(t.trail, g * moist > 3.6 and speed > 140 and not view.dead)
+			end
+		end
+		local mach = speed / Config.SOUND_SPEED
+		enable(fx.cone, mach > 0.955 and mach < 1.035 and view.pos.Y < 1600 and moist > 0.75 and not fp)
+	elseif d.class == "heli" then
+		down.FilterDescendantsInstances = { view.model }
+		fx.scan = (fx.scan or 0) - dt
+		if fx.scan <= 0 then
+			fx.scan = 0.12
+			local h = dist < 900 and workspace:Raycast(view.pos, Vector3.new(0, -70, 0), down)
+			fx.ground = h
+			if h then
+				fx.wash.CFrame = CFrame.new(h.Position + Vector3.new(0, 0.6, 0))
+				fx.washE.Color = hue(DUST[h.Material.Name] or DUST.Ground)
+				fx.washE.Rate = 46 * Settings.q().fx * (1 - h.Distance / 70)
+			end
+			enable(fx.washE, h ~= nil and h ~= false and view.rpm > 0.6 and not (X.wet and h.Material ~= Enum.Material.Water))
+		end
+	else
+		fx.scan = (fx.scan or 0) - dt
+		if fx.scan <= 0 then
+			fx.scan = 0.2
+			down.FilterDescendantsInstances = { view.model }
+			local h = dist < 700 and speed > 5 and workspace:Raycast(view.pos, Vector3.new(0, -9, 0), down)
+			for _, e in fx.dust do
+				if h then
+					local name = h.Material.Name
+					e.Color = hue(DUST[name] or DUST.Ground)
+					local loose = if name == "Asphalt" or name == "Concrete" then 0.16 elseif name == "Sand" or name == "Snow" then 1.6 else 1
+					e.Rate = clamp(speed / 30, 0, 1.4) * 26 * loose * Settings.q().fx * (if X.wet and name ~= "Snow" then 0.15 else 1)
+				end
+				enable(e, h ~= nil and h ~= false)
+			end
+		end
+		local lit = X.night > 0.4 and not view.dead and (view.model:GetAttribute("Pilot") or 0) ~= 0
+		enable(fx.head.light, lit and dist < 500)
+		n += 1
+		P[n], C[n] = fx.head.part, view.cf * fx.head.off
+	end
+	if fx.exhaust then
+		for _, e in fx.exhaust do
+			enable(e, not view.dead and dist < 600 and (view.model:GetAttribute("Pilot") or 0) ~= 0 and not (fp and d.air))
+			e.Rate = (5 + 20 * thr) * Settings.q().fx
+		end
+	end
+	if fx.tips then
+		for _, t in fx.tips do
+			n += 1
+			P[n], C[n] = t.lamp, CFrame.new((view.cf * t.at.CFrame).Position)
+		end
+	end
+	-- battle damage
+	local frac = (view.model:GetAttribute("Health") or 1) / (view.model:GetAttribute("MaxHealth") or 1)
+	local engine = view.model:GetAttribute("engine") or 1
+	local hurt = math.min(frac, engine + 0.2)
+	enable(fx.smoke, view.dead or hurt < 0.55)
+	enable(fx.fire, view.dead or hurt < 0.24)
+	if fx.smoke.Enabled then
+		fx.smoke.Rate = (if view.dead then 26 else 8 + (0.55 - hurt) * 46) * Settings.q().fx
+		fx.fire.Rate = 34 * Settings.q().fx
+	end
+	if view.dead then
+		view:scorch()
+	end
+	-- engine note
+	local rpm = if d.class == "jet" then clamp(view.rpm, 0, 1) else view.rpm
+	Audio.updateEngine(fx.engine, { pos = view.pos, vel = view.vel, look = view.cf.LookVector, rpm = rpm, burner = burner, speed = speed, own = view.own, dead = view.dead or (view.model:GetAttribute("Pilot") or 0) == 0 and not d.air }, dt)
+	if d.class == "jet" and not view.own then
+		if Audio.flyby(view, dt) then
+			Fx.shake(nil, 0.35)
+		end
+		if dist < 160 and speed > 200 then
+			Fx.shake(view.pos, 0.02)
+		end
+	end
+	for i = n + 1, #P do
+		P[i], C[i] = nil, nil
+	end
+	workspace:BulkMoveTo(P, C, Enum.BulkMoveMode.FireCFrameChanged)
+	return burner
+end
+
+function X.stop(view)
+	if view.fx then
+		Audio.stopEngine(view.fx.engine)
+		view.fx = nil
+	end
+end
+
+
+return X

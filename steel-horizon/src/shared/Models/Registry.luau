@@ -1,0 +1,34 @@
+--!nonstrict
+-- vehicle id -> finished model (pure data; no Instances)
+local R = {}
+local cache = {}
+local Models = script.Parent
+local JetDefs = require(Models.JetDefs)
+
+local function build(id: string, detail: number)
+	if JetDefs[id] then
+		return require(Models.Jet)(JetDefs[id], detail)
+	end
+	local H = require(Models.Helicopters)
+	if H[id] then
+		return H[id](detail)
+	end
+	local G = require(Models.Ground)
+	if G[id] then
+		return G[id](detail)
+	end
+	error("no model for " .. id)
+end
+
+function R.get(id: string, detail: number?)
+	local level = detail or 1
+	local key = `{id}@{level}`
+	local m = cache[key]
+	if not m then
+		m = build(id, level):finish()
+		cache[key] = m
+	end
+	return m
+end
+
+return R

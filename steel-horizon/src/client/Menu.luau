@@ -1,0 +1,659 @@
+--!nonstrict
+-- Every full-screen interface: loading, deploy, tactical map, scoreboard, results, vote,
+-- settings, field manual and the private-server console.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Net = require(Shared.Net)
+local Defs = require(Shared.Defs.Vehicles)
+local WDefs = require(Shared.Defs.Weapons)
+local Modes = require(Shared.Defs.Modes)
+local Maps = require(Shared.Defs.Maps)
+local Ui = require(script.Parent.Ui)
+local Hud = require(script.Parent.Hud)
+local TacMap = require(script.Parent.TacMap)
+local Showroom = require(script.Parent.Showroom)
+local Settings = require(script.Parent.Settings)
+local Controls = require(script.Parent.Controls)
+local Factory = require(script.Parent.Factory)
+local M = {}
+local me = Players.LocalPlayer
+local match = ReplicatedStorage:WaitForChild("Match")
+local make, text, button = Ui.make, Ui.text, Ui.button
+local INK, PANEL, LINE, BONE, DIM, AMBER, RED = Ui.INK, Ui.PANEL, Ui.LINE, Ui.BONE, Ui.DIM, Ui.AMBER, Ui.RED
+local compact = Ui.touch
+local PX = if compact then 22 else 52
+
+M.modal = nil -- close function of the open window
+M.deploying = false
+M.wasEnding = false
+M.scores = nil :: any
+M.choosePoint = nil :: any
+M.requestDeploy = nil :: any
+local gui, stage = Ui.screen("Menu", 10)
+
+local function closeModal()
+	if M.modal then
+		local f = M.modal
+		M.modal = nil
+		f()
+	end
+end
+local function window(title, w, h)
+	closeModal()
+	local body, close = Ui.modal(stage, title, w, h, function()
+		M.modal = nil
+	end)
+	M.modal = close
+	return body, close
+end
+
+local function clock(s: number): string
+	s = math.max(0, math.ceil(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+local function left(attr): number
+	return (match:GetAttribute(attr) or 0) - workspace:GetServerTimeNow()
+end
+
+-- settings -----------------------------------------------------------------------------
+local function row(body, label: string, note: string?)
+	local r = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -14, 0, 46), ZIndex = 52, Parent = body })
+	text({ Text = label, TextSize = 18, Size = UDim2.new(0.55, 0, 0, if note then 26 else 46), ZIndex = 52, Parent = r })
+	if note then
+		text({ Text = note, TextSize = 13, TextColor3 = DIM, Position = UDim2.fromOffset(0, 24), Size = UDim2.new(0.6, 0, 0, 18), ZIndex = 52, Parent = r })
+	end
+	make("Frame", { BackgroundColor3 = LINE, BackgroundTransparency = 0.5, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), ZIndex = 52, Parent = r })
+	return r
+end
+local function stepper(body, label, note, get, change)
+	local r = row(body, label, note)
+	local v = text({ Text = get(), FontFace = Ui.BOLD, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -40, 0.5, 0), Size = UDim2.fromOffset(120, 32), ZIndex = 52, Parent = r })
+	for i, s in { "-", "+" } do
+		button({ Text = s, TextSize = 22, BackgroundColor3 = LINE, BackgroundTransparency = 0.4, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, if i == 1 then -164 else 0, 0.5, 0), Size = UDim2.fromOffset(36, 32), ZIndex = 53, Parent = r }, function()
+			change(if i == 1 then -1 else 1)
+			v.Text = get()
+		end)
+	end
+end
+local function toggle(body, label, note, key)
+	local r = row(body, label, note)
+	local b
+	local function show()
+		local on = Settings.get(key)
+		b.Text = if on then "ON" else "OFF"
+		b.TextColor3 = if on then INK else DIM
+		b.BackgroundColor3 = if on then AMBER else LINE
+	end
+	b = button({ Text = "", TextSize = 15, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(72, 32), ZIndex = 53, Parent = r }, function()
+		Settings.set(key, not Settings.get(key))
+		show()
+	end)
+	show()
+end
+local function range(body, label, note, key, lo, hi, step, fmt)
+	stepper(body, label, note, function()
+		return string.format(fmt, Settings.get(key) * (if fmt == "%d%%" then 100 else 1))
+	end, function(d)
+		Settings.set(key, math.clamp(math.floor((Settings.get(key) + d * step) / step + 0.5) * step, lo, hi))
+	end)
+end
+
+function M.settings()
+	local body = window("Settings", 640, 640)
+	stepper(body, "Graphics quality", "Textures, trees, clouds, track links, effects", function()
+		return Settings.q().name
+	end, function(d)
+		Settings.set("quality", math.clamp(Settings.get("quality") + d, 1, #Settings.PRESETS))
+	end)
+	range(body, "Look sensitivity", nil, "sensitivity", 0.2, 3, 0.1, "%.1f")
+	range(body, "Field of view", nil, "fov", 55, 95, 5, "%d")
+	range(body, "HUD size", nil, "hudScale", 0.6, 1.5, 0.1, "%.1f")
+	range(body, "Volume", nil, "volume", 0, 1, 0.1, "%d%%")
+	toggle(body, "Invert pitch", "Pull back to climb, for stick and mouse", "invertY")
+	toggle(body, "Radio static", "Click and hiss under command messages", "radio")
+	toggle(body, "Camera shake", nil, "shake")
+end
+
+local MANUAL = {
+	{ "JETS", { { "Mouse", "Point where you want to fly" }, { "W A S D", "Override pitch and roll" }, { "Q  E", "Rudder" }, { "Shift  Ctrl", "Throttle; past the gate lights the afterburner" }, { "LMB", "Cannon" }, { "Space", "Launch or drop selected store" }, { "1-5  Z", "Select store" }, { "G  H  B", "Landing gear, flaps, airbrake and wheel brakes" }, { "T", "Hold a laser point (guided bombs, Kh-29)" }, { "F", "Flares" }, { "N", "Turn the G limiter off. Post-stall is yours to manage" } } },
+	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
+	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
+	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2", "AK-74M, RPG-7" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
+}
+local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
+function M.manual()
+	local body = window("Field manual", 720, 720)
+	local groups = if compact then { { "TOUCH", TOUCH } } else MANUAL
+	for _, g in groups do
+		text({ Text = g[1], FontFace = Ui.HEAD, TextSize = 19, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
+		for _, l in g[2] do
+			local r = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -14, 0, 25), ZIndex = 52, Parent = body })
+			text({ Text = l[1], FontFace = Ui.MONO, TextSize = 14, Size = UDim2.new(0, 170, 1, 0), ZIndex = 52, Parent = r })
+			text({ Text = l[2], TextSize = 16, TextColor3 = DIM, Position = UDim2.fromOffset(180, 0), Size = UDim2.new(1, -180, 1, 0), ZIndex = 52, Parent = r })
+		end
+	end
+	text({ Text = "Taking off: full throttle, wait for the instructor to rotate near 300 km/h. Landing: gear and flaps below 450, touch down under 300, then hold B. Park on your own base to rearm and repair.", TextWrapped = true, TextSize = 16, Size = UDim2.new(1, -14, 0, 74), ZIndex = 52, Parent = body })
+end
+
+function M.host()
+	local body = window("Host console", 640, 620)
+	local modeI, mapI = 1, 1
+	local ids = {}
+	for id, m in Maps :: any do
+		if type(m) == "table" and m.name then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	stepper(body, "Mode", nil, function()
+		return Modes[Modes.ORDER[modeI]].name
+	end, function(d)
+		modeI = (modeI + d - 1) % #Modes.ORDER + 1
+	end)
+	stepper(body, "Theatre", nil, function()
+		return Maps[ids[mapI]].name
+	end, function(d)
+		mapI = (mapI + d - 1) % #ids + 1
+	end)
+	button({ Text = "LOAD THIS BATTLE", TextColor3 = INK, BackgroundColor3 = AMBER, Size = UDim2.new(1, -14, 0, 42), ZIndex = 53, Parent = body }, function()
+		Net.Action:FireServer("Admin", "Match", Modes.ORDER[modeI], ids[mapI])
+		closeModal()
+	end)
+	local kinds = { "clear", "rain", "storm", "fog", "snow", "blizzard", "dust", "sandstorm" }
+	local w = math.max(table.find(kinds, match:GetAttribute("Weather") or "clear") or 1, 1)
+	stepper(body, "Weather", nil, function()
+		return kinds[w]
+	end, function(d)
+		w = (w + d - 1) % #kinds + 1
+		Net.Action:FireServer("Admin", "Weather", kinds[w])
+	end)
+	local h = 12
+	stepper(body, "Time of day", nil, function()
+		return string.format("%02d:00", h)
+	end, function(d)
+		h = (h + d) % 24
+		Net.Action:FireServer("Admin", "Clock", h)
+	end)
+	local bots = match:GetAttribute("Bots") or 6
+	stepper(body, "Bots per side", nil, function()
+		return tostring(bots)
+	end, function(d)
+		bots = math.clamp(bots + d, 0, 12)
+		Net.Action:FireServer("Admin", "Bots", bots)
+	end)
+	button({ Text = "END ROUND AND VOTE", BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
+		Net.Action:FireServer("Admin", "EndRound")
+		closeModal()
+	end)
+end
+
+function M.pause()
+	local body = window("Paused", 400, if me:GetAttribute("Admin") then 440 else 390)
+	local function item(label, fn)
+		button({ Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 19, BackgroundColor3 = LINE, BackgroundTransparency = 0.6, Size = UDim2.new(1, -14, 0, 46), ZIndex = 53, Parent = body }, fn):FindFirstChildOfClass("UIPadding")
+	end
+	item("   Resume", closeModal)
+	item("   Settings", M.settings)
+	item("   Field manual", M.manual)
+	if me:GetAttribute("Admin") then
+		item("   Host console", M.host)
+	end
+	if me:GetAttribute("Alive") then
+		item("   Abandon and redeploy", function()
+			closeModal()
+			Net.Action:FireServer("Redeploy")
+		end)
+	end
+end
+
+-- deploy ------------------------------------------------------------------------------------
+local CLASS = { { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "UTILITY" }, { "infantry", "INFANTRY" } }
+local ORDER = {
+	jet = { "Su-35S", "Su-57", "Su-30SM", "Su-27", "Su-33", "Su-34", "MiG-29", "MiG-35", "MiG-31" }, heli = { "Ka-52", "Mi-28", "Mi-24", "Mi-8", "Mi-17" }, tank = { "T-90M", "T-14", "T-80BVM", "T-72B3" }, ifv = { "BMP-3", "BMP-2", "BMD-4" }, apc = { "BTR-82A", "BTR-80" }, car = { "UAZ-469", "Ural-4320", "KamAZ-6350" }, infantry = { "infantry" },
+}
+local pick = { class = "jet", id = "Su-35S", point = "HOME" }
+local deploy = make("Frame", { Name = "Deploy", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = stage })
+do -- scrims keep type legible over any weather
+	local function scrim(props, rot, from)
+		props.BackgroundColor3 = INK
+		props.Parent = deploy
+		make("UIGradient", { Rotation = rot, Transparency = NumberSequence.new(from, 1), Parent = make("Frame", props) })
+	end
+	scrim({ Size = UDim2.new(0, if compact then 520 else 860, 1, 0), ZIndex = 0 }, 0, 0.08)
+	scrim({ Size = UDim2.new(1, 0, 0, if compact then 70 else 130), ZIndex = 0 }, 90, 0.4)
+	scrim({ Size = UDim2.new(1, 0, 0, if compact then 170 else 300), Position = UDim2.fromScale(0, 1), AnchorPoint = Vector2.new(0, 1), ZIndex = 0 }, -90, 0.15)
+end
+local topY = if compact then 14 else 40
+text({ Text = Config.TITLE, FontFace = Ui.HEAD, TextSize = if compact then 28 else 46, Position = UDim2.fromOffset(PX, topY), Size = UDim2.fromOffset(500, if compact then 32 else 50), Parent = deploy })
+local where = text({ Text = "", TextSize = if compact then 14 else 18, TextColor3 = DIM, Position = UDim2.fromOffset(PX, topY + (if compact then 32 else 54)), Size = UDim2.fromOffset(560, 22), Parent = deploy })
+local tabsY = topY + (if compact then 62 else 98)
+local tabs = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY), Size = UDim2.fromOffset(700, 34), Parent = deploy }, { Ui.list("Horizontal", if compact then 14 else 20) })
+local listH = if compact then 250 else 520
+local list = make("ScrollingFrame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY + 46), Size = UDim2.fromOffset(if compact then 230 else 330, listH), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = LINE, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = deploy }, { Ui.list("Vertical", 3) })
+
+-- card: name, character, stats, armament
+local card = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, if compact then 290 else 440, 1, if compact then -18 else -44), Size = UDim2.fromOffset(if compact then 440 else 680, if compact then 170 else 230), Parent = deploy })
+local cName = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 44 else 78, Size = UDim2.new(1, 0, 0, if compact then 48 else 84), Parent = card })
+local cRole = text({ Text = "", TextSize = if compact then 15 else 19, TextColor3 = AMBER, Position = UDim2.fromOffset(2, if compact then 48 else 86), Size = UDim2.new(1, 0, 0, 22), Parent = card })
+local cStats = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(2, if compact then 78 else 122), Size = UDim2.fromOffset(if compact then 180 else 270, 100), Parent = card }, { Ui.list("Vertical", if compact then 3 else 7) })
+local cArms = text({ Text = "", TextSize = if compact then 13 else 16, TextColor3 = BONE, RichText = true, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 1.25, Position = UDim2.fromOffset(if compact then 210 else 320, if compact then 76 else 120), Size = UDim2.fromOffset(if compact then 230 else 350, 110), Parent = card })
+
+-- right column
+local mapSize = if compact then 214 else 330
+local side = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -PX, 1, if compact then -18 else -44), Size = UDim2.fromOffset(mapSize, mapSize + (if compact then 100 else 136)), Parent = deploy }, {})
+local map = TacMap.widget(side, mapSize, {}, function(id)
+	M.choosePoint(id)
+end)
+local pointLine = text({ Text = "", TextSize = if compact then 14 else 17, Position = UDim2.fromOffset(0, mapSize + 8), Size = UDim2.new(1, 0, 0, 22), Parent = side })
+local go = button({ Text = "DEPLOY", FontFace = Ui.HEAD, TextSize = if compact then 26 else 34, TextColor3 = INK, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, if compact then 54 else 76), Parent = side }, function()
+	M.requestDeploy()
+end)
+local menuBar = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PX, 0, topY), Size = UDim2.fromOffset(700, 34), Parent = deploy }, { Ui.list("Horizontal", if compact then 16 else 26, { HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
+local sideButton
+local function link(label, fn, order)
+	return button({ Text = label, TextSize = if compact then 14 else 16, TextColor3 = BONE, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = order, Parent = menuBar }, fn)
+end
+sideButton = link("", function()
+	Net.Action:FireServer("Side")
+end, 1)
+link("SCORES", function()
+	M.scores(true)
+end, 2)
+link("FIELD MANUAL", M.manual, 3)
+link("SETTINGS", M.settings, 4)
+local hostLink = link("HOST", M.host, 5)
+
+local STATS = {
+	jet = { { "Speed", "vmax", 860 }, { "Turn", "gmax", 9.5 }, { "Roll", "roll", 3.8 }, { "Climb", "wet", 31 }, { "Structure", "hp", 900 } },
+	heli = { { "Speed", "vmax", 130 }, { "Lift", "lift", 2.2 }, { "Climb", "climb", 36 }, { "Yaw", "yaw", 1.8 }, { "Structure", "hp", 1000 } },
+	ground = { { "Speed", "vmax", 100 }, { "Power", "power", 36 }, { "Turret", "turret", 1.4 }, { "Structure", "hp", 1300 } },
+}
+local rows = {}
+local function describe()
+	for _, c in cStats:GetChildren() do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	if pick.id == "infantry" then
+		cName.Text, cRole.Text = "Rifleman", "Motor rifle infantry"
+		cArms.Text = "AK-74M   30 / 150\nRPG-7V2   1 / 4\nCan take sectors, carry standards and board any friendly vehicle."
+		cArms.TextWrapped = true
+		return
+	end
+	local d = Defs[pick.id]
+	cName.Text = d.name
+	cRole.Text = d.nick .. "   " .. (d.role or "Armour") .. (if d.seats and d.seats > 1 then "   crew " .. d.seats else "")
+	for _, s in STATS[if d.air then d.class else "ground"] do
+		local v = d[s[2]]
+		if type(v) == "number" then
+			local r = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, if compact then 14 else 15), Parent = cStats })
+			text({ Text = s[1], TextSize = if compact then 13 else 15, TextColor3 = DIM, Size = UDim2.new(0, 74, 1, 0), Parent = r })
+			local bar = make("Frame", { BackgroundColor3 = LINE, BackgroundTransparency = 0.3, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 80, 0.5, 0), Size = UDim2.new(1, -80, 0, 4), Parent = r })
+			make("Frame", { BackgroundColor3 = BONE, Size = UDim2.fromScale(math.clamp(v / s[3], 0.03, 1), 1), Parent = bar })
+		end
+	end
+	local t = {}
+	for _, w in d.weapons or {} do
+		table.insert(t, WDefs[w[1]].name .. '   <font color="#969A90">' .. w[2] .. "</font>")
+	end
+	cArms.Text = if #t > 0 then table.concat(t, "\n") else "Unarmed. Fast, light, four seats for a rifle squad."
+end
+
+local function mode()
+	return Modes[match:GetAttribute("Mode") or "Conquest"] or Modes.Conquest
+end
+
+local function fillList()
+	for _, c in list:GetChildren() do
+		if c:IsA("TextButton") then
+			c:Destroy()
+		end
+	end
+	table.clear(rows)
+	for i, id in ORDER[pick.class] do
+		local d = Defs[id]
+		local b = button({ Text = "", BackgroundColor3 = PANEL, BackgroundTransparency = 0.55, LayoutOrder = i, Size = UDim2.new(1, -8, 0, if compact then 40 else 50), Parent = list }, function()
+			M.choose(id)
+		end)
+		text({ Text = if d and id ~= "infantry" then d.name else "Rifleman", FontFace = Ui.HEAD, TextSize = if compact then 18 else 23, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
+		text({ Text = if d and id ~= "infantry" then d.nick else "AK-74M, RPG-7", TextSize = if compact then 12 else 15, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -14, 1, 0), Parent = b })
+		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
+		rows[id] = { b = b, mark = mark }
+	end
+end
+
+local tabButtons = {}
+local function refresh()
+	local allowed = mode().classes
+	if not table.find(allowed, pick.class) then
+		pick.class = allowed[1]
+		pick.id = ORDER[pick.class][1]
+	end
+	for i, c in CLASS do
+		local b = tabButtons[c[1]]
+		if not b then
+			b = button({ Text = c[2], TextSize = if compact then 14 else 17, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = i, Parent = tabs }, function()
+				pick.class = c[1]
+				M.choose(ORDER[c[1]][1])
+			end)
+			b:SetAttribute("Rule", true)
+			make("Frame", { Name = "Rule", BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 3), Parent = b })
+			tabButtons[c[1]] = b
+		end
+		b.Visible = table.find(allowed, c[1]) ~= nil
+		b.TextColor3 = if c[1] == pick.class then BONE else Color3.fromRGB(186, 188, 176)
+		b.Rule.Visible = c[1] == pick.class
+	end
+	fillList()
+	for id, r in rows do
+		r.mark.Visible = id == pick.id
+		r.b.BackgroundTransparency = if id == pick.id then 0.1 else 0.55
+	end
+	describe()
+	Showroom.show(if pick.id == "infantry" then nil else pick.id)
+end
+
+function M.choose(id: string)
+	pick.id = id
+	refresh()
+end
+local function zoneOpen(id): boolean
+	local z = match:FindFirstChild(id)
+	return (pick.class == "infantry" or pick.class == "car" or pick.class == "apc") and z ~= nil and z:GetAttribute("Owner") == me:GetAttribute("Side")
+end
+function M.choosePoint(id: string)
+	if id == pick.point then
+		pick.point = "HOME"
+	elseif id == "HOME" or id == "AIR" or zoneOpen(id) then
+		pick.point = id
+	else
+		Hud.toast("Only infantry, APCs and light vehicles deploy at a sector you hold.")
+	end
+end
+local askedAt = 0
+function M.requestDeploy()
+	local wait = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
+	if wait > 0 or os.clock() - askedAt < 1.2 then
+		return
+	end
+	askedAt = os.clock()
+	Net.Action:FireServer("Spawn", pick.id, if pick.point ~= "HOME" and pick.point ~= "AIR" then pick.point else nil, pick.point == "AIR")
+end
+
+-- full tactical map ----------------------------------------------------------------------------
+local bigFrame = make("Frame", { Name = "Map", BackgroundColor3 = INK, BackgroundTransparency = 0.25, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 20, Parent = stage })
+local bigSize = if compact then 470 else 800
+local big = TacMap.widget(bigFrame, bigSize, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 21 })
+Controls.on("Map", function(d)
+	if d and me:GetAttribute("Alive") then
+		bigFrame.Visible = not bigFrame.Visible
+	end
+end)
+
+-- scoreboard --------------------------------------------------------------------------------------
+local board = make("Frame", { Name = "Scores", BackgroundColor3 = INK, BackgroundTransparency = 0.12, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if compact then 760 else 980, if compact then 440 else 600), Visible = false, ZIndex = 30, Parent = stage })
+local columns = {}
+local COL = { { "DisplayName", 0, 0.52 }, { "Score", 0.52, 0.18 }, { "Kills", 0.7, 0.15 }, { "Deaths", 0.85, 0.15 } }
+for i, s in { "Volk", "Sokol" } do
+	local c = make("Frame", { BackgroundTransparency = 1, Position = UDim2.new((i - 1) * 0.5, 28, 0, 24), Size = UDim2.new(0.5, -56, 1, -48), ZIndex = 31, Parent = board }, { Ui.list("Vertical", 2) })
+	text({ Text = Config.TEAMS[s].name, FontFace = Ui.HEAD, TextSize = 28, TextColor3 = Config.TEAMS[s].color, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = -2, ZIndex = 31, Parent = c })
+	columns[s] = { frame = c, rows = {} }
+end
+local function line(c, i: number)
+	local r = c.rows[i]
+	if not r then
+		r = { frame = make("Frame", { BackgroundColor3 = PANEL, BackgroundTransparency = if i % 2 == 0 then 0.4 else 0.75, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = i, ZIndex = 31, Parent = c.frame }), cells = {} }
+		for k, col in COL do
+			r.cells[k] = text({ Text = "", TextSize = 16, FontFace = if k == 1 then Ui.BODY else Ui.MONO, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = if k == 1 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right, Position = UDim2.new(col[2], 8, 0, 0), Size = UDim2.new(col[3], -16, 1, 0), ZIndex = 32, Parent = r.frame })
+		end
+		c.rows[i] = r
+	end
+	r.frame.Visible = true
+	return r
+end
+local function fillScores()
+	for s, c in columns do
+		local list_ = {}
+		for _, p in Players:GetPlayers() do
+			if p:GetAttribute("Side") == s then
+				table.insert(list_, p)
+			end
+		end
+		table.sort(list_, function(a, b)
+			return (a:GetAttribute("Score") or 0) > (b:GetAttribute("Score") or 0)
+		end)
+		local h = line(c, 1)
+		for k, n in { "Name", "Score", "Kills", "Lost" } do
+			h.cells[k].Text, h.cells[k].TextColor3 = n, DIM
+		end
+		for i, p in list_ do
+			local r = line(c, i + 1)
+			r.cells[1].Text = p.DisplayName
+			for k = 2, 4 do
+				r.cells[k].Text = tostring(p:GetAttribute(COL[k][1]) or 0)
+			end
+			for _, cell in r.cells do
+				cell.TextColor3 = if p == me then AMBER else BONE
+			end
+		end
+		for i = #list_ + 2, #c.rows do
+			c.rows[i].frame.Visible = false
+		end
+	end
+end
+local pinned = false
+function M.scores(on: boolean)
+	board.Visible = on
+	pinned = on and M.deploying
+end
+Controls.on("Scores", function(d)
+	if not pinned or d then
+		pinned = false
+		board.Visible = d
+	end
+end)
+button({ Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 33, Parent = board }, function()
+	M.scores(false)
+end)
+
+-- results and vote -----------------------------------------------------------------------------------
+local result = make("Frame", { Name = "Result", BackgroundColor3 = INK, BackgroundTransparency = 0.3, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 40, Parent = stage })
+local rTitle = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 60 else 110, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, if compact then 0.06 else 0.12), Size = UDim2.new(1, 0, 0, if compact then 70 else 120), ZIndex = 41, Parent = result })
+local rSub = text({ Text = "", TextSize = if compact then 17 else 22, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, if compact then 0.06 else 0.12, if compact then 74 else 124), Size = UDim2.new(1, 0, 0, 28), ZIndex = 41, Parent = result })
+local cards = {}
+local cw, ch = if compact then 300 else 380, if compact then 220 else 270
+for i = 1, 3 do
+	local b = button({ Text = "", BackgroundColor3 = PANEL, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, (i - 2) * (cw + 20), 0.4, 0), Size = UDim2.fromOffset(cw, ch), ZIndex = 41, Parent = result }, function()
+		Net.Action:FireServer("Vote", i)
+	end)
+	cards[i] = {
+		b = b,
+		map = text({ Text = "", FontFace = Ui.HEAD, TextSize = 30, Position = UDim2.fromOffset(22, 20), Size = UDim2.new(1, -40, 0, 38), ZIndex = 42, Parent = b }),
+		mode = text({ Text = "", TextSize = 18, TextColor3 = AMBER, Position = UDim2.fromOffset(22, 60), Size = UDim2.new(1, -40, 0, 24), ZIndex = 42, Parent = b }),
+		desc = text({ Text = "", TextSize = 16, TextColor3 = DIM, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(22, 94), Size = UDim2.new(1, -44, 0, 80), ZIndex = 42, Parent = b }),
+		votes = text({ Text = "", FontFace = Ui.MONO, TextSize = 26, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 22, 1, -16), Size = UDim2.new(1, -40, 0, 32), ZIndex = 42, Parent = b }),
+		mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(1, 0, 0, 4), ZIndex = 42, Parent = b }),
+	}
+end
+
+-- loading ------------------------------------------------------------------------------------------------
+local TIPS = {
+	"A jet turns tightest near its corner speed. Too fast wastes G, too slow wastes lift.",
+	"Tanks are thinnest at the back. Take the longer road round.",
+	"Flares beat infrared missiles. Radar missiles must be out-turned or outrun; low flying helps.",
+	"Descending slowly straight down puts a helicopter in its own wash. Keep some forward speed.",
+	"Park on your own base with the engine idle to rearm and repair.",
+	"Trees fall, walls break, and floors come down with whoever is standing on them.",
+}
+local load = make("Frame", { Name = "Loading", BackgroundColor3 = INK, Size = UDim2.fromScale(1, 1), ZIndex = 100, Parent = stage })
+local lMap = text({ Text = Config.TITLE, FontFace = Ui.HEAD, TextSize = if compact then 64 else 120, Position = UDim2.new(0, PX, 0.5, if compact then -90 else -150), Size = UDim2.new(1, -PX, 0, if compact then 76 else 136), ZIndex = 101, Parent = load })
+local lSub = text({ Text = "", TextSize = if compact then 18 else 24, TextColor3 = DIM, Position = UDim2.new(0, PX + 4, 0.5, if compact then -8 else -8), Size = UDim2.new(1, -PX, 0, 30), ZIndex = 101, Parent = load })
+local lBar = make("Frame", { BackgroundColor3 = LINE, Position = UDim2.new(0, PX + 4, 0.5, 48), Size = UDim2.new(0, if compact then 420 else 620, 0, 3), ZIndex = 101, Parent = load })
+local lFill = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.fromScale(0, 1), ZIndex = 102, Parent = lBar })
+local lTip = text({ Text = TIPS[math.random(#TIPS)], TextSize = if compact then 15 else 19, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.new(0, PX + 4, 0.5, 70), Size = UDim2.new(0, if compact then 420 else 620, 0, 60), ZIndex = 101, Parent = load })
+local loadShown, readyAt, tipAt, progress = true, nil, 0, 0
+
+local shown = nil
+local acc = 0
+-- mode: "menu" when nothing is being controlled
+function M.update(dt: number, state: string)
+	local phase = match:GetAttribute("Phase")
+	local now = os.clock()
+	-- loading screen stays until the first machine is on the apron
+	local building = phase == "Boot" or phase == "Loading" or phase == nil
+	if building then
+		readyAt = nil
+	elseif not readyAt then
+		readyAt = now
+	end
+	local wait = building or (state == "menu" and not Showroom.ready() and pick.id ~= "infantry" and now - (readyAt or now) < 12 and loadShown)
+	Factory.boost = wait
+	if wait then
+		loadShown = true
+		load.Visible = true
+		load.BackgroundTransparency = 0
+		local m = Maps[match:GetAttribute("Map") or ""]
+		lMap.Text = if m then m.name else Config.TITLE
+		lSub.Text = if m then m.sub .. "   " .. mode().name else "Preparing"
+		local want = if building then (match:GetAttribute("Progress") or 0) * 0.85 else 0.97
+		progress += (want - progress) * math.min(1, dt * 4)
+		lFill.Size = UDim2.fromScale(progress, 1)
+		if now - tipAt > 6 then
+			tipAt = now
+			lTip.Text = TIPS[math.random(#TIPS)]
+		end
+	elseif loadShown then
+		loadShown = false
+		load.Visible = false
+		progress = 0
+	end
+	-- deploy screen
+	local deployOn = state == "menu" and phase == "Live" and not wait
+	M.deploying = state == "menu"
+	deploy.Visible = deployOn
+	if state == "menu" and (phase == "Live") then
+		local sig = tostring(me:GetAttribute("Side")) .. tostring(match:GetAttribute("Mode")) .. tostring(match:GetAttribute("Map"))
+		if shown ~= sig then
+			shown = sig
+			if pick.point ~= "HOME" then
+				pick.point = "HOME"
+			end
+			refresh()
+		else
+			Showroom.show(if pick.id == "infantry" then nil else pick.id)
+		end
+		if deployOn then
+			local m = Maps[match:GetAttribute("Map")]
+			local md = mode()
+			where.Text = md.name .. "   " .. m.name .. (if md.free then "" else "   " .. clock(left("EndsAt")))
+			local s = me:GetAttribute("Side") or "Volk"
+			sideButton.Text = "SIDE: " .. Config.TEAMS[s].name
+			sideButton.TextColor3 = Config.TEAMS[s].color
+			hostLink.Visible = me:GetAttribute("Admin") == true
+			if pick.point ~= "HOME" and pick.point ~= "AIR" and not zoneOpen(pick.point) then
+				pick.point = "HOME"
+			end
+			local airOk = md.free and pick.class == "jet"
+			if pick.point == "AIR" and not airOk then
+				pick.point = "HOME"
+			end
+			local z = match:FindFirstChild(pick.point)
+			pointLine.Text = if md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) else "Deploying at home base"
+			local t = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
+			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
+			go.BackgroundColor3 = if t > 0 then LINE else AMBER
+			go.TextColor3 = if t > 0 then DIM else INK
+			map.draw(m.bases, pick.point, nil)
+			if Controls.device == "gamepad" and not GuiService.SelectedObject then
+				GuiService.SelectedObject = go
+			end
+		end
+	elseif GuiService.SelectedObject then
+		GuiService.SelectedObject = nil
+	end
+	if bigFrame.Visible then
+		if state == "menu" then
+			bigFrame.Visible = false
+		else
+			local m = Maps[match:GetAttribute("Map")]
+			big.draw(m and m.bases, nil, nil)
+		end
+	end
+	acc += dt
+	if board.Visible and acc > 0.25 then
+		acc = 0
+		fillScores()
+	end
+	-- end of round
+	local ending = phase == "End" or phase == "Vote"
+	result.Visible = ending
+	if ending then
+		closeModal()
+		local w = match:GetAttribute("Winner")
+		local mine = me:GetAttribute("Side")
+		rTitle.Text = if phase == "Vote" then "Next battle" elseif w == "Draw" or not w then "Stalemate" elseif w == mine then "Victory" else "Defeat"
+		rTitle.TextColor3 = if phase == "Vote" or w == "Draw" or not w then BONE elseif w == mine then AMBER else RED
+		rSub.Text = if phase == "Vote" then "Vote closes in " .. clock(left("EndsAt")) else string.format("VOLK %d   SOKOL %d", match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0)
+		board.Visible = phase == "End"
+		board.ZIndex = 45
+		for i, c in cards do
+			c.b.Visible = phase == "Vote"
+			local o = match:GetAttribute("Option" .. i)
+			if o then
+				local a = string.split(o, "|")
+				local md, mp = Modes[a[1]], Maps[a[2]]
+				c.map.Text, c.mode.Text, c.desc.Text = mp.name, md.name, md.desc
+				c.votes.Text = tostring(match:GetAttribute("Votes" .. i) or 0)
+				c.mark.Visible = me:GetAttribute("Vote") == i
+			end
+		end
+		M.wasEnding = true
+	elseif M.wasEnding then
+		M.wasEnding = false
+		board.Visible = false
+	end
+end
+
+
+make("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, mapSize), Size = UDim2.new(1, 0, 0, 36), ZIndex = 4, Parent = side }).Activated:Connect(function()
+	if mode().free and pick.class == "jet" then
+		pick.point = if pick.point == "AIR" then "HOME" else "AIR"
+	end
+end)
+
+-- drag anywhere on the backdrop to walk around the machine
+local dragging = nil
+make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = -1, Parent = deploy }).InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		dragging = i.Position
+	end
+end)
+local input = game:GetService("UserInputService")
+input.InputChanged:Connect(function(i)
+	if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+		Showroom.drag = math.clamp((dragging.X - i.Position.X) * 0.0016, -0.08, 0.08)
+		dragging = i.Position
+	end
+end)
+input.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		dragging = nil
+	end
+end)
+Controls.on("Menu", function(d)
+	if d then
+		if M.modal then
+			closeModal()
+		else
+			M.pause()
+		end
+	end
+end)
+_ = gui
+
+return M

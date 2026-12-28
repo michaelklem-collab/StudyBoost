@@ -1,0 +1,63 @@
+{
+  "name": "Steel Horizon",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 24,
+        "DevComputerMovementMode": "KeyboardMouse",
+        "EnableMouseLockOption": false
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "Gravity": 90,
+        "FallenPartsDestroyHeight": -900,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 512,
+        "StreamingTargetRadius": 3072,
+        "StreamOutBehavior": "Opportunistic",
+        "ModelStreamingBehavior": "Improved",
+        "SignalBehavior": "Deferred"
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "$properties": {
+          "Decoration": true,
+          "WaterTransparency": 0.35,
+          "WaterReflectance": 0.6,
+          "WaterWaveSize": 0.22,
+          "WaterWaveSpeed": 12
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "ShadowSoftness": 0.18,
+        "Brightness": 2.6,
+        "ClockTime": 16.5,
+        "GeographicLatitude": 48
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "SoundService": {
+      "$properties": { "DistanceFactor": 3, "DopplerScale": 1, "RolloffScale": 1, "RespectFilteringEnabled": true }
+    },
+    "TestService": { "$properties": { "ExecuteWithStudioRun": false } }
+  }
+}
