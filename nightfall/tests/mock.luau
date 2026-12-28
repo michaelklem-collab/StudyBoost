@@ -1478,6 +1478,12 @@ methods.Player = {
 		Mock.leave(self)
 	end,
 }
+-- The size of the window.
+function Mock.view(w: number, h: number)
+	local camera = Mock.game.Workspace.CurrentCamera
+	data(camera).props.ViewportSize = roblox.Vector2.new(w, h)
+	changed(camera, "ViewportSize", data(camera).props.ViewportSize)
+end
 Mock.friends = {}
 Mock.players = {}
 Mock.special = {
@@ -1816,6 +1822,10 @@ function Mock.run(seconds: number, each: ((number) -> ())?, rate: number?)
 	end
 end
 
+-- What os.clock() says in there.
+function Mock.clock(): number
+	return clock
+end
 function Mock.now(): number
 	return EPOCH + clock
 end

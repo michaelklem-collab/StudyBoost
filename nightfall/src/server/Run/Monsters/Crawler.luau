@@ -128,9 +128,9 @@ function Crawler.step(self: any, dt: number)
 		end
 		for _, member in run:awake() do
 			local at = run:position(member) :: Vector3
-			local away = (at - self.at.Position).Magnitude
+			local away = ((at - self.at.Position) * Vector3.new(1, 0, 1)).Magnitude
 			if not member.hidden and os.clock() > member.safeUntil then
-				if away < 4.6 and member.noise > 0.05 or (away < 2.2 and member.pace > 0.6) then
+				if away < 4 and member.noise > 0.05 or (away < 2.2 and member.pace > 0.6) then
 					run:take(member, "crawler")
 					self:become("leave")
 					return

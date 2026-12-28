@@ -123,7 +123,7 @@ function Mimic.step(self: any, dt: number)
 		local watched = false
 		for _, member in run:awake() do
 			local at = run:position(member) :: Vector3
-			local away = (at - self.at.Position).Magnitude
+			local away = ((at - self.at.Position) * Vector3.new(1, 0, 1)).Magnitude
 			if member.torch and away < 34 and run:sees(member, head, 34) then
 				watched = true
 			end

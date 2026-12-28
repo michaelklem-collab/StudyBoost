@@ -60,6 +60,13 @@ function Bot.level(self: any): any
 	return level
 end
 
+-- Puts them somewhere, the way the game itself would.
+function Bot.move(self: any, to: any)
+	Mock.as(Mock.server, function()
+		Mock.module(Mock.server, "ServerScriptService/Server/Services/Bodies").place(self.player, to)
+	end)
+end
+
 function Bot.press(self: any, id: string): boolean
 	local level = self:level()
 	local use = level.uses[id]

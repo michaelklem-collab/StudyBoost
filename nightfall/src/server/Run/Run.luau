@@ -47,6 +47,7 @@ export type Member = {
 	torch: boolean,
 	pitch: number,
 	drift: number,
+	sure: Vector3?,
 }
 
 local STEP = 0.1
@@ -126,11 +127,15 @@ function Run.awake(self: any): { Member }
 	return list
 end
 
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
 function Run.nearest(self: any, at: Vector3, fair: boolean?): (Member?, number)
 	local best: Member?, least = nil, math.huge
 	for _, member in self:awake() do
 		if not fair or os.clock() > member.safeUntil then
-			local d = ((self:position(member) :: Vector3) - at).Magnitude
+			local d = flat((self:position(member) :: Vector3) - at).Magnitude
 			if d < least then
 				best, least = member, d
 			end
@@ -158,6 +163,7 @@ function Run.add(self: any, player: Player)
 		torch = player:GetAttribute("Torch") == true,
 		pitch = 0,
 		drift = 0,
+		sure = nil,
 	}
 	self.members[player] = member
 	player:SetAttribute("Run", self.slot)
@@ -669,10 +675,6 @@ end
 
 -- The clock ----------------------------------------------------------------------------------------
 
-local function flat(v: Vector3): Vector3
-	return Vector3.new(v.X, 0, v.Z)
-end
-
 function Run.watch(self: any, dt: number)
 	local now = os.clock()
 	for _, member in self.members do
@@ -698,10 +700,13 @@ function Run.watch(self: any, dt: number)
 		member.pace += (speed - member.pace) * 0.6
 		-- Fifteen is a run. Much more than that, for a while, isn't anybody running.
 		member.drift = math.clamp(member.drift + (speed - 24) * dt, 0, 60)
-		if member.drift > 22 then
+		if member.drift == 0 then
+			member.sure = at
+		elseif member.drift > 22 then
+			-- Back to the last place they got to on foot.
 			member.drift = 0
-			Bodies.place(member.player, CFrame.new(last))
-			member.last = last
+			Bodies.place(member.player, CFrame.new(member.sure or last))
+			member.last = nil
 			continue
 		end
 		if member.hidden then

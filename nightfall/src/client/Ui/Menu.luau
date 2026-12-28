@@ -216,7 +216,7 @@ end
 
 function pages.crew(parent)
 	local mine = myCrew()
-	local y = heading(parent, "CREW", "Up to four. Friends can also drop in while you're down there.")
+	local y = heading(parent, "CREW", "Up to four. Friends can drop in at any time.")
 	local list = listing(parent, y, 58)
 	local n = 0
 	local function add(item: any)
@@ -550,10 +550,10 @@ function Menu.start()
 	}, {
 		Kit.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.36, 0.45), NumberSequenceKeypoint.new(1, 0.8) }) }),
 	})
-	side = Kit.box({ Name = "Side", Position = UDim2.fromOffset(56, 26), Size = UDim2.new(0, 330, 1, -44), Parent = root })
+	side = Kit.box({ Name = "Side", Position = UDim2.fromOffset(56, 20), Size = UDim2.new(0, 330, 1, -30), Parent = root })
 	Kit.text({ Text = "NIGHTFALL", TextSize = 54, Size = UDim2.new(1, 0, 0, 56), Parent = side })
 	Kit.text({ Text = "BLACKWATER STATION, 1997", Font = Kit.mono, TextSize = 14, TextColor3 = color.dim, Position = UDim2.fromOffset(3, 58), Size = UDim2.new(1, 0, 0, 20), Parent = side })
-	local column = Kit.box({ Name = "Column", Position = UDim2.fromOffset(4, 100), Size = UDim2.new(1, 0, 1, -100), Parent = side }, { Kit.list(Enum.FillDirection.Vertical, 2) })
+	local column = Kit.box({ Name = "Column", Position = UDim2.fromOffset(4, 92), Size = UDim2.new(1, 0, 1, -92), Parent = side }, { Kit.list(Enum.FillDirection.Vertical, 1) })
 	local function item(key: string, words: string, order: number, press: () -> ())
 		buttons[key] = Kit.button({
 			Name = key,
@@ -561,7 +561,7 @@ function Menu.start()
 			TextSize = 23,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-			Size = UDim2.new(1, 0, 0, 44),
+			Size = UDim2.new(1, 0, 0, 42),
 			LayoutOrder = order,
 			Parent = column,
 		}, press)
