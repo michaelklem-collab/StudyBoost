@@ -40,6 +40,8 @@ export type Profile = {
 	stats: { [string]: number },
 	settings: { [string]: any },
 	seen: { [string]: boolean },
+	gun: string, -- the prop gun they take out
+	receipts: { string }, -- Robux purchases already handed over
 }
 type Session = { profile: Profile, lost: boolean, saving: boolean }
 
@@ -69,6 +71,8 @@ local function template(_now: number): Profile
 		best = {},
 		stats = {},
 		seen = {},
+		gun = "",
+		receipts = {},
 		settings = {
 			music = 0.7,
 			effects = 0.8,
@@ -82,6 +86,7 @@ local function template(_now: number): Profile
 			gamma = 0.5, -- how much can be made out in the dark
 			shake = true,
 			bob = true,
+			pranks = true, -- whether the crew may scare them on purpose
 		},
 	}
 end

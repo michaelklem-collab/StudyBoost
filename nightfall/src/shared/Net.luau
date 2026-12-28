@@ -25,6 +25,9 @@ local events = {
 	"Toast",
 	"Result",
 	"Ending",
+	"Prank", -- somebody in your crew has done this to you
+	"Shot",
+	"Fire", -- client: I pulled the trigger
 }
 local unreliable = { "Look" }
 local requests = {
@@ -36,6 +39,9 @@ local requests = {
 	"SetSetting",
 	"Equip",
 	"Board",
+	"Buy",
+	"Scream",
+	"Draw",
 }
 
 function Net.setup()

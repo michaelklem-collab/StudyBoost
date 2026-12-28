@@ -82,6 +82,8 @@ local function ask(id: string, value: any): any
 	return if ok then answer else false
 end
 
+Panels.begin, Panels.leave = begin, leave
+
 -- Paper --------------------------------------------------------------------------------------------
 
 local PAPER: { [string]: any } = {
@@ -903,6 +905,7 @@ local ROWS: { any } = {
 	{ "Head movement", "bob", { "Off", "On" } },
 	{ "Brightness in the dark", "gamma", "bar" },
 	{ "Graphics", "quality", { "Automatic", "Low", "Medium", "High" } },
+	{ "Pranks from my crew", "pranks", { "Off", "On" }, about = "Whether friends may set screamers off on you. Off also silences their prop guns." },
 	{ "READING AND CONTROLS" },
 	{ "Subtitles", "subtitles", { "Off", "Normal", "Large" }, about = "Includes captions for sounds, and which way they came from." },
 	{ "Mouse look speed", "look", "bar" },
@@ -1098,6 +1101,8 @@ function Panels.start()
 			if key == Enum.KeyCode.E or key == Enum.KeyCode.ButtonX or key == Enum.KeyCode.ButtonB then
 				Net.event("Unhide"):FireServer()
 			end
+		elseif key == Enum.KeyCode.H or key == Enum.KeyCode.DPadRight then
+			(Hud.pranksPressed :: any)()
 		elseif key == Enum.KeyCode.J or key == Enum.KeyCode.DPadDown then
 			Panels.journal()
 		elseif key == Enum.KeyCode.M or key == Enum.KeyCode.P or key == Enum.KeyCode.DPadUp then

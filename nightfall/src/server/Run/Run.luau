@@ -749,6 +749,7 @@ function Run.use(self: any, id: string, player: Player)
 		end
 		self:sound(if Lore.byId[evidence].kind == "tape" then "tape_on" else "paper", use.anchor.Position)
 		Progress.evidence(player, evidence)
+		self.director:reading(member)
 		self.flags["ev:" .. evidence] = true
 		return
 	end

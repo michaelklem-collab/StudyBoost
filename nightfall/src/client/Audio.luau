@@ -240,7 +240,7 @@ function Audio.start()
 	-- The ones that mustn't arrive late.
 	task.spawn(function()
 		local list = {}
-		for _, name in { "scream_watcher", "scream_crawler", "scream_mimic", "scream_silent", "scream_friend", "sting", "sting_soft", "boom", "hush" } do
+		for _, name in { "scream_watcher", "scream_crawler", "scream_mimic", "scream_silent", "scream_friend", "sting", "sting_soft", "boom", "hush", "breath_close" } do
 			for _, id in Sounds.effects[name].ids do
 				local sound = Instance.new("Sound")
 				sound.SoundId = `rbxassetid://{id}`

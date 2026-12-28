@@ -11,7 +11,9 @@ vanished in one night. You've picked up a signal from it.
 | ![The Silent Man](docs/silent.jpg) | ![The Crawler](docs/crawler.jpg) |
 | ![The Mimic](docs/mimic.jpg) | ![A table set for forty-one](docs/canteen.jpg) |
 | ![The Source](docs/source.jpg) | ![The final night](docs/night.jpg) |
+| ![When you turn round](docs/behind.jpg) | ![Overhead](docs/ceiling.jpg) |
 | ![A page of Hale's notebook](docs/evidence.jpg) | ![On a phone](docs/phone.jpg) |
+| ![Screamers and prop guns, as Studio shows them](docs/shop.jpg) | |
 
 These pictures are the game's real rooms, creatures and interface, drawn by a stand-in renderer.
 Roblox's own lighting, shadows and particles will look different.
@@ -31,6 +33,8 @@ feels. Before publishing, play it in Studio and check:
 - [ ] **A gamepad**, from the menu to the end of a chapter.
 - [ ] **Two players** (Test > Clients and Servers): starting a crew, a two-person puzzle, one of
       you leaving and coming back.
+- [ ] **A prank and a shot between two players**: that the screamer lands, the gun is loud enough but
+      not painful, and turning pranks off silences both.
 - [ ] **How the creatures move** at full speed, and whether the scares land.
 
 ## Run it
@@ -48,7 +52,40 @@ Without API access Studio keeps progress in memory only, and says so in the outp
 - Proximity voice is Roblox's own: turn it on in the experience's communication settings. The game
   works the same with or without it, and doesn't listen to anyone's microphone.
 - Fill in Roblox's maturity questionnaire honestly. There is no blood, but there are loud jumpscares
-  and frightening faces.
+  and frightening faces, and players can buy prop guns that fire blanks.
+- Set up the Robux items (below).
+
+### Robux items
+
+Things for frightening friends, all bought once and kept: five **screamers** (a sixth is free), four
+**prop guns** that fire blanks, and a pack of each. In Studio they show as "Free test", so
+everything can be tried. In the published game they say "Not yet" until they exist on Roblox.
+
+The game finds them **by name**, so there are no ids to copy. Names, descriptions and suggested prices
+are in `listing` in `src/shared/Config/Pranks.luau`. Either create Developer Products with exactly
+those names on the Creator Dashboard, or let the script do it:
+
+```
+python3 tools/products.py                          # shows the list, touches nothing
+python3 tools/products.py --universe 123           # shows what is missing on Roblox
+python3 tools/products.py --universe 123 --create  # creates what is missing
+```
+
+It needs an Open Cloud API key with developer-product read and write permission in `ROBLOX_API_KEY`.
+Products can't be deleted afterwards, only taken off sale.
+
+The rules, all enforced by the server and covered by tests:
+
+- **No pay to win.** Guns hurt nobody, push nobody, and nothing down there hears them.
+- **Only your own crew** can be pranked, and anyone can switch pranks off in Settings, which also
+  silences other people's guns.
+- **Never unfairly.** Not while hiding, being hunted, just caught, or on a speedrun; one screamer every
+  25 seconds from anybody, and nobody is got twice in a minute.
+- Pranks obey the victim's own comfort settings, and they are told who did it.
+- A purchase is saved before Roblox is told it went through, and is never handed over twice.
+
+Press **H** (gamepad: right on the D-pad; phone: PRANKS) to use them. **Click**, R2 or FIRE to
+shoot, **G** to put the gun away.
 
 ## The game
 
@@ -64,14 +101,15 @@ Without API access Studio keeps progress in memory only, and says so in the outp
 
 - **Five endings.** Which are open to you depends on what you found. A crew decides together by vote.
 - **48 pieces of evidence**, some of which only make sense after others.
-- **22 achievements** (two hidden) that unlock torch beams and badges. Nothing is for sale.
+- **22 achievements** (two hidden) that unlock torch beams and badges. Those are earned, never sold.
 - **Four optional challenges**: Nightmare, No Torch, Interference and Speedrun, with best times and
   boards.
 - A director picks and spaces the scares, so no two nights are the same. It also moves small things in
-  rooms you have already left.
+  rooms you have already left, stands behind you while you read, and looks into your locker.
 
 **Comfort settings:** scares gentle, reduced or full; flashing lights off; screen shake off; separate
-volumes for music, effects, voices and sudden sounds; subtitles and sound captions; brightness.
+volumes for music, effects, voices and sudden sounds; subtitles and sound captions; brightness; and
+pranks from friends on or off.
 
 <details><summary><b>What really happened (spoilers)</b></summary>
 
@@ -95,7 +133,7 @@ only ever wanted to warn people), Ruth Okafor (the Crawler), Danny Voss (the Mim
   checkpoints; `Director.luau` paces the scares; `Nav.luau` finds routes for the creatures.
 - `src/server/Run/Monsters`: how each creature thinks. `src/client/World/Bodies.luau`: how it looks and moves.
 - `src/server/Chapters`: the places and the story, one file each.
-- `src/server/Services`: saves, crews, boards.
+- `src/server/Services`: saves, crews, boards, purchases and pranks.
 - `src/client`: camera, torch, lights, sound, scares and interface.
 - `src/shared/Config`: chapters, evidence, achievements and sounds.
 
@@ -111,7 +149,7 @@ Effects and APM Music). `python3 tools/check_sounds.py` asks Roblox whether each
 
 ## Tests
 
-`lune run tests/run` (with [Lune](https://github.com/lune-org/lune)) takes about 15 seconds. Add part
+`lune run tests/run` (with [Lune](https://github.com/lune-org/lune)) takes about 20 seconds. Add part
 of a name to run only some, such as `lune run tests/run crawler`. Bots play every chapter and
-reach every ending, meet every creature, join, leave and come back, try to cheat, and open every
+reach every ending, meet every creature, join, leave and come back, prank each other, buy things, try to cheat, and open every
 screen from a small phone to a television.

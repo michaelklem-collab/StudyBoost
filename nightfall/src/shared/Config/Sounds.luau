@@ -105,6 +105,17 @@ Sounds.effects = {
 	sting_soft = s({ 9043355561, 9043355570, 9043355829 }, 0.8, { bus = "scare" }),
 	boom = s({ 1837830050, 1837830084, 1837830071 }, 0.9, { bus = "scare" }),
 	riser = s({ 9043337370 }, 0.7, { bus = "scare" }),
+	breath_close = s({ 9114571444, 9114571779, 9114571386 }, 0.9, { far = 40, bus = "scare" }),
+	growl = s({ 9114628321, 9114628620, 9114628818 }, 0.6, { far = 120, bus = "voice" }),
+	scrape = s({ 9113453649, 9113453797, 9113453642 }, 0.5, { far = 120 }),
+
+	-- Prop guns. Blanks, but loud, so they go through "sudden sounds" too.
+	gun_draw = s({ 9114701864, 9114702107 }, 0.4, { far = 40 }),
+	gun_pump = s({ 9116357383, 9116357355 }, 0.5, { far = 60 }),
+	gun_pistol = s({ 9119295298, 9119296189, 9119295983 }, 0.9, { far = 260, near = 12, bus = "scare" }),
+	gun_shotgun = s({ 9112912191, 9112913354 }, 1.1, { far = 300, near = 14, bus = "scare" }),
+	gun_pop = s({ 9113263454 }, 0.7, { far = 80, bus = "scare" }),
+	gun_flag = s({ 9117241274, 9117240797, 9117241711 }, 0.4, { far = 90 }),
 
 	-- The interface.
 	ui_move = s({ 9114480109 }, 0.16, { speed = 1.6 }),

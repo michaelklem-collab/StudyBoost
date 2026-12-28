@@ -23,6 +23,7 @@ State.settings = {
 	gamma = 0.5,
 	shake = true,
 	bob = true,
+	pranks = true,
 } :: { [string]: any }
 State.run = nil :: any -- what the server said when the chapter began
 State.crews = {} :: { any }

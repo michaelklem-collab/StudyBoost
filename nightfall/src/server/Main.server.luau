@@ -17,6 +17,8 @@ local Bodies = require(Services.Bodies)
 local Crews = require(Services.Crews)
 local Data = require(Services.Data)
 local Requests = require(Services.Requests)
+local Store = require(Services.Store)
+local Tricks = require(Services.Tricks)
 local Lobby = require(script.Parent.World.Lobby)
 
 Lobby.build()
@@ -27,6 +29,8 @@ end
 Bodies.start()
 Crews.begin()
 Requests.start()
+Tricks.start()
+Store.start()
 
 local ready: { [Player]: boolean } = {}
 Net.event("Ready").OnServerEvent:Connect(function(player)

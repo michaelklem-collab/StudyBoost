@@ -643,6 +643,281 @@ test("challenge no torch means no torch", function()
 	clean()
 end)
 
+-- Screamers and prop guns ---------------------------------------------------------------------------------------------
+
+local function press(bot: any, name: string)
+	for _, item in bot.player.PlayerGui:GetDescendants() do
+		if item.ClassName == "TextButton" and item.Name == name then
+			item.Activated:fire()
+			Mock.run(0.5)
+			return
+		end
+	end
+	error(`no button called {name}`, 2)
+end
+
+-- Everything a screamer or a gun could wrongly touch.
+local function state(run: any): string
+	local list = {}
+	for _, monster in run.monsters do
+		table.insert(list, `{monster.kind} {monster.state}`)
+	end
+	return table.concat(list, ", ")
+end
+
+test("buying: given once, saved before Roblox is told, never sold twice", function()
+	local bot = party(1)[1]
+	local Pranks, Store = shared("Config/Pranks"), server("Services/Store")
+	local profile = server("Services/Data").get(bot.player)
+	eq(bot:ask("Buy", "stare"), false, "nothing to sell until it's on Roblox")
+	eq(profile.owned.scream_stare, nil, "and not given away either")
+	for _, bad in { "nonsense", 5, {}, "scream_stare" } :: { any } do
+		eq(bot:ask("Buy", bad), false, `buying {tostring(bad)}`)
+	end
+	-- Found by name, wherever they are in the list.
+	Mock.products = {}
+	for i, item in Pranks.listing do
+		table.insert(Mock.products, { ProductId = 100 + i, Name = string.upper(item.name) })
+	end
+	table.insert(Mock.products, 1, { ProductId = 9, Name = "Something else" })
+	Mock.as(Mock.server, Store.link)
+	Mock.run(3)
+	for product, id in Pranks.products do
+		assert(id > 100, `{product} wasn't found`)
+		eq(Mock.game.ReplicatedStorage:GetAttribute(`Product_{product}`), id, "told to clients")
+		assert(#Pranks.gives(product) > 0, `{product} gives nothing`)
+	end
+	eq(bot:ask("Buy", "stare"), true, "now it can be bought")
+	eq(#Mock.prompts, 1, "Roblox asks them")
+	eq(Mock.prompts[1].id, Pranks.products.stare, "about the right thing")
+	eq(profile.owned.scream_stare, nil, "but asking isn't paying")
+	local function receipt(product: number, purchase: string, who: number?): string
+		local answer = ""
+		Mock.as(Mock.server, function()
+			answer = tostring(Store.receipt({ PlayerId = who or 1, ProductId = product, PurchaseId = purchase }))
+		end)
+		Mock.run(12)
+		return answer
+	end
+	Mock.storeFailures = 9
+	assert(string.find(receipt(Pranks.products.stare, "a"), "NotProcessedYet"), "said yes without a save")
+	Mock.storeFailures = 0
+	table.clear(Mock.warnings)
+	assert(string.find(receipt(Pranks.products.stare, "a"), "PurchaseGranted"), "paid and given")
+	assert(string.find(receipt(Pranks.products.stare, "a"), "PurchaseGranted"), "a repeat still gets its answer")
+	eq(#profile.receipts, 1, "but counts once")
+	eq(profile.owned.scream_stare, true, "theirs")
+	eq(bot:ask("Buy", "stare"), false, "not sold to them twice")
+	assert(string.find(receipt(9, "b"), "NotProcessedYet"), "a product nobody knows")
+	assert(string.find(receipt(Pranks.products.vent, "c", 77), "NotProcessedYet"), "somebody who has left")
+	table.clear(Mock.warnings)
+	receipt(Pranks.products.gunpack, "d")
+	for _, item in Pranks.items do
+		eq(profile.owned[item.id] == true, item.kind == "gun" or item.id == "scream_stare", item.id)
+	end
+	assert(Pranks.guns[profile.gun], "and one is ready to take out")
+	clean()
+end)
+
+test("screamers: your crew only, only if they'll have it, and not when it's unfair", function()
+	local bots = party(3, true)
+	local a, b, c = bots[1], bots[2], bots[3]
+	local Tricks, Data = server("Services/Tricks"), server("Services/Data")
+	local got = {}
+	for i, bot in bots do
+		got[i] = 0
+		local Scares = client(bot, "World/Scares")
+		local real = Scares.play
+		Scares.play = function(kind, data)
+			if kind == "prank" then
+				got[i] += 1
+			end
+			return real(kind, data)
+		end
+	end
+	begin({ a, b }, 1)
+	Mock.run(9)
+	calm(a)
+	local run = a:run()
+	local clock = 0
+	local function scream(who: any, id: any): (boolean, string)
+		local ok, why
+		Mock.as(Mock.server, function()
+			ok, why = Tricks.scream(a.player, who, id)
+		end)
+		return ok, why
+	end
+	local function rest()
+		clock += 1
+		Mock.run(61)
+	end
+	eq(scream(2, "scream_stare"), false, "one they haven't bought")
+	for _, bad in { "nonsense", 4, {}, "gun_pistol", "watcher" } :: { any } do
+		eq(scream(2, bad), false, `a screamer called {tostring(bad)}`)
+	end
+	eq(scream(1, "scream_whisper"), false, "on yourself")
+	eq(scream(3, "scream_whisper"), false, "on somebody not in your crew")
+	eq(scream("2", "scream_whisper"), false, "on nobody")
+	Data.get(a.player).owned.scream_stare = true
+	b:ask("SetSetting", "pranks", false)
+	eq(scream(2, "scream_stare"), false, "on somebody who said no")
+	b:ask("SetSetting", "pranks", true)
+	local them = run.members[b.player]
+	them.hidden = "locker"
+	eq(scream(2, "scream_stare"), false, "on somebody hiding")
+	them.hidden = nil
+	them.out = true
+	eq(scream(2, "scream_stare"), false, "on somebody who was caught")
+	them.out = false
+	table.insert(run.monsters, { kind = "crawler", at = b:root().CFrame * CF.new(0, 0, 20), state = "chase", step = function() end, destroy = function() end })
+	eq(scream(2, "scream_stare"), false, "on somebody being chased")
+	table.remove(run.monsters)
+	-- Now for real, all the way to their screen.
+	local before, room, stats = b:root().Position, them.room, table.clone(Data.get(b.player).stats)
+	local Feel = client(b, "Feel")
+	local sawFace = false
+	eq(a:ask("Scream", 2, "scream_stare"), true, "and got")
+	Mock.run(8, function()
+		sawFace = sawFace or Feel.taken() == "scare"
+	end)
+	eq(got[2], 1, "it reached them")
+	eq(got[1], 0, "and not whoever sent it")
+	eq(got[3], 0, "nor anyone else")
+	eq(sawFace, true, "with a face")
+	eq(Feel.taken(), nil, "and then they can go on")
+	assert((b:root().Position - before).Magnitude < 1, "they weren't moved")
+	eq(them.out, false, "or hurt")
+	eq(them.room, room, "or anything")
+	eq(Data.get(b.player).stats.caught, stats.caught, "or counted as caught")
+	eq(scream(2, "scream_whisper"), false, "not again straight away")
+	Mock.run(30)
+	eq(scream(2, "scream_whisper"), false, "nor to the same person in the same minute")
+	Mock.run(35)
+	eq(scream(2, "scream_whisper"), true, "later is fine")
+	clean()
+end)
+
+test("screamers work at the fire too, from the buttons", function()
+	local bots = party(2, true)
+	bots[1]:ask("JoinCrew", 0)
+	local crew = server("Services/Crews").of(bots[1].player)
+	eq(bots[2]:ask("JoinCrew", crew.id), true, "in a crew")
+	Mock.run(1)
+	local a = bots[1]
+	Mock.as(a.vm, client(a, "Ui/Shop").panel)
+	Mock.run(0.5)
+	press(a, "Friend1")
+	press(a, "scream_whisper")
+	Mock.run(4)
+	eq(client(a, "State").panel, nil, "the panel puts itself away")
+	clean()
+end)
+
+test("prop guns: loud, visible, and harmless", function()
+	local bots = party(3, true)
+	local a, b, c = bots[1], bots[2], bots[3]
+	local Pranks, Data = shared("Config/Pranks"), server("Services/Data")
+	eq(a:ask("Draw", "gun_pistol"), false, "one they don't own")
+	eq(a:ask("Draw", "scream_whisper"), false, "one that isn't a gun")
+	eq(a:ask("Draw", {}), false, "one that isn't anything")
+	eq(a.player:GetAttribute("Gun"), nil, "empty handed")
+	for id in Pranks.guns do
+		Data.get(a.player).owned[id] = true
+	end
+	begin({ a, b }, 2)
+	Mock.run(9)
+	local run = a:run()
+	run.director.on = false
+	put(a, run.level.spawn and run.level.spawn.room or a:run().members[a.player].room.id, 6, 6, 0)
+	b:move(a:root().CFrame * CF.new(0, 0, -10) * CF.Angles(0, math.pi, 0))
+	Mock.run(1)
+	local shots = { 0, 0, 0 }
+	for i, bot in bots do
+		local Guns = client(bot, "World/Guns")
+		local played = client(bot, "Audio")
+		local real = played.play
+		played.play = function(name, ...)
+			if name == "gun_pistol" or name == "gun_shotgun" or name == "gun_pop" or string.find(name, "^scream_") then
+				shots[i] += 1
+			end
+			return real(name, ...)
+		end
+		assert(Guns, "guns")
+	end
+	local heard = 0
+	local noise = run.noise
+	run.noise = function(...)
+		heard += 1
+		return noise(...)
+	end
+	local before = state(run)
+	local out, here = run.members[b.player].out, b:root().Position
+	local n = 0
+	for id, gun in Pranks.guns do
+		eq(a:ask("Draw", id), true, `taking out {id}`)
+		Mock.run(gun.wait) -- swapping guns doesn't get you a quicker one
+		local seen = 0
+		for _, item in Mock.game.Workspace:GetChildren() do
+			seen += if item.Name == "Prop" then 1 else 0
+		end
+		eq(seen, #bots, "one gun on each screen, however often it changes")
+		local was = shots[2]
+		Mock.as(a.vm, function()
+			for _ = 1, 20 do
+				Mock.game.ReplicatedStorage.Net.Fire:FireServer() -- as fast as a cheat could
+			end
+		end)
+		Mock.run(gun.wait + 0.3)
+		n += 1
+		eq(shots[2], was + 1, `{id} heard once`)
+		eq(shots[1], n, "by both")
+	end
+	eq(shots[3], 0, "and not up at the fire")
+	eq(heard, 0, "nothing down there is told")
+	eq(state(run), before, "and nothing changed its mind")
+	eq(run.members[b.player].out, out, "nobody is hurt")
+	assert((b:root().Position - here).Magnitude < 1, "or pushed")
+	-- Somebody who has turned pranks off hears nothing.
+	b:ask("SetSetting", "pranks", false)
+	client(b, "State").settings.pranks = false
+	local was = shots[2]
+	Mock.run(4)
+	Mock.as(a.vm, client(a, "World/Guns").fire)
+	Mock.run(1)
+	eq(shots[2], was, "silence")
+	eq(a:ask("Draw"), true, "put away")
+	Mock.run(0.3)
+	eq(a.player:GetAttribute("Gun"), nil, "gone")
+	for _, item in Mock.game.Workspace:GetChildren() do
+		assert(item.Name ~= "Prop", "and nothing left floating")
+	end
+	clean()
+end)
+
+test("the shop's buttons do what they say", function()
+	local bot = party(1, true)[1]
+	local State, Menu = client(bot, "State"), client(bot, "Ui/Menu")
+	press(bot, "Shop")
+	press(bot, "Try_scream_stare")
+	local Feel, face = client(bot, "Feel"), false
+	Mock.run(8, function()
+		face = face or Feel.taken() == "scare"
+	end)
+	eq(face, true, "you can try one on yourself first")
+	eq(State.held, false, "and carry on")
+	press(bot, "Buy_stare")
+	eq(#Mock.prompts, 0, "nothing is charged for before it's for sale")
+	Mock.as(Mock.server, function()
+		server("Services/Data").get(bot.player).owned.gun_pistol = true
+		server("Services/Data").push(bot.player, "owned")
+	end)
+	Mock.run(1)
+	press(bot, "Use_gun_pistol")
+	eq(bot.player:GetAttribute("Gun"), "gun_pistol", "in hand")
+	assert(Menu, "menu")
+	clean()
+end)
+
 -- Saves and cheats ------------------------------------------------------------------------------------------------------------
 
 test("save keeps everything between visits", function()
@@ -804,6 +1079,11 @@ for intensity = 0, 2 do
 			{ "shake", { power = 1, at = at.Position } },
 			{ "near", { at = at.Position } },
 			{ "torch", { seconds = 1 } },
+			{ "behind", { kind = "watcher" } },
+			{ "behind", { kind = "staff", wait = true } },
+			{ "peek", { at = at * CF.new(0, -3, -24), width = 4.4 } },
+			{ "ceiling" },
+			{ "slats", { kind = "silent" } },
 			{ "extra", { seconds = 2 } },
 			{ "cross", { kind = "friend", at = at * CF.new(0, -3, -20), face = 1, still = 1 } },
 			{ "timer", { seconds = 2, words = "TEST" } },
@@ -820,11 +1100,17 @@ for intensity = 0, 2 do
 			table.insert(list, { "glimpse", { kind = kind } })
 			table.insert(list, { "cross", { kind = kind, at = at * CF.new(0, -3, -24) } })
 		end
+		for _, item in shared("Config/Pranks").items do
+			if item.kind == "scream" then
+				assert(Scares.tricks[item.id], `{item.id} does nothing`)
+				table.insert(list, { "prank", { id = item.id, by = "Ben" } })
+			end
+		end
 		for _, item in list do
 			Mock.as(bot.vm, function()
 				Scares.play(item[1], item[2])
 			end)
-			Mock.run(2.6, function()
+			Mock.run(if item[1] == "prank" or item[1] == "behind" or item[1] == "peek" then 12 else 2.6, function()
 				saw = saw or Feel.taken() == "scare"
 			end)
 		end
@@ -1003,7 +1289,7 @@ for _, screen in SCREENS do
 			{ id = 2, leader = "Ada", names = { "Ada" }, chapter = 1, running = false, full = false, mine = true, lead = true, known = true },
 			{ id = 3, leader = "Ben", names = { "Ben" }, chapter = 1, running = true, full = false, mine = false, lead = false, known = true },
 		}
-		for _, name in { "home", "chapters", "crew", "evidence", "records", "settings" } do
+		for _, name in { "home", "chapters", "crew", "evidence", "records", "shop", "settings" } do
 			Mock.as(bot.vm, function()
 				Menu.go(name)
 			end)
@@ -1047,6 +1333,17 @@ for _, screen in SCREENS do
 			Mock.run(0.3)
 			inspect(gui("Panels"), screen[1], screen[2], touch, case[1], problems)
 		end
+		bot.player:SetAttribute("Gun", "gun_pistol") -- so FIRE is on screen too
+		State.crews = { { id = 1, mine = true, ids = { 1, 2, 3, 4 }, names = {}, leader = "Ada" } }
+		for i, long in { "SomebodyWithALongName", "AnotherOneLikeThat", "Dot" } do
+			Mock.join(i + 1, long, false)
+		end
+		Mock.run(1)
+		State.crews = { { id = 1, mine = true, ids = { 1, 2, 3, 4 }, names = {}, leader = "Ada" } }
+		Mock.as(bot.vm, client(bot, "Ui/Shop").panel)
+		Mock.run(0.3)
+		assert(bot.player.PlayerGui:FindFirstChild("Friend3", true), "all three friends can be picked")
+		inspect(gui("Panels"), screen[1], screen[2], touch, "pranks", problems)
 		for _, name in { "journal", "pause" } do
 			Mock.as(bot.vm, Panels[name])
 			Mock.run(0.2)

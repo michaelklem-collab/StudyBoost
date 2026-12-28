@@ -322,6 +322,133 @@ local events: { Event } = {
 			return true
 		end,
 	},
+	-- Somebody is stood right behind you, and waits for you to notice.
+	{
+		id = "behind",
+		weight = 6,
+		loud = true,
+		from = 1,
+		run = function(run, member)
+			run:scare("behind", { kind = pick(run, if run.chapter < 3 then { "watcher", "staff" } else { "watcher", "silent", "staff" }) }, member.player)
+			return true
+		end,
+	},
+	-- Overhead.
+	{
+		id = "ceiling",
+		weight = 5,
+		loud = true,
+		from = 2,
+		run = function(run, member)
+			if not member.room or member.room.open then
+				return false
+			end
+			run:scare("ceiling", nil, member.player)
+			return true
+		end,
+	},
+	-- The lights go out one at a time, towards you.
+	{
+		id = "lampwalk",
+		weight = 5,
+		loud = true,
+		from = 1,
+		run = function(run, member)
+			local at = run:position(member) :: Vector3
+			local lamps: { any } = {}
+			for _, lamp in if member.room then run:lampsIn(member.room.id) else {} do
+				if not lamp.held then
+					table.insert(lamps, lamp)
+				end
+			end
+			if #lamps < 3 then
+				return false
+			end
+			table.sort(lamps, function(a: any, b: any)
+				return (a.at - at).Magnitude > (b.at - at).Magnitude
+			end)
+			for i, lamp: any in lamps do
+				lamp.held = lamp.model:GetAttribute("Mode")
+				-- The last one takes its time.
+				run:later(i * 0.6 + (if i == #lamps then 1.5 else 0), function()
+					lamp.model:SetAttribute("Mode", "off")
+					run:sound("light_die", lamp.at, { volume = 0.6 + i / #lamps * 0.6 })
+					if i == #lamps then
+						run:sound("breath_close", (run:position(member) or at) + Vector3.new(0, 2, 0), nil, member.player)
+						if run.chapter >= 2 then
+							run:scare("glimpse", { kind = "watcher" }, member.player)
+						end
+					end
+					task.wait(5 + i * 0.3)
+					if lamp.model:GetAttribute("Mode") == "off" then
+						lamp.model:SetAttribute("Mode", lamp.held)
+					end
+					lamp.held = nil
+				end)
+			end
+			return true
+		end,
+	},
+	-- Leaning out from the edge of a doorway.
+	{
+		id = "peek",
+		weight = 8,
+		from = 1,
+		run = function(run, member)
+			local options = {}
+			for _, door in run.level.doors do
+				local away = (door.at - (run:position(member) :: Vector3)).Magnitude
+				if door.open and door.kind ~= "shutter" and away > 16 and away < 48 and run:sees(member, door.at + Vector3.new(0, 5, 0)) then
+					table.insert(options, door)
+				end
+			end
+			local door = pick(run, options)
+			if not door then
+				return false
+			end
+			run:scare("peek", { at = door.face, width = door.width }, member.player)
+			return true
+		end,
+	},
+	{
+		id = "breath",
+		weight = 6,
+		from = 1,
+		run = function(run, member)
+			local root = member.player.Character.HumanoidRootPart
+			run:sound("breath_close", (root.CFrame * CFrame.new(0.8, 1.8, 2)).Position, nil, member.player)
+			return true
+		end,
+	},
+	{
+		id = "growl",
+		weight = 5,
+		from = 2,
+		run = function(run, member)
+			run:sound("growl", around(run, member, 22, 36), { pitch = 0.8 })
+			return true
+		end,
+	},
+	{
+		id = "scrape",
+		weight = 6,
+		from = 1,
+		run = function(run, member)
+			-- Metal along the other side of the wall, going the same way as you.
+			local side = around(run, member, 9, 12) - (run:position(member) :: Vector3)
+			run:spawn(function()
+				for _ = 1, 3 do
+					local now = run:position(member)
+					if not now then
+						return
+					end
+					run:sound("scrape", now + side, nil, member.player)
+					task.wait(1.5)
+				end
+			end)
+			return true
+		end,
+	},
 	-- Things that hardly ever happen.
 	{
 		id = "audience",
@@ -471,6 +598,15 @@ function Director.scrawl(self: any, words: string): boolean
 	return true
 end
 
+-- The safest you ever feel is while you're reading.
+function Director.reading(self: any, member: any)
+	local run = self.run
+	if self.on and os.clock() > self.loudAt and os.clock() > self.quietUntil and run.seed:NextNumber() < 0.22 then
+		self.loudAt = os.clock() + run.seed:NextNumber(60, 110)
+		run:scare("behind", { kind = "watcher", wait = true }, member.player)
+	end
+end
+
 function Director.fire(self: any, event: Event, member: any): boolean
 	local ok, done = pcall(event.run, self.run, member, self)
 	if not ok then
@@ -482,7 +618,7 @@ function Director.fire(self: any, event: Event, member: any): boolean
 		self.recent[event.id] = os.clock()
 		self.seen += 1
 		if event.loud then
-			self.loudAt = os.clock() + self.run.seed:NextNumber(70, 130)
+			self.loudAt = os.clock() + self.run.seed:NextNumber(55, 105)
 		end
 		if event.rare then
 			Progress.award(member.player, "rare")
@@ -498,15 +634,23 @@ function Director.step(self: any, dt: number)
 		return
 	end
 	self.tension += dt
-	-- Somewhere between ten and thirty seconds, and you never know which.
+	-- Somewhere between nine and twenty-five seconds, and you never know which.
 	if self.tension < (self.gap or 14) then
 		return
 	end
 	self.tension = 0
-	self.gap = run.seed:NextNumber(11, 30) * (if run.challenges.nightmare then 0.8 else 1)
+	self.gap = run.seed:NextNumber(9, 25) * (if run.challenges.nightmare then 0.8 else 1)
 	local awake = run:awake()
 	local member = pick(run, awake)
-	if not member or member.hidden or now < member.safeUntil then
+	if not member or now < member.safeUntil then
+		return
+	end
+	if member.hidden then
+		-- Lockers are safe. They needn't feel it.
+		if now > (self.slatsAt or 0) and run.seed:NextNumber() < 0.45 then
+			self.slatsAt = now + 90
+			run:scare("slats", { kind = pick(run, { "watcher", "silent" }) }, member.player)
+		end
 		return
 	end
 	for _ = 1, 4 do

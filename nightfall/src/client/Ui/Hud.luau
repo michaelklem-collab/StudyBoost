@@ -294,6 +294,9 @@ end
 
 Hud.menuPressed = nil :: (() -> ())?
 Hud.journalPressed = nil :: (() -> ())?
+Hud.pranksPressed = nil :: (() -> ())?
+Hud.firePressed = nil :: (() -> ())?
+local trigger: any
 
 local function thumbs()
 	local function make(name: string, words: string, x: number, y: number, size: number, press: () -> ()): any
@@ -321,7 +324,15 @@ local function thumbs()
 	make("Crouch", "CROUCH", 126, 176, 74, function()
 		Feel.crouch(not Feel.crouched)
 	end)
-	for i, item in { { "Menu", "MENU" }, { "Journal", "JOURNAL" } } do
+	-- Only there while you're holding something to fire.
+	trigger = make("Fire", "FIRE", 40, 262, 74, function()
+		local press: any = Hud.firePressed
+		if press ~= nil then
+			local _ = (press :: any)()
+		end
+	end)
+	trigger.Visible = false
+	for i, item in { { "Menu", "MENU" }, { "Journal", "JOURNAL" }, { "Pranks", "PRANKS" } } do
 		Kit.button({
 			Name = item[1],
 			Text = item[2],
@@ -333,7 +344,7 @@ local function thumbs()
 			Size = UDim2.fromOffset(84, 44),
 			Parent = touch,
 		}, function()
-			local press: any = if i == 1 then Hud.menuPressed else Hud.journalPressed
+			local press: any = if i == 1 then Hud.menuPressed elseif i == 2 then Hud.journalPressed else Hud.pranksPressed
 			if press ~= nil then
 				local _ = (press :: any)()
 			end
@@ -349,7 +360,7 @@ function Hud.teach()
 		return
 	end
 	hinted = true
-	local rows = if Kit.gamepad() then "Y  torch      L2  run      B  crouch      X  use" else "F  torch      SHIFT  run      C  crouch      E  use      J  journal      M  menu"
+	local rows = if Kit.gamepad() then "Y  torch      L2  run      B  crouch      X  use" else "F  torch      SHIFT  run      C  crouch      E  use      J  journal      H  pranks      M  menu"
 	local label = Kit.over({
 		Text = rows,
 		Font = Kit.mono,
@@ -492,6 +503,8 @@ function Hud.start()
 				local reward = Goals.cosmeticById[item.reward]
 				Hud.toast("ACHIEVEMENT", if reward then `{item.name}  /  {reward.name}` else item.name, color.amber, "found")
 			end
+		elseif kind == "bought" then
+			Hud.toast("THANK YOU", "It's yours now, for good.", color.amber, "found")
 		elseif kind == "taken" then
 			Hud.toast("TAKEN", value, color.red)
 		elseif kind == "again" then
@@ -553,6 +566,7 @@ function Hud.start()
 			end
 			-- Between the thumbs, on a phone.
 			subtitles.Size = UDim2.new(if Kit.touch() then 0.44 else 0.56, 0, 0, 170)
+			trigger.Visible = Players.LocalPlayer:GetAttribute("Gun") ~= nil
 			touch.Visible = Kit.touch() and not State.menu and State.panel == nil and not State.held
 		end
 	end)

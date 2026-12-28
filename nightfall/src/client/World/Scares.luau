@@ -286,6 +286,283 @@ function kinds.near(data)
 	Audio.play("crawler_breath", data.at + Vector3.new(0, 2, 0), { volume = 0.8 })
 end
 
+-- Behind you -------------------------------------------------------------------------------------------
+
+local function flatLook(): Vector3?
+	local look = Workspace.CurrentCamera.CFrame.LookVector
+	local way = Vector3.new(look.X, 0, look.Z)
+	return if way.Magnitude > 0.1 then way.Unit else nil
+end
+
+-- How far you could walk that way before a wall, up to `reach`.
+local function room(way: Vector3, reach: number): number
+	local character = Players.LocalPlayer.Character
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = if character then { character } else {}
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = Workspace:Raycast(Workspace.CurrentCamera.CFrame.Position, way * reach, params)
+	return if hit then hit.Distance else reach
+end
+
+local function floor(): number
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root.Position.Y - 3 else Workspace.CurrentCamera.CFrame.Position.Y - 4.5
+end
+
+local lurking = false
+
+-- Somebody is stood there, and will be until you turn round.
+function kinds.behind(data)
+	if lurking then
+		return
+	end
+	lurking = true
+	if data.wait then
+		-- While you read. It's there when you put the paper down.
+		local stop = os.clock() + 45
+		while State.panel == nil and os.clock() < stop - 42 do
+			task.wait(0.1)
+		end
+		while State.panel ~= nil and os.clock() < stop do
+			task.wait(0.1)
+		end
+	end
+	local way = flatLook()
+	local far = if way then math.min(room(-way, 9) - 1.4, 6.5) else 0
+	if not way or far < 3.2 or not State.free() or State.menu then
+		lurking = false
+		return
+	end
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	local spot = Vector3.new(eye.X, floor(), eye.Z) - way * far
+	local head = spot + Vector3.new(0, 5, 0)
+	Audio.play("breath_close", head, { volume = 0.7 })
+	if State.settings.intensity == 0 then
+		lurking = false
+		return
+	end
+	local body = Bodies.any(data.kind, data.face)
+	body:set("stand")
+	body:step(0, CFrame.lookAt(spot, spot + way), true)
+	local started, again = os.clock(), os.clock() + 3.4
+	while os.clock() - started < 10 and not busy and State.free() do
+		local dt = RunService.Heartbeat:Wait()
+		local camera = Workspace.CurrentCamera.CFrame
+		local to = head - camera.Position
+		if to.Magnitude > 20 then
+			break
+		end
+		body:step(dt, CFrame.lookAt(spot, Vector3.new(camera.Position.X, spot.Y, camera.Position.Z)))
+		if to.Unit:Dot(camera.LookVector) > 0.72 then
+			Audio.play(if State.settings.intensity == 2 then "sting" else "sting_soft")
+			Feel.shake(0.9)
+			task.wait(if State.settings.intensity == 2 then 0.42 else 0.25)
+			break
+		elseif os.clock() > again then
+			again = os.clock() + 3.4
+			Audio.play("breath_close", head, { volume = 1 })
+		end
+	end
+	body:destroy()
+	lurking = false
+end
+
+-- Looks round the edge of a doorway, until you look back.
+function kinds.peek(data)
+	local door: CFrame = data.at
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	local side = if math.random() < 0.5 then -1 else 1
+	-- On the far side of the wall from you.
+	local behind = if door:PointToObjectSpace(eye).Z > 0 then -1.3 else 1.3
+	local body = Bodies.any("watcher")
+	body:set("stand")
+	local started, seen, out = os.clock(), 0, 0
+	while os.clock() - started < 9 and not busy do
+		local dt = RunService.Heartbeat:Wait()
+		local camera = Workspace.CurrentCamera.CFrame
+		-- It's too tall for the door, so it stoops: this is where its head goes.
+		local head = (door * CFrame.new(side * (data.width / 2 + 1.1 - out * 2.4), 5.7, behind)).Position
+		local to = head - camera.Position
+		if to.Magnitude < 9 then
+			break
+		elseif to.Unit:Dot(camera.LookVector) > 0.9 then
+			seen += dt
+		end
+		-- Slowly out. Not slowly back.
+		out = math.clamp(out + (if seen > 1.4 then -dt * 5 else dt * 0.7), 0, 1)
+		if seen > 1.4 and out == 0 then
+			break
+		end
+		local face = CFrame.lookAt(head, Vector3.new(camera.Position.X, head.Y, camera.Position.Z))
+		local lean = if face.RightVector:Dot((door.Position - head).Unit) > 0 then -1 else 1
+		local stand = face * CFrame.Angles(0, 0, lean * 0.36)
+		body:step(0, stand)
+		body:step(dt, stand + (head - body:head().Position))
+	end
+	if seen > 1.4 then
+		Audio.play("sting_soft", nil, { volume = 0.4 })
+	end
+	body:destroy()
+end
+
+-- Over your head, the wrong way up, and gone behind you.
+function kinds.ceiling()
+	local way = flatLook()
+	local up = room(Vector3.yAxis, 16)
+	local far = if way then room(way, 18) - 1.5 else 0
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	if not way or up > 15 or far < 7 or State.settings.intensity == 0 then
+		Audio.play("crawl", eye + Vector3.new(0, 5, 0))
+		return
+	end
+	local from = Vector3.new(eye.X, eye.Y + up - 0.1, eye.Z) + way * far
+	local body = Bodies.any("crawler")
+	body:set("crawl")
+	local long, pace, gone, next = far + 6, 15, 0, 0
+	while gone < long do
+		local dt = RunService.Heartbeat:Wait()
+		gone += pace * dt
+		local p = from - way * gone
+		body.speed = pace
+		body:step(dt, CFrame.lookAt(p, p - way) * CFrame.Angles(0, 0, math.pi))
+		if gone > next then
+			next += 6
+			Audio.play("crawl", p)
+		end
+	end
+	Audio.play(if State.settings.intensity == 2 then "crawler_shriek" else "crawler_breath", from - way * long)
+	Feel.shake(0.4)
+	body:destroy()
+end
+
+-- You're in the locker. It has worked out which one. It only wants to look.
+function kinds.slats(data)
+	local at = State.hidden
+	if not at or State.settings.intensity == 0 then
+		Audio.play("crawler_breath", nil, { volume = 0.4 })
+		return
+	end
+	local kind = data.kind or "silent"
+	local body = Bodies.any(kind)
+	body:set("stand")
+	local base = at :: CFrame
+	local eye = (base * CFrame.new(0, 2.1, -1.35)).Position
+	local started = os.clock()
+	Audio.play("scrape", (base * CFrame.new(-7, 0, -4)).Position)
+	while State.hidden and os.clock() - started < 5 do
+		local dt = RunService.Heartbeat:Wait()
+		local t = os.clock() - started
+		-- In from the left, stop, stay, and off to the right.
+		local x = if t < 1.6 then -6 * (1 - t / 1.6) ^ 2 elseif t < 4 then 0 else (t - 4) ^ 2 * 7
+		local p = (base * CFrame.new(x, 0, -3.5)).Position
+		body:step(0, CFrame.lookAt(p, Vector3.new(eye.X, p.Y, eye.Z)))
+		-- However tall it is, its eyes come down to yours.
+		local drop = body:head().Position.Y - eye.Y
+		body:step(dt, CFrame.lookAt(p - Vector3.new(0, drop, 0), Vector3.new(eye.X, p.Y - drop, eye.Z)))
+	end
+	body:destroy()
+end
+
+-- From your friends ---------------------------------------------------------------------------------------
+
+local function beside(x: number, y: number, z: number): Vector3
+	return (Workspace.CurrentCamera.CFrame * CFrame.new(x, y, z)).Position
+end
+
+-- What each screamer does before the end of it, and then the end.
+local tricks: { [string]: (any) -> () } = {
+	scream_whisper = function()
+		Scenery.pulse(-0.4, 0.2, 3)
+		Audio.play("breath_close", beside(0.6, 0, 1.6), { volume = 1.3 })
+		task.wait(1.5)
+		Audio.play("whisper", beside(-0.6, 0, 1.4), { volume = 1.2, bus = "scare" })
+		Feel.shake(0.25)
+	end,
+	scream_stare = function()
+		Feel.torchOut(2.6)
+		Audio.play("light_buzz", nil, { length = 1.6 })
+		task.wait(1.2)
+		Audio.play("hush", nil, { bus = "scare" })
+		Hud.black(0.75, 0.5)
+		task.wait(1.1 + math.random() * 1.6)
+		Hud.black(0, 0)
+		kinds.face({ kind = "watcher" })
+	end,
+	scream_vent = function()
+		Audio.play("vent_bang", beside(0, 7, 9), { bus = "scare" })
+		Feel.shake(0.4)
+		task.wait(1.1)
+		for i, p in { Vector3.new(11, 1, 6), Vector3.new(6, 0, 8), Vector3.new(-6, 0, 6), Vector3.new(-3, -1, 3) } do
+			Audio.play("crawl", beside(p.X, p.Y, p.Z), { volume = 0.7 + i * 0.2 })
+			task.wait(0.95 - i * 0.12)
+		end
+		task.wait(0.5)
+		Audio.play("crawler_breath", beside(0, 0, 1.5), { volume = 1.2 })
+		task.wait(0.9)
+		kinds.face({ kind = "crawler" })
+	end,
+	scream_mirror = function()
+		local name = Players.LocalPlayer.DisplayName
+		Audio.play("whisper", beside(4, 0, 6), { bus = "scare" })
+		Hud.say("?", `{name}?`, 2)
+		task.wait(2.2)
+		Hud.say("?", `{name}. It's {name}.`, 2)
+		Audio.play("whisper", beside(-2, 0, 2.5), { volume = 1.2, bus = "scare" })
+		task.wait(1.9 + math.random())
+		kinds.face({ kind = "friend", face = Players.LocalPlayer.UserId })
+	end,
+	scream_call = function()
+		local at = beside(3, -1.5, -2)
+		Audio.play("phone", at, { length = 2.6 })
+		task.wait(3.4)
+		Audio.play("phone_up", at)
+		Audio.play("static", at, { length = 2, volume = 0.7 })
+		task.wait(0.8)
+		Hud.say("PHONE", "Don't turn round.", 2.2)
+		Audio.play("riser", nil, { length = 2.2 })
+		task.wait(1.6 + math.random() * 0.8)
+		kinds.face({ kind = "mimic" })
+	end,
+	scream_all = function()
+		Audio.play("power_down")
+		Hud.black(1, 0)
+		task.wait(1)
+		local eye = Workspace.CurrentCamera.CFrame.Position
+		if not State.menu and State.settings.intensity > 0 then
+			Hud.black(0, 0.15)
+			kinds.gathering({ center = Vector3.new(eye.X, floor(), eye.Z), w = 15, d = 15 })
+			Hud.black(1, 0)
+			task.wait(0.5)
+		end
+		Audio.play("boom")
+		Hud.black(0, 0)
+		kinds.face({ kind = if math.random() < 0.5 then "silent" else "watcher" })
+	end,
+}
+Scares.tricks = tricks
+
+-- `by` is nil when you're only trying it on yourself.
+function kinds.prank(data)
+	local trick: any = tricks[data.id]
+	if trick == nil then
+		return
+	end
+	-- Not over the top of something you're reading, or an ending.
+	local stop = os.clock() + 20
+	while (State.held or State.scene or State.hidden or (State.panel ~= nil and data.by)) and os.clock() < stop do
+		task.wait(0.2)
+	end
+	if State.held or State.scene or State.hidden or (State.panel ~= nil and data.by) or not (State.settings.pranks or not data.by) then
+		return
+	end
+	local _ = (trick :: any)(data)
+	if data.by then
+		task.wait(1.2)
+		Hud.toast("PRANKED", `That was {data.by}.`)
+	end
+end
+
 function kinds.torch(data)
 	Feel.torchOut(data.seconds)
 	Audio.play("light_buzz", nil, { length = data.seconds, volume = 0.6 })
@@ -367,6 +644,9 @@ end
 
 function Scares.start()
 	Net.event("Scare").OnClientEvent:Connect(Scares.play)
+	Net.event("Prank").OnClientEvent:Connect(function(id, by)
+		Scares.play("prank", { id = id, by = by })
+	end)
 	Net.event("Taken").OnClientEvent:Connect(function(kind)
 		if kind then
 			take(kind)

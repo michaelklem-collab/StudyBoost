@@ -18,6 +18,7 @@ local Feel = require(Client.Feel)
 local Bodies = require(Client.World.Bodies)
 local Kit = require(script.Parent.Kit)
 local Panels = require(script.Parent.Panels)
+local Shop = require(script.Parent.Shop)
 
 local Menu = {}
 
@@ -314,6 +315,12 @@ function pages.settings(parent)
 	return Panels.settings(holder)
 end
 
+function pages.shop(parent)
+	heading(parent, "SCREAMERS AND PROP GUNS")
+	local holder = Kit.box({ Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 1, -42), Parent = parent })
+	return Shop.page(holder, tell)
+end
+
 local tab = "Endings"
 local boardOf = 1
 function pages.records(parent)
@@ -552,8 +559,18 @@ function Menu.start()
 	})
 	side = Kit.box({ Name = "Side", Position = UDim2.fromOffset(56, 20), Size = UDim2.new(0, 330, 1, -30), Parent = root })
 	Kit.text({ Text = "NIGHTFALL", TextSize = 54, Size = UDim2.new(1, 0, 0, 56), Parent = side })
-	Kit.text({ Text = "BLACKWATER STATION, 1997", Font = Kit.mono, TextSize = 14, TextColor3 = color.dim, Position = UDim2.fromOffset(3, 58), Size = UDim2.new(1, 0, 0, 20), Parent = side })
+	local place =
+		Kit.text({ Text = "BLACKWATER STATION, 1997", Font = Kit.mono, TextSize = 14, TextColor3 = color.dim, Position = UDim2.fromOffset(3, 58), Size = UDim2.new(1, 0, 0, 20), Parent = side })
 	local column = Kit.box({ Name = "Column", Position = UDim2.fromOffset(4, 92), Size = UDim2.new(1, 0, 1, -92), Parent = side }, { Kit.list(Enum.FillDirection.Vertical, 1) })
+	-- A phone on its side has no room for the address as well.
+	local function fit()
+		local short = Workspace.CurrentCamera.ViewportSize.Y / Kit.scaleNow() < 580
+		place.Visible = not short
+		column.Position = UDim2.fromOffset(4, if short then 60 else 92)
+		column.Size = UDim2.new(1, 0, 1, if short then -60 else -92)
+	end
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	fit()
 	local function item(key: string, words: string, order: number, press: () -> ())
 		buttons[key] = Kit.button({
 			Name = key,
@@ -581,8 +598,9 @@ function Menu.start()
 	item("Crew", "Crew", 4, open("crew"))
 	item("Evidence", "Evidence", 5, open("evidence"))
 	item("Records", "Records", 6, open("records"))
-	item("Settings", "Settings", 7, open("settings"))
-	item("Fire", "Sit by the fire", 8, function()
+	item("Shop", "Scare your friends", 7, open("shop"))
+	item("Settings", "Settings", 8, open("settings"))
+	item("Fire", "Sit by the fire", 9, function()
 		State.set("menu", false)
 	end)
 	page = Kit.box(
@@ -606,9 +624,11 @@ function Menu.start()
 	State.changed:connect(function(what: string)
 		if what == "menu" then
 			Menu.show(State.menu)
+		elseif what == "held" and State.menu then
+			root.Visible = not State.held -- nothing in the way of a face
 		elseif what == "profile" then
 			draw()
-			if State.menu and (now == "records" or now == "evidence") and State.panel == nil then
+			if State.menu and (now == "records" or now == "evidence" or now == "shop") and State.panel == nil then
 				Menu.go(now)
 			end
 		elseif what == "crews" then

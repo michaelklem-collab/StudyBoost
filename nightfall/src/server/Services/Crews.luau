@@ -50,14 +50,16 @@ local function publish()
 	for _, viewer in Players:GetPlayers() do
 		local list: { any } = {}
 		for id, crew in crews do
-			local names = {}
+			local names, ids = {}, {}
 			for _, member in crew.members do
+				table.insert(ids, member.UserId)
 				table.insert(names, member.DisplayName)
 			end
 			table.insert(list, {
 				id = id,
 				leader = crew.leader.DisplayName,
 				names = names,
+				ids = ids,
 				chapter = crew.chapter,
 				running = crew.run ~= nil,
 				full = #crew.members >= MAX,

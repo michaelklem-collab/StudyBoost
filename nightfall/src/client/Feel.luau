@@ -109,6 +109,10 @@ local function lightTorch(dt: number, eye: CFrame)
 			power *= 0.12
 		end
 	end
+	if Feel.fear > 0.55 and State.settings.flashes and left <= 0 then
+		-- It doesn't like them any more than you do.
+		power *= if noise(os.clock() * 7, 21) > 0.34 - Feel.fear * 0.2 then 0.35 else 1
+	end
 	local style = Goals.cosmeticById[(player:GetAttribute("Beam") :: string?) or "standard"] or Goals.cosmeticById.standard
 	beam.Color, spill.Color = style.color, style.color
 	beam.Brightness, spill.Brightness = 4.2 * power, 1.2 * power

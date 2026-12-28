@@ -192,6 +192,7 @@ function Build.door(self: any, id: string, a: string, b: string, at: number, kin
 		b = rb,
 		at = face.Position,
 		face = face,
+		width = width,
 		kind = kind,
 		model = model,
 		open = kind == "open",

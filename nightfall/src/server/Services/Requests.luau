@@ -10,6 +10,8 @@ local Goals = require(Shared.Config.Goals)
 local Data = require(script.Parent.Data)
 local Crews = require(script.Parent.Crews)
 local Progress = require(script.Parent.Progress)
+local Store = require(script.Parent.Store)
+local Tricks = require(script.Parent.Tricks)
 
 local Requests = {}
 
@@ -42,7 +44,7 @@ local ranges: { [string]: { number } } = {
 	subtitles = { 0, 2, 1 },
 	quality = { 0, 3, 1 },
 }
-local switches = { flashes = true, shake = true, bob = true }
+local switches = { flashes = true, shake = true, bob = true, pranks = true }
 
 local function setting(player: Player, name: any, value: any): boolean
 	local profile = Data.get(player)
@@ -119,6 +121,9 @@ function Requests.start()
 	end)
 	handle("SetSetting", 0.5, setting)
 	handle("Equip", 1, equip)
+	handle("Buy", 3, Store.buy)
+	handle("Scream", 2, Tricks.scream)
+	handle("Draw", 1, Tricks.draw)
 	handle("Board", 3, function(_player, chapter)
 		if type(chapter) ~= "number" or chapter % 1 ~= 0 or chapter < 1 or chapter > 7 then
 			return {}
