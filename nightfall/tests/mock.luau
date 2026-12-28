@@ -1177,11 +1177,15 @@ methods.RunService = {
 	IsStudio = function()
 		return Mock.studio
 	end,
-	BindToRenderStep = function(_, _name, _priority, fn)
-		table.insert(Mock.renderSteps, { fn = fn, vm = current })
+	BindToRenderStep = function(_, _name, priority, fn)
+		table.insert(Mock.renderSteps, { fn = fn, vm = current, priority = priority })
+		table.sort(Mock.renderSteps, function(a, b)
+			return a.priority < b.priority
+		end)
 	end,
 }
 Mock.renderSteps = {}
+Mock.pitch = 0 -- how far up or down the player is looking
 Mock.products = {} :: { any } -- what the Creator Dashboard would list, two to a page
 methods.MarketplaceService = {
 	GetDeveloperProductsAsync = function()
@@ -1493,6 +1497,7 @@ Mock.special = {
 		end,
 	},
 }
+propertyCache["UserInputService.PreferredInput"] = false
 -- LocalPlayer is a real property, so intercept it before the database answers.
 -- Newer than the class list these tests read.
 Mock.special.UserInputService = {
@@ -1813,8 +1818,23 @@ function Mock.run(seconds: number, each: ((number) -> ())?, rate: number?)
 			each(dt)
 		end
 		runDue()
-		for _, step in table.clone(Mock.renderSteps) do
-			resume(coroutine.create(step.fn), step.vm, dt)
+		local steps = table.clone(Mock.renderSteps)
+		for _, step in steps do
+			if step.priority < 200 then
+				resume(coroutine.create(step.fn), step.vm, dt)
+			end
+		end
+		-- Roblox's own camera, in first person.
+		local camera = Mock.game.Workspace.CurrentCamera
+		local seen = steps[1] and steps[1].vm.player
+		local head = seen and seen.Character and find(seen.Character, "HumanoidRootPart")
+		if head and camera.CameraType == roblox.Enum.CameraType.Custom then
+			camera.CFrame = head.CFrame * roblox.CFrame.new(0, 2, 0) * roblox.CFrame.Angles(Mock.pitch, 0, 0)
+		end
+		for _, step in steps do
+			if step.priority >= 200 then
+				resume(coroutine.create(step.fn), step.vm, dt)
+			end
 		end
 		Mock.game.RunService.PreRender:fire(dt)
 		Mock.game.RunService.PreSimulation:fire(dt)

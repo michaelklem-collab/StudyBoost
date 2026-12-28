@@ -19,18 +19,18 @@ local rgb = Color3.fromRGB
 
 type Mood = { ambient: Color3, fog: Color3, near: number, far: number, tint: Color3, contrast: number, saturation: number, clock: number? }
 local moods: { [string]: Mood } = {
-	layby = { ambient = rgb(30, 36, 50), fog = rgb(10, 13, 20), near = 20, far = 190, tint = rgb(236, 240, 255), contrast = 0.08, saturation = -0.08 },
-	yard = { ambient = rgb(22, 28, 38), fog = rgb(11, 14, 20), near = 14, far = 130, tint = rgb(226, 236, 255), contrast = 0.1, saturation = -0.16 },
-	entrance = { ambient = rgb(20, 23, 22), fog = rgb(9, 11, 10), near = 16, far = 120, tint = rgb(238, 246, 232), contrast = 0.12, saturation = -0.12 },
-	labs = { ambient = rgb(17, 23, 22), fog = rgb(8, 13, 12), near = 14, far = 105, tint = rgb(222, 246, 236), contrast = 0.12, saturation = -0.16 },
-	tunnels = { ambient = rgb(19, 17, 13), fog = rgb(14, 11, 8), near = 8, far = 84, tint = rgb(255, 238, 212), contrast = 0.14, saturation = -0.1 },
-	radio = { ambient = rgb(18, 20, 18), fog = rgb(8, 11, 9), near = 12, far = 105, tint = rgb(234, 250, 226), contrast = 0.12, saturation = -0.12 },
-	source = { ambient = rgb(13, 17, 26), fog = rgb(5, 7, 13), near = 10, far = 110, tint = rgb(218, 230, 255), contrast = 0.16, saturation = -0.1 },
-	night = { ambient = rgb(40, 34, 26), fog = rgb(24, 18, 11), near = 30, far = 170, tint = rgb(255, 238, 210), contrast = 0.04, saturation = 0.06 },
-	nightnow = { ambient = rgb(15, 18, 21), fog = rgb(6, 8, 10), near = 12, far = 105, tint = rgb(224, 236, 246), contrast = 0.14, saturation = -0.24 },
-	chase = { ambient = rgb(24, 14, 13), fog = rgb(12, 5, 5), near = 10, far = 90, tint = rgb(255, 222, 214), contrast = 0.18, saturation = -0.06 },
-	dawn = { ambient = rgb(118, 106, 112), fog = rgb(196, 160, 146), near = 40, far = 420, tint = rgb(255, 240, 228), contrast = 0.02, saturation = -0.04, clock = 6.4 },
-	safe = { ambient = rgb(38, 32, 25), fog = rgb(16, 13, 9), near = 20, far = 130, tint = rgb(255, 240, 216), contrast = 0.06, saturation = 0 },
+	layby = { ambient = rgb(62, 74, 100), fog = rgb(26, 34, 50), near = 16, far = 170, tint = rgb(236, 240, 255), contrast = 0.024, saturation = -0.08 },
+	yard = { ambient = rgb(36, 44, 60), fog = rgb(17, 22, 32), near = 14, far = 150, tint = rgb(226, 236, 255), contrast = 0.03, saturation = -0.16 },
+	entrance = { ambient = rgb(32, 37, 35), fog = rgb(15, 18, 17), near = 16, far = 120, tint = rgb(238, 246, 232), contrast = 0.036, saturation = -0.12 },
+	labs = { ambient = rgb(24, 32, 30), fog = rgb(13, 20, 19), near = 14, far = 105, tint = rgb(222, 246, 236), contrast = 0.036, saturation = -0.16 },
+	tunnels = { ambient = rgb(38, 34, 27), fog = rgb(30, 25, 18), near = 8, far = 96, tint = rgb(255, 238, 212), contrast = 0.042, saturation = -0.1 },
+	radio = { ambient = rgb(33, 37, 33), fog = rgb(16, 20, 17), near = 12, far = 105, tint = rgb(234, 250, 226), contrast = 0.036, saturation = -0.12 },
+	source = { ambient = rgb(42, 54, 78), fog = rgb(25, 37, 60), near = 10, far = 130, tint = rgb(218, 230, 255), contrast = 0.048, saturation = -0.1 },
+	night = { ambient = rgb(40, 34, 26), fog = rgb(24, 18, 11), near = 30, far = 170, tint = rgb(255, 238, 210), contrast = 0.012, saturation = 0.06 },
+	nightnow = { ambient = rgb(24, 29, 34), fog = rgb(12, 16, 20), near = 12, far = 105, tint = rgb(224, 236, 246), contrast = 0.042, saturation = -0.24 },
+	chase = { ambient = rgb(34, 20, 18), fog = rgb(24, 10, 9), near = 10, far = 90, tint = rgb(255, 222, 214), contrast = 0.054, saturation = -0.06 },
+	dawn = { ambient = rgb(118, 106, 112), fog = rgb(196, 160, 146), near = 40, far = 420, tint = rgb(255, 240, 228), contrast = 0.006, saturation = -0.04, clock = 6.4 },
+	safe = { ambient = rgb(38, 32, 25), fog = rgb(16, 13, 9), near = 20, far = 130, tint = rgb(255, 240, 216), contrast = 0.018, saturation = 0 },
 }
 
 local grade: ColorCorrectionEffect
@@ -223,9 +223,9 @@ function Scenery.start()
 	RunService.Heartbeat:Connect(function(dt)
 		local t = os.clock()
 		for glow in fires do
-			local light = glow:FindFirstChildOfClass("PointLight")
+			local light: any = glow:FindFirstChild("PointLight", true)
 			if light then
-				light.Brightness = 2.3 + math.noise(t * 5, 3) * (if State.settings.flashes then 1.1 else 0.3)
+				light.Brightness = 3.4 + math.noise(t * 5, 3) * (if State.settings.flashes then 1.1 else 0.3)
 			end
 		end
 		for _, clock in clocks do

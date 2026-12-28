@@ -342,6 +342,7 @@ local function thumbs()
 end
 
 local hinted = false
+local keys: any = nil
 -- The keys, once, the first time you're down there.
 function Hud.teach()
 	if hinted or Kit.touch() then
@@ -360,10 +361,12 @@ function Hud.teach()
 		Size = UDim2.new(1, -40, 0, 20),
 		Parent = root,
 	})
+	keys = label
 	Kit.fade(label, 1, { TextTransparency = 0.15 })
 	task.delay(12, function()
 		Kit.fade(label, 1.5, { TextTransparency = 1 })
 		task.wait(1.6)
+		keys = nil
 		label:Destroy()
 	end)
 end
@@ -541,6 +544,15 @@ function Hud.start()
 			drawCrew()
 			local free = State.panel == nil and State.hidden == nil and not State.held
 			dot.Visible = playing and free
+			-- Nothing behind whatever you're reading.
+			local clear = State.panel == nil
+			objective.Visible = clear
+			crew.Visible = clear
+			if keys then
+				keys.Visible = clear
+			end
+			-- Between the thumbs, on a phone.
+			subtitles.Size = UDim2.new(if Kit.touch() then 0.44 else 0.56, 0, 0, 170)
 			touch.Visible = Kit.touch() and not State.menu and State.panel == nil and not State.held
 		end
 	end)

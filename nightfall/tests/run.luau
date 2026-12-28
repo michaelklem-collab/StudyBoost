@@ -1085,6 +1085,35 @@ for _, screen in SCREENS do
 	end)
 end
 
+test("thumb buttons work on a phone", function()
+	Mock.preferred = "Touch"
+	local bot = party(1, true)[1]
+	Mock.view(812, 375)
+	assert(bot:ask("Start", 1, {}) == true, "started")
+	assert(Play.started(bot, 1), "down there")
+	Mock.run(9)
+	local State, Feel = client(bot, "State"), client(bot, "Feel")
+	local thumbs = bot.player.PlayerGui:FindFirstChild("Thumbs", true)
+	assert(thumbs and thumbs.Visible, "the thumb buttons are there")
+	local function press(name: string)
+		thumbs[name].Activated:fire()
+		Mock.run(0.4)
+	end
+	local torch = State.torch
+	press("Torch")
+	eq(State.torch, not torch, "torch")
+	press("Run")
+	eq(Feel.wantRun, true, "run")
+	press("Run")
+	eq(Feel.wantRun, false, "walk")
+	press("Crouch")
+	eq(Feel.crouched, true, "crouch")
+	press("Crouch")
+	press("Journal")
+	assert(State.panel ~= nil, "the journal opens")
+	eq(thumbs.Visible, false, "and the buttons get out of its way")
+end)
+
 test("menu buttons do what they say", function()
 	local bots = party(1, true, function(profile)
 		profile.resume = 2

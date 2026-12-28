@@ -777,12 +777,15 @@ function Props.campfire(b, model, at, _o)
 	end
 	local glow = p(1, 0.6, 1, 0, 0.6, 0, rgb(255, 130, 50), M.Neon, { shape = "ball", name = "Fire" })
 	glow.CastShadow = false
+	-- The light sits up in the flames, clear of the stones, or they'd keep it all to themselves.
+	local flame = p(0.2, 0.2, 0.2, 0, 2.8, 0, rgb(255, 130, 50), M.Neon, { t = 1, name = "Flame" })
+	flame.Parent = glow
 	local light = Instance.new("PointLight")
 	light.Color = rgb(255, 150, 76)
-	light.Range = 34
-	light.Brightness = 2.4
+	light.Range = 46
+	light.Brightness = 3.4
 	light.Shadows = true
-	light.Parent = glow
+	light.Parent = flame
 	CollectionService:AddTag(glow, "Fire")
 end
 
@@ -853,20 +856,41 @@ function Props.crt(b, model, at, o)
 	crt(b, model, at, o.s or 2, o.words)
 end
 
--- One of the people it kept: stood where it remembers them, facing the wall.
+-- One of the people it kept: stood where it remembers them. It never saw a face, only
+-- heard them, so there are hollows where a face would be and nothing in them.
 function Props.kept(b, model, at, o)
 	local p = pen(b, model, at)
 	local seed = seedOf(at)
-	local coat = o.coat or ({ rgb(168, 164, 150), rgb(62, 66, 70), rgb(104, 88, 68), rgb(70, 84, 78) })[seed:NextInteger(1, 4)]
+	local coat = o.coat or ({ rgb(150, 146, 134), rgb(58, 62, 68), rgb(96, 80, 62), rgb(62, 76, 70) })[seed:NextInteger(1, 4)]
+	local skin = rgb(146, 132, 118)
+	local hair = ({ rgb(38, 29, 24), rgb(72, 62, 50), rgb(24, 22, 22) })[seed:NextInteger(1, 3)]
+	local lean, long = seed:NextNumber(-3, 3), seed:NextInteger(1, 2) == 1
+	local egg = { shape = "egg" }
 	for _, s in { -1, 1 } do
-		p(0.62, 2.7, 0.7, s * 0.38, 1.35, 0, rgb(40, 42, 48), M.Fabric)
-		p(0.5, 2.5, 0.55, s * 1.12, 3.75, 0, coat, M.Fabric, { r = { 0, 0, s * 4 } })
-		p(0.36, 0.6, 0.36, s * 1.2, 2.3, 0, rgb(150, 140, 126), M.SmoothPlastic)
+		p(0.66, 2.9, 0.74, s * 0.36, 1.5, 0, rgb(34, 36, 42), M.Fabric, egg)
+		p(0.46, 0.34, 0.95, s * 0.38, 0.17, -0.14, rgb(22, 20, 20), M.SmoothPlastic, egg)
+		p(0.56, 1.7, 0.6, s * 0.98, 4.15, 0.03, coat, M.Fabric, { shape = "egg", r = { 0, 0, s * 7 } })
+		p(0.46, 1.6, 0.5, s * 1.1, 3, -0.06, coat, M.Fabric, { shape = "egg", r = { 7, 0, s * 2 } })
+		p(0.3, 0.62, 0.36, s * 1.12, 2.12, -0.14, skin, M.SmoothPlastic, egg)
 	end
-	p(1.75, 2.5, 0.95, 0, 3.9, 0, coat, M.Fabric)
-	p(0.55, 0.5, 0.55, 0, 5.3, 0, rgb(150, 140, 126), M.SmoothPlastic)
-	p(1.05, 1.25, 1.05, 0, 6, 0, rgb(152, 142, 128), M.SmoothPlastic, { shape = "egg", r = { o.nod or 14, 0, 0 } })
-	p(1.12, 0.9, 1.12, 0, 6.3, 0.08, ({ rgb(44, 34, 28), rgb(90, 78, 60), rgb(30, 28, 28) })[seed:NextInteger(1, 3)], M.Fabric, { shape = "egg" })
+	-- Coat: chest, waist, and the length of it.
+	p(1.9, 1.9, 1.08, 0, 4.15, 0, coat, M.Fabric, egg)
+	p(1.95, 0.8, 0.86, 0, 4.72, 0.02, coat, M.Fabric, egg)
+	p(1.5, 2.6, 0.96, 0, 3.2, 0, coat, M.Fabric, egg)
+	p(1.56, 2.5, 1, 0, 2.35, 0, coat, M.Fabric, egg)
+	p(0.24, 0.9, 0.1, 0, 4.55, -0.46, rgb(196, 190, 174), M.Fabric)
+	p(0.42, 0.9, 0.44, 0, 5.2, 0.02, skin, M.SmoothPlastic, egg)
+	local head = at * new(0, 5.35, 0) * angles(math.rad(-(o.nod or 14)), 0, math.rad(lean))
+	local q = pen(b, model, head)
+	q(0.86, 1.16, 0.96, 0, 0.55, -0.02, skin, M.SmoothPlastic, egg)
+	q(0.6, 0.56, 0.6, 0, 0.2, -0.12, skin, M.SmoothPlastic, egg)
+	for _, s in { -1, 1 } do
+		q(0.24, 0.2, 0.1, s * 0.18, 0.62, -0.425, rgb(84, 70, 61), M.SmoothPlastic, egg)
+	end
+	q(0.94, 0.92, 0.94, 0, 0.78, 0.1, hair, M.Fabric, egg)
+	if long then
+		q(0.84, 1.2, 0.5, 0, 0.35, 0.3, hair, M.Fabric, egg)
+	end
 end
 
 return Props

@@ -480,9 +480,9 @@ end
 -- Behind it all --------------------------------------------------------------------------------------------
 
 local SHOTS = {
-	{ V(9, 3.8, 9), V(6, 4.2, 6), V(-14, 3.4, -24), 16 },
+	{ V(9, 4, 13), V(6, 4.4, 9), V(-13, 3.6, -10), 16 },
 	{ V(-17, 3, -14), V(-19, 3.6, -20), V(-24, 5, -44), 14 },
-	{ V(7.5, 3, -7), V(5, 2.6, -9), V(0.5, 0.4, -17), 13 },
+	{ V(9, 4.4, -14), V(6, 3.6, -15), V(5, 1, -2), 13 },
 	{ V(-12, 4.4, 26), V(-4, 4.8, 27), V(20, 3, 22), 16 },
 } :: { { any } }
 
@@ -548,7 +548,7 @@ function Menu.start()
 		Size = UDim2.new(1, 400, 1, 400),
 		Parent = root,
 	}, {
-		Kit.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(0.36, 0.45), NumberSequenceKeypoint.new(1, 0.8) }) }),
+		Kit.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.36, 0.62), NumberSequenceKeypoint.new(1, 0.98) }) }),
 	})
 	side = Kit.box({ Name = "Side", Position = UDim2.fromOffset(56, 20), Size = UDim2.new(0, 330, 1, -30), Parent = root })
 	Kit.text({ Text = "NIGHTFALL", TextSize = 54, Size = UDim2.new(1, 0, 0, 56), Parent = side })

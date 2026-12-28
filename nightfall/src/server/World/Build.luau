@@ -347,6 +347,31 @@ function Build.onWall(self: any, id: string, side: string, along: number, y: num
 end
 
 -- Words on a surface. The sheet itself can be seen or not.
+-- The biggest size, up to `size`, at which the words stay on the sheet.
+local function fitted(words: string, w: number, h: number, size: number): number
+	while size > 6 do
+		local lines, wide = 0, false
+		for _, line in string.split(words, "\n") do
+			local x = 0
+			lines += 1
+			for _, word in string.split(line, " ") do
+				local long = #word * size * 0.55
+				wide = wide or long > w
+				if x > 0 and x + long > w then
+					lines += 1
+					x = 0
+				end
+				x += long + size * 0.5
+			end
+		end
+		if not wide and lines * size <= h then
+			break
+		end
+		size -= 1
+	end
+	return size
+end
+
 function Build.text(self: any, parent: Instance, at: CFrame, w: number, h: number, words: string, extra: any?): Part
 	local more = extra or {}
 	local sheet = self:part(parent, Vector3.new(w, h, 0.04), at, more.paper or Color3.new(), more.material or Enum.Material.SmoothPlastic)
@@ -363,7 +388,7 @@ function Build.text(self: any, parent: Instance, at: CFrame, w: number, h: numbe
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = more.font or Enum.Font.SpecialElite
-	label.TextSize = more.size or 24
+	label.TextSize = fitted(words, w * gui.PixelsPerStud, h * gui.PixelsPerStud, more.size or 24)
 	label.TextColor3 = more.color or Color3.fromRGB(206, 198, 176)
 	label.TextTransparency = more.fade or 0
 	label.TextWrapped = true
@@ -416,7 +441,7 @@ local LAMPS: { [string]: any } = {
 	cage = { color = Color3.fromRGB(255, 176, 98), range = 22, bright = 1.4 },
 	red = { color = Color3.fromRGB(255, 58, 40), range = 20, bright = 1.6 },
 	cold = { color = Color3.fromRGB(150, 196, 220), range = 30, bright = 1.3 },
-	post = { color = Color3.fromRGB(255, 178, 104), range = 46, bright = 2.2 },
+	post = { color = Color3.fromRGB(255, 178, 104), range = 54, bright = 4.2 },
 	screen = { color = Color3.fromRGB(128, 200, 176), range = 12, bright = 1 },
 }
 

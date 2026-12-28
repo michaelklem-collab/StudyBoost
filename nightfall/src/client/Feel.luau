@@ -111,11 +111,11 @@ local function lightTorch(dt: number, eye: CFrame)
 	end
 	local style = Goals.cosmeticById[(player:GetAttribute("Beam") :: string?) or "standard"] or Goals.cosmeticById.standard
 	beam.Color, spill.Color = style.color, style.color
-	beam.Brightness, spill.Brightness = 3.4 * power, 0.8 * power
+	beam.Brightness, spill.Brightness = 4.2 * power, 1.2 * power
 	beam.Enabled, spill.Enabled = power > 0.01, power > 0.01
 	beam.Shadows = State.quality() >= 2
 	-- Just enough that you can always find the wall in front of you.
-	glow.Brightness = if State.menu then 0 else 0.1 + State.settings.gamma * 0.5
+	glow.Brightness = if State.menu then 0 else 0.16 + State.settings.gamma * 0.6
 end
 
 -- Walking -----------------------------------------------------------------------------------------
@@ -348,9 +348,9 @@ function Feel.start()
 	rig.Transparency = 1
 	rig.Size = Vector3.new(0.2, 0.2, 0.2)
 	beam = Instance.new("SpotLight")
-	beam.Face, beam.Angle, beam.Range = Enum.NormalId.Front, 50, 60
+	beam.Face, beam.Angle, beam.Range = Enum.NormalId.Front, 54, 60
 	spill = Instance.new("SpotLight")
-	spill.Face, spill.Angle, spill.Range, spill.Shadows = Enum.NormalId.Front, 110, 26, false
+	spill.Face, spill.Angle, spill.Range, spill.Shadows = Enum.NormalId.Front, 120, 30, false
 	glow = Instance.new("PointLight")
 	glow.Range, glow.Shadows, glow.Color = 15, false, Color3.fromRGB(190, 206, 220)
 	for _, light: any in { beam, spill, glow } do

@@ -54,6 +54,31 @@ function Chapter.build(parent: Instance, origin: Vector3, _run: any): any
 	b:put("gurney", "cavern", 44, 18, 70, {})
 	b:put("reception", "cavern", 20, 42, 150, {})
 	b:put("cabinet", "cavern", 30, 26, 10, { n = 2 })
+	-- Something runs through the rock down here, and gives off a little light.
+	local function seam(room: string, x: number, z: number, y: number, turn: number, bright: number)
+		local at = b:at(room, x, z, turn, y)
+		local seed = Random.new(math.floor(x * 13 + z * 7 + y))
+		for i = 1, 5 do
+			local long = seed:NextNumber(1.6, 3.6)
+			local lean = seed:NextNumber(-0.7, 0.7)
+			local bit = b:part(b.rooms[room].model, Vector3.new(0.14, long, 0.3), at * CFrame.new(math.sin(i) * 0.5, long / 2, 0) * CFrame.Angles(0, 0, lean), rgb(96, 150, 190), Enum.Material.Neon)
+			bit.CastShadow = false
+			if i == 3 then
+				local light = Instance.new("PointLight")
+				light.Color, light.Range, light.Brightness, light.Shadows = rgb(110, 164, 210), 30, bright, false
+				light.Parent = bit
+			end
+			at = at * CFrame.new(-math.sin(lean) * long, long * math.cos(lean), 0)
+		end
+	end
+	seam("cavern", 0.2, 30, 1, 90, 0.9)
+	seam("cavern", 59.8, 24, 2, -90, 0.9)
+	seam("cavern", 30, 0.2, 7, 0, 0.8)
+	seam("dark", 0.2, 14, 1, 90, 0.35)
+	seam("source", 0.2, 26, 2, 90, 0.9)
+	seam("source", 59.8, 30, 4, -90, 0.9)
+	seam("source", 14, 0.2, 5, 0, 0.9)
+	seam("source", 47, 0.2, 2, 0, 0.9)
 	b:put("clock", "cavern", 0, 0, 0, { at = CFrame.new(origin + Vector3.new(0, 9, 2)) * CFrame.Angles(0.2, 0.3, 0.1) })
 	for i = 0, 4 do
 		local at = CFrame.new(origin + Vector3.new(-18 + i * 9, 0, -16 + (i % 2) * 8))
@@ -104,6 +129,25 @@ function Chapter.build(parent: Instance, origin: Vector3, _run: any): any
 	pool.Reflectance = 0.5
 	pool.Name = "Pool"
 	b.pool = pool
+	-- What it keeps, going down. One thread for each of them.
+	local heart = CFrame.new(b.rooms.source.center + Vector3.new(0, 0.5, -8))
+	for i = 1, 41 do
+		local a, r = i * 2.4, 0.9 * math.sqrt(i)
+		local thread = b:part(floor, Vector3.new(0.05, 32, 0.05), heart * CFrame.new(math.cos(a) * r, 16, math.sin(a) * r), rgb(150, 196, 226), Enum.Material.Neon)
+		thread.Transparency = 0.45
+		thread.CastShadow = false
+	end
+	for i = 1, 4 do
+		local ring = b:part(floor, Vector3.new(0.02, i * 6, i * 6), heart * CFrame.new(0, -0.03 - i * 0.005, 0) * CFrame.Angles(0, 0, math.pi / 2), rgb(120, 176, 214), Enum.Material.Neon)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Transparency = 0.86
+		ring.CastShadow = false
+	end
+	local well = b:part(floor, Vector3.new(1, 1, 1), heart * CFrame.new(0, 3, 0), rgb(0, 0, 0))
+	well.Transparency = 1
+	local shine = Instance.new("PointLight")
+	shine.Color, shine.Range, shine.Brightness, shine.Shadows = rgb(130, 184, 224), 44, 2.2, true
+	shine.Parent = well
 	for i = 0, 40 do
 		local a = i / 41 * math.pi * 2
 		local ring = 16.5 + (i % 2) * 3
