@@ -136,53 +136,72 @@ end
 
 -- The levels ---------------------------------------------------------------------------------------
 
+-- Everything usable can be walked up to, every room can be stood in, and a phone can draw it.
+local function reachable(level: any, from: any, chapter: number)
+	local space = Bot.space(level.model, true)
+	local function door(box: any): boolean
+		local leaf = box.item.Parent
+		-- Doors open sooner or later, and so do the stones in The Source.
+		return (leaf ~= nil and leaf.Name == "Leaf") or (level.stones ~= nil and table.find(level.stones, box.item) ~= nil)
+	end
+	local b = { x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge, y = level.origin.Y }
+	for _, room in level.order do
+		b.x0, b.x1 = math.min(b.x0, level.origin.X + room.x), math.max(b.x1, level.origin.X + room.x + room.w)
+		b.z0, b.z1 = math.min(b.z0, level.origin.Z + room.z), math.max(b.z1, level.origin.Z + room.z + room.d)
+	end
+	local missing = {}
+	for id, use in level.uses do
+		local at = use.anchor.Position
+		-- Past the fork you are put down by the ladder, not walked there.
+		local room = level:roomAt(at)
+		if not (chapter == 3 and room and room.id == "shaft") then
+			local reach = use.prompt.MaxActivationDistance
+			if not space:path(from, V3.new(at.X, level.origin.Y + 3, at.Z), reach - 1, door, b) then
+				table.insert(missing, `{id} in {room and room.id}`)
+			end
+		end
+	end
+	for _, room in level.order do
+		if not room.pit and not (chapter == 3 and room.id == "shaft") and not space:path(from, room.center + V3.new(0, 3, 0), math.min(room.w, room.d) / 2, door, b) then
+			table.insert(missing, `the room {room.id}`)
+		end
+	end
+	eq(table.concat(missing, "; "), "", "out of reach")
+	-- And it isn't too much for a phone.
+	local parts, lights = 0, 0
+	for _, item in level.model:GetDescendants() do
+		parts += if item:IsA("BasePart") then 1 else 0
+		lights += if item:IsA("Light") then 1 else 0
+	end
+	assert(parts < 4500, `{parts} parts`)
+	assert(lights < 50, `{lights} lights`)
+end
+
 for chapter = 1, 7 do
 	test(`level {chapter} has nothing out of reach`, function()
 		local bots = party(1)
 		begin(bots, chapter)
-		local bot = bots[1]
-		local level = bot:level()
-		local space = Bot.space(level.model, true)
-		local function door(box: any): boolean
-			local leaf = box.item.Parent
-			-- Doors open sooner or later, and so do the stones in The Source.
-			return (leaf ~= nil and leaf.Name == "Leaf") or (level.stones ~= nil and table.find(level.stones, box.item) ~= nil)
-		end
-		local b = { x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge, y = level.origin.Y }
-		for _, room in level.order do
-			b.x0, b.x1 = math.min(b.x0, level.origin.X + room.x), math.max(b.x1, level.origin.X + room.x + room.w)
-			b.z0, b.z1 = math.min(b.z0, level.origin.Z + room.z), math.max(b.z1, level.origin.Z + room.z + room.d)
-		end
-		local from = level.start.Position
-		local missing = {}
-		for id, use in level.uses do
-			local at = use.anchor.Position
-			-- Past the fork you are put down by the ladder, not walked there.
-			local room = level:roomAt(at)
-			if not (chapter == 3 and room and room.id == "shaft") then
-				local reach = use.prompt.MaxActivationDistance
-				if not space:path(from, V3.new(at.X, level.origin.Y + 3, at.Z), reach - 1, door, b) then
-					table.insert(missing, `{id} in {room and room.id}`)
-				end
-			end
-		end
-		for _, room in level.order do
-			if not room.pit and not (chapter == 3 and room.id == "shaft") and not space:path(from, room.center + V3.new(0, 3, 0), math.min(room.w, room.d) / 2, door, b) then
-				table.insert(missing, `the room {room.id}`)
-			end
-		end
-		eq(table.concat(missing, "; "), "", "out of reach")
-		-- And it isn't too much for a phone.
-		local parts, lights = 0, 0
-		for _, item in level.model:GetDescendants() do
-			parts += if item:IsA("BasePart") then 1 else 0
-			lights += if item:IsA("Light") then 1 else 0
-		end
-		assert(parts < 4500, `{parts} parts`)
-		assert(lights < 50, `{lights} lights`)
+		local level = bots[1]:level()
+		reachable(level, level.start.Position, chapter)
 		clean()
 	end)
 end
+
+test("level lobby has nothing out of reach, and no way out", function()
+	local bots = party(1)
+	local level = server("World/Lobby").level
+	for i = 1, 4 do
+		local seat = server("World/Lobby").seat({ UserId = i })
+		reachable(level, seat.Position, 0)
+	end
+	-- Walk out in every direction, from everywhere outside. You can't get past the edge.
+	local space = Bot.space(level.model, true)
+	local b = { x0 = -110, x1 = 170, z0 = -90, z1 = 90, y = level.origin.Y }
+	for _, to in { V3.new(-80, 3, 0), V3.new(0, 3, -75), V3.new(0, 3, 60), V3.new(60, 3, 30), V3.new(60, 3, -52), V3.new(110, 3, 0), V3.new(60, 3, 60) } do
+		eq(space:path(bots[1]:root().Position, to, 3, nil, b) == nil, true, `kept in, on the way to {to}`)
+	end
+	clean()
+end)
 
 for chapter = 1, 5 do
 	test(`story chapter {chapter} from start to finish`, function()
@@ -217,7 +236,7 @@ test("story night shift, held until six", function()
 	end)
 	eq(server("Services/Data").get(bots[1].player).achievements.shift, true, "Six A.M.")
 	Mock.run(4)
-	eq(client(bots[1], "State").menu, true, "back at the menu")
+	eq(client(bots[1], "State").free(), true, "back in the lobby, on your feet")
 	clean()
 end)
 
@@ -277,12 +296,12 @@ for _, id in { "escape", "truth", "wrong", "secret", "stay" } do
 		waitFor("it finishes", 120, function()
 			return not Scenes.playing
 		end)
-		waitFor("the menu", 5, function()
-			return client(bot, "State").menu
+		waitFor("the lobby", 5, function()
+			return client(bot, "State").free()
 		end)
 		eq(server("Services/Data").get(bot.player).endings[id], true, "it's remembered")
 		eq(server("Services/Data").get(bot.player).achievements.endings1, true, "and rewarded")
-		eq(client(bot, "Feel").taken(), "menu", "nothing left holding the camera")
+		eq(client(bot, "Feel").taken(), nil, "nothing left holding the camera")
 		clean()
 	end)
 end
@@ -577,7 +596,7 @@ test("crew: joining late, leaving, coming back", function()
 	assert(Play.started(again, 3), "down there again")
 	eq(bots[2]:ask("LeaveRun"), true, "one goes home")
 	Mock.run(3)
-	eq(client(bots[2], "State").menu, true, "to the menu")
+	eq(client(bots[2], "State").free(), true, "to the lobby")
 	eq(again:run():size(), 2, "two left")
 	clean()
 end)
@@ -716,6 +735,234 @@ test("buying: given once, saved before Roblox is told, never sold twice", functi
 		eq(profile.owned[item.id] == true, item.kind == "gun" or item.id == "scream_stare", item.id)
 	end
 	assert(Pranks.guns[profile.gun], "and one is ready to take out")
+	clean()
+end)
+
+-- The lobby ----------------------------------------------------------------------------------------------
+
+-- Stand somebody in one of its rooms.
+local function stand(bot: any, room: string, x: number, z: number, turn: number?)
+	bot:move(server("World/Lobby").level:at(room, x, z, turn or 0) * CF.new(0, 3, 0))
+	Mock.run(0.6)
+end
+local function use(bot: any, id: string)
+	server("World/Lobby").level.uses[id].prompt.Triggered:fire(bot.player)
+	Mock.run(0.3)
+end
+
+test("lobby: a bus makes a crew, takes it, and comes back", function()
+	local bots = party(4, true)
+	local Halt, Crews, Lobby = server("Services/Halt"), server("Services/Crews"), server("World/Lobby").level
+	for _, bot in bots do
+		server("Services/Data").get(bot.player).chapter = 3
+		Mock.as(Mock.server, function()
+			server("Services/Data").pushAll(bot.player)
+		end)
+		client(bot, "State").set("menu", false)
+		eq(Lobby:roomAt(bot:root().Position).id, "hall", "you start in the Halt")
+	end
+	stand(bots[1], "bay2", 4, 4.5)
+	local crew = Crews.of(bots[1].player)
+	assert(crew and crew.leader == bots[1].player, "the first on a bus leads")
+	eq(Halt.bays[2].crew, crew.id, "and it's their bus")
+	stand(bots[2], "bay2", 5, 4)
+	stand(bots[3], "bay2", 5, 5)
+	eq(#crew.members, 3, "getting on joins")
+	Mock.run(1)
+	assert(string.find(Lobby.live.board.Text, "3 / 4"), "the board counts them")
+	assert(string.find(Lobby.live.bays[2].Text, "3 / 4"), "so does the one over the door")
+
+	-- Walking off again leaves.
+	stand(bots[3], "hall", 30, 20)
+	eq(#crew.members, 2, "getting off leaves")
+	eq(Crews.of(bots[3].player), nil, "with no crew")
+
+	-- Shut the door on people.
+	stand(bots[2], "bay2", 2, 7)
+	use(bots[2], "lock:2")
+	eq(crew.private, nil, "only the leader can")
+	stand(bots[1], "bay2", 2, 7)
+	use(bots[1], "lock:2")
+	eq(crew.private, true, "private")
+	stand(bots[3], "bay2", 5, 5)
+	eq(#crew.members, 2, "nobody else gets on")
+	eq(Lobby:roomAt(bots[3]:root().Position).id, "hall", "and they're put off")
+	eq(bots[3]:ask("JoinCrew", crew.id), false, "nor from the desk")
+	use(bots[1], "lock:2")
+	stand(bots[3], "bay2", 5, 5)
+	eq(#crew.members, 3, "open again")
+
+	-- Only the leader works the machine, and only from there.
+	local opened: any = {}
+	for _, bot in bots do
+		opened[bot] = function()
+			return client(bot, "State").panel
+		end
+	end
+	use(bots[2], "go:2")
+	eq(opened[bots[2]](), nil, "not for the others")
+	use(bots[4], "go:2")
+	eq(opened[bots[4]](), nil, "not from across the hall")
+	use(bots[1], "go:2")
+	eq(opened[bots[1]](), "desk", "the leader chooses")
+	press(bots[1], "Chapter3")
+	press(bots[1], "Go")
+	Mock.run(0.6)
+	eq(opened[bots[1]](), nil, "and it closes")
+	eq(Halt.bays[2].leaving, true, "off it goes")
+	eq(Lobby.doors.bay2.open, false, "doors shut")
+	eq(bots[1]:ask("Start", 1, {}), false, "no changing your mind")
+	stand(bots[4], "bay2", 5, 5)
+	eq(Crews.of(bots[4].player), nil, "too late to get on")
+	Mock.run(Halt.LEAVE + 1)
+	assert(Play.started(bots[1], 3), "they're there")
+	for i = 1, 3 do
+		eq(bots[i]:run(), crew.run, "all three")
+	end
+	eq(bots[4]:run(), nil, "and not the fourth")
+	Mock.run(4)
+	eq(Lobby.doors.bay2.open, true, "the next one's in")
+	eq(Halt.bays[2].crew, nil, "empty")
+	assert(string.find(Lobby.live.board.Text, "3 IN 1 CREW"), "the board knows they're down there")
+
+	-- And home again.
+	Mock.run(8)
+	for i = 1, 3 do
+		eq(bots[i]:ask("LeaveRun"), true, "leaving")
+	end
+	Mock.run(3)
+	for i = 1, 3 do
+		eq(Lobby:roomAt(bots[i]:root().Position).id, "hall", "back in the Halt")
+		eq(client(bots[i], "State").free(), true, "and free to walk")
+	end
+	clean()
+end)
+
+test("lobby: buses when people come and go", function()
+	local bots = party(4)
+	local Halt, Crews, Lobby = server("Services/Halt"), server("Services/Crews"), server("World/Lobby").level
+	-- The leader gets off: whoever's left leads.
+	stand(bots[1], "bay1", 4, 4.5)
+	stand(bots[2], "bay1", 5, 4)
+	local crew = Crews.of(bots[1].player)
+	stand(bots[1], "hall", 30, 20)
+	eq(crew.leader, bots[2].player, "somebody else has the seat")
+	stand(bots[2], "hall", 30, 22)
+	Mock.run(1)
+	eq(Halt.bays[1].crew, nil, "the bus is empty")
+	eq(next(Crews.all()), nil, "and the crew's gone")
+
+	-- Leaving from the menu while you're sat on it.
+	stand(bots[3], "bay1", 4, 4.5)
+	stand(bots[4], "bay1", 5, 4)
+	local sat = Crews.of(bots[3].player)
+	eq(bots[4]:ask("LeaveCrew"), true, "left")
+	Mock.run(0.6)
+	eq(Lobby:roomAt(bots[4]:root().Position).id, "hall", "put off")
+	eq(Halt.bays[1].crew, sat.id, "the other stays")
+	stand(bots[3], "hall", 30, 20)
+
+	-- A crew made at the desk stays one when somebody only looks at a bus.
+	eq(bots[1]:ask("JoinCrew", 0), true, "made")
+	local desk = Crews.of(bots[1].player)
+	eq(bots[2]:ask("JoinCrew", desk.id), true, "joined")
+	stand(bots[1], "bay3", 4, 4.5)
+	eq(Halt.bays[3].crew, desk.id, "it's that crew's bus")
+	stand(bots[1], "hall", 30, 20)
+	eq(Crews.of(bots[1].player), desk, "still in it")
+
+	-- Two buses, one crew: the second is somebody new's.
+	stand(bots[1], "bay3", 4, 4.5)
+	stand(bots[2], "bay4", 4, 4.5)
+	assert(Crews.of(bots[2].player) ~= desk, "a different bus is a different crew")
+
+	-- Somebody leaves the game as it's leaving.
+	stand(bots[3], "bay4", 5, 4)
+	local other = Crews.of(bots[2].player)
+	eq(bots[2]:ask("Start", 1, {}), true, "going")
+	Mock.run(1)
+	Mock.leave(bots[2].player)
+	Mock.run(Halt.LEAVE + 1)
+	assert(Play.started(bots[3], 1), "it goes anyway")
+	eq(other.leader, bots[3].player, "with the other one driving, so to speak")
+
+	-- Everybody leaves the game as it's leaving.
+	eq(bots[1]:ask("Start", 1, {}), true, "going")
+	Mock.run(1)
+	Mock.leave(bots[1].player)
+	Mock.run(Halt.LEAVE + 4)
+	eq(Lobby.doors.bay3.open, true, "open again")
+	eq(Halt.bays[3].leaving, false, "not leaving")
+	eq(Halt.bays[3].crew, nil, "nobody's")
+	-- A chapter they haven't reached doesn't shut the doors.
+	server("Services/Data").get(bots[4].player).chapter = 1
+	stand(bots[4], "bay3", 4, 4.5)
+	eq(bots[4]:ask("Start", 5, {}), false, "not that far yet")
+	eq(Lobby.doors.bay3.open, true, "stays open")
+	clean()
+end)
+
+test("lobby: every desk opens, and nothing's out of reach", function()
+	local bots = party(1, true)
+	local bot = bots[1]
+	local Lobby, State = server("World/Lobby").level, client(bot, "State")
+	State.set("menu", false)
+	for id, page in { crew = "CREW", shop = "SCREAMERS AND PROP GUNS", evidence = "EVIDENCE", records = "RECORDS" } :: { [string]: string } do
+		local at = Lobby.uses[id].anchor.Position
+		bot:move(CF.new(at.X, 3, at.Z))
+		Mock.run(0.5)
+		use(bot, id)
+		eq(State.panel, "desk", id)
+		local shown = false
+		for _, item in bot.player.PlayerGui.Panels:GetDescendants() do
+			shown = shown or (item:IsA("TextLabel") and item.Text == page)
+		end
+		assert(shown, `{id} shows {page}`)
+		press(bot, "Close")
+		eq(State.free(), true, "and you can walk away")
+	end
+	-- Not from the other end of the building.
+	stand(bot, "bay1", 4, 4)
+	use(bot, "shop")
+	eq(State.panel, nil, "too far")
+	-- The phone, when it rings and when it doesn't.
+	stand(bot, "hall", 32, 36)
+	use(bot, "phone")
+	assert(string.find(bot.said[#bot.said], "No tone"), "nobody there")
+	Mock.as(Mock.server, function()
+		Mock.server.env.task.spawn(server("Services/Halt").ring)
+	end)
+	Mock.run(1)
+	use(bot, "phone")
+	assert(string.find(bot.said[#bot.said], "TELEPHONE"), "somebody there")
+	-- The booth: three pictures, one fright, and your camera back.
+	stand(bot, "hall", 23.6, 33)
+	use(bot, "booth")
+	local held = false
+	for _ = 1, 200 do
+		Mock.run(0.05)
+		held = held or State.held
+	end
+	eq(held, true, "something was in the picture")
+	eq(State.free(), true, "and it's over")
+	-- Your own evidence and endings on the walls.
+	local profile = server("Services/Data").get(bot.player)
+	local Lore, Goals = shared("Config/Lore"), shared("Config/Goals")
+	profile.evidence[Lore.list[1].id] = true
+	profile.endings[Goals.endings[1].id] = true
+	Mock.as(Mock.server, function()
+		server("Services/Data").pushAll(bot.player)
+	end)
+	Mock.run(0.5)
+	local pinned, framed = 0, 0
+	for _, card in Mock.game:GetService("CollectionService"):GetTagged("Pin") do
+		pinned += if card.Transparency == 0 then 1 else 0
+	end
+	for _, sheet in Mock.game:GetService("CollectionService"):GetTagged("Frame") do
+		framed += if sheet:FindFirstChildWhichIsA("TextLabel", true).Text == Goals.endings[1].name then 1 else 0
+	end
+	eq(pinned, 1, "one card up")
+	eq(framed, 1, "one ending framed")
 	clean()
 end)
 
@@ -1296,6 +1543,21 @@ for _, screen in SCREENS do
 			Mock.run(0.3)
 			inspect(gui("Menu"), screen[1], screen[2], touch, `menu {name}`, problems)
 		end
+		-- The same pages at the desks in the lobby.
+		State.set("menu", false)
+		for _, name in { "chapters", "crew", "evidence", "records", "shop" } do
+			Mock.as(bot.vm, function()
+				Menu.visit(name)
+			end)
+			Mock.run(0.3)
+			inspect(gui("Panels"), screen[1], screen[2], touch, `desk {name}`, problems)
+		end
+		Mock.as(bot.vm, Panels.close)
+		State.set("menu", true)
+		Mock.as(bot.vm, function()
+			Menu.go("records")
+		end)
+		Mock.run(0.3)
 		for _, tab in { "Achievements", "Keepsakes", "Best times" } do
 			for _, item in bot.player.PlayerGui:GetDescendants() do
 				if item.ClassName == "TextButton" and item.Text == tab then
@@ -1460,7 +1722,15 @@ test("menu buttons do what they say", function()
 	press("Leave the station")
 	Mock.run(3)
 	eq(bot:run(), nil, "left")
-	eq(State.menu, true, "back at the menu")
+	eq(State.menu, false, "back in the lobby, not at the title")
+	Mock.as(bot.vm, function()
+		State.set("menu", true)
+	end)
+	press("Lobby")
+	eq(State.menu, false, "in you go")
+	Mock.as(bot.vm, function()
+		State.set("menu", true)
+	end)
 	press("Continue")
 	assert(Play.started(bot, 2), "Continue goes on")
 	clean()

@@ -444,6 +444,7 @@ local LAMPS: { [string]: any } = {
 	cold = { color = Color3.fromRGB(150, 196, 220), range = 30, bright = 1.3 },
 	post = { color = Color3.fromRGB(255, 178, 104), range = 54, bright = 4.2 },
 	screen = { color = Color3.fromRGB(128, 200, 176), range = 12, bright = 1 },
+	fill = { color = Color3.fromRGB(255, 214, 160), range = 24, bright = 0.8 }, -- light with nothing to see it come from
 }
 
 -- A light. `zone` is what a switch turns on; `mode` is on, off, flicker or dying.
@@ -472,7 +473,7 @@ function Build.lamp(self: any, room: string, x: number, z: number, kind: string,
 		self:part(model, Vector3.new(0.5, y, 0.5), at * CFrame.new(0, -y / 2, 0), dark, Enum.Material.Metal, true)
 		self:part(model, Vector3.new(0.4, 0.4, 5), at * CFrame.new(0, -0.1, -2.2), dark, Enum.Material.Metal)
 		glow = self:part(model, Vector3.new(0.9, 0.2, 1.8), at * CFrame.new(0, -0.35, -4), info.color, Enum.Material.Neon)
-	elseif kind == "screen" then
+	elseif kind == "screen" or kind == "fill" then
 		glow = self:part(model, Vector3.new(0.1, 0.1, 0.1), at, info.color, Enum.Material.Neon)
 		glow.Transparency = 1
 	else
@@ -613,6 +614,26 @@ function Build.finish(self: any): any
 	end
 	self.model.Parent = self.parent
 	return self
+end
+
+-- Moves a door, for everyone. False if it was already like that.
+function Build.swing(self: any, id: string, open: boolean): boolean
+	local door = self.doors[id]
+	if door.kind == "open" or door.open == open then
+		return false
+	end
+	door.open = open
+	door.model:SetAttribute("Open", open)
+	for _, leaf in door.leaves do
+		for _, p in leaf:GetChildren() do
+			if p:IsA("BasePart") and (p:GetAttribute("Solid") or p.CanCollide) then
+				p:SetAttribute("Solid", true)
+				p.CanCollide = not open
+				p.CanQuery = not open
+			end
+		end
+	end
+	return true
 end
 
 function Build.roomAt(self: any, at: Vector3): Room?

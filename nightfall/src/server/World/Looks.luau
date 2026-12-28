@@ -327,6 +327,9 @@ Looks.wood = {
 			elseif side == "s" then Vector3.new(0, 30, room.d / 2)
 			elseif side == "w" then Vector3.new(-room.w / 2, 30, 0)
 			else Vector3.new(room.w / 2, 30, 0)
+		if #room.holes[side] > 0 then
+			return -- something else stands on this side
+		end
 		local stop = b:part(room.model, if across then Vector3.new(room.w, 60, 1) else Vector3.new(1, 60, room.d), CFrame.new(room.center + off), rgb(0, 0, 0), M.SmoothPlastic, true)
 		stop.Transparency = 1
 		stop.CanQuery = false
@@ -334,6 +337,36 @@ Looks.wood = {
 	end,
 	reverb = "Forest",
 	step = "dirt",
+}
+
+-- Blackwater Halt: green tiles, cream paint, forty years of cigarettes.
+Looks.halt = {
+	floor = { M.CeramicTiles, rgb(112, 100, 80), 0.06 },
+	low = { M.CeramicTiles, rgb(46, 78, 68) },
+	high = { M.Plaster, rgb(164, 150, 116) },
+	ceil = { M.Plaster, rgb(126, 116, 94) },
+	band = 4.4,
+	rail = rgb(92, 40, 32),
+	skirt = rgb(30, 28, 26),
+	cornice = rgb(92, 78, 56),
+	reverb = "Hallway",
+	step = "tile",
+	dress = function(b: any, room: any)
+		beams(b, room, 11, 0.7, rgb(82, 72, 56), M.Wood)
+		wear(b, room, rgb(48, 40, 30), 0.8)
+	end,
+}
+
+Looks.bus = {
+	floor = { M.Rubber, rgb(44, 46, 48) },
+	low = { M.Metal, rgb(48, 78, 70) },
+	high = { M.Metal, rgb(170, 160, 128) },
+	ceil = { M.Metal, rgb(150, 144, 122) },
+	band = 3.6,
+	rail = rgb(150, 116, 50),
+	skirt = rgb(26, 26, 28),
+	reverb = "Room",
+	step = "metal",
 }
 
 Looks.yard = {

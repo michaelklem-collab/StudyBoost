@@ -1,5 +1,5 @@
 --!strict
--- Names over heads by the fire. Down there, nobody has one: you have to ask.
+-- Names over heads in the lobby. Down there, nobody has one: you have to ask.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

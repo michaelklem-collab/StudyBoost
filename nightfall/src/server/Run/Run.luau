@@ -422,19 +422,8 @@ end
 
 function Run.swing(self: any, id: string, open: boolean, quiet: boolean?)
 	local door = self.level.doors[id]
-	if door.kind == "open" or door.open == open then
+	if not self.level:swing(id, open) then
 		return
-	end
-	door.open = open
-	door.model:SetAttribute("Open", open)
-	for _, leaf in door.leaves do
-		for _, p in leaf:GetChildren() do
-			if p:IsA("BasePart") and (p:GetAttribute("Solid") or p.CanCollide) then
-				p:SetAttribute("Solid", true)
-				p.CanCollide = not open
-				p.CanQuery = not open
-			end
-		end
 	end
 	local use = self.level.uses["door:" .. id]
 	if use then

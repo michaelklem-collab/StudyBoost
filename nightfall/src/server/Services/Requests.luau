@@ -9,6 +9,7 @@ local Net = require(Shared.Net)
 local Goals = require(Shared.Config.Goals)
 local Data = require(script.Parent.Data)
 local Crews = require(script.Parent.Crews)
+local Halt = require(script.Parent.Halt)
 local Progress = require(script.Parent.Progress)
 local Store = require(script.Parent.Store)
 local Tricks = require(script.Parent.Tricks)
@@ -93,7 +94,7 @@ function Requests.start()
 		if type(chapter) ~= "number" or chapter % 1 ~= 0 or chapter < 1 or chapter > 7 then
 			return false
 		end
-		return Crews.start(player, chapter, challenges)
+		return Halt.depart(player, chapter, challenges)
 	end)
 	handle("JoinCrew", 3, function(player, id)
 		if type(id) ~= "number" then

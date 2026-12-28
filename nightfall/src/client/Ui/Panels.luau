@@ -1087,7 +1087,10 @@ function Panels.start()
 		local key = input.KeyCode
 		if State.panel then
 			local back = key == Enum.KeyCode.ButtonB or key == Enum.KeyCode.Backspace and State.panel ~= "keypad" and State.panel ~= "speak"
-			local same = (key == Enum.KeyCode.J and State.panel == "journal") or (key == Enum.KeyCode.M and State.panel == "pause") or (key == Enum.KeyCode.E and State.panel == "read")
+			local same = (key == Enum.KeyCode.E and State.panel == "desk")
+				or (key == Enum.KeyCode.J and State.panel == "journal")
+				or (key == Enum.KeyCode.M and State.panel == "pause")
+				or (key == Enum.KeyCode.E and State.panel == "read")
 			-- The press that opened it doesn't also close it.
 			if (back or same) and os.clock() - openAt > 0.25 then
 				Panels.close()

@@ -396,7 +396,7 @@ function Props.sign(b, model, at, o)
 	local p = pen(b, model, at)
 	local w, h = o.w or 4, o.h or 1
 	p(w + 0.15, h + 0.15, 0.08, 0, 0, 0, o.edge or rgb(40, 44, 42), M.Metal)
-	b:text(model, at * new(0, 0, -0.07), w, h, o.words, { paper = o.paper or rgb(38, 58, 54), color = o.color, size = o.size or 26, font = o.font, tilt = o.tilt })
+	b:text(model, at * new(0, 0, -0.07), w, h, o.words, { paper = o.paper or rgb(38, 58, 54), color = o.color, size = o.size or 26, font = o.font, tilt = o.tilt, lit = o.lit })
 end
 
 function Props.notices(b, model, at, _o)

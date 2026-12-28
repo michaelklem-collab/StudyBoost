@@ -23,6 +23,7 @@ export type Crew = {
 	members: { Player },
 	chapter: number,
 	run: any,
+	private: boolean?, -- nobody new
 	known: { [number]: boolean }, -- everyone who has been in it, so they can come back
 }
 
@@ -39,6 +40,14 @@ function Crews.of(player: Player): Crew?
 		end
 	end
 	return nil
+end
+
+function Crews.get(id: number?): Crew?
+	return if id then crews[id] else nil
+end
+
+function Crews.all(): { [number]: Crew }
+	return crews
 end
 
 function Crews.runOf(player: Player): any
@@ -63,6 +72,7 @@ local function publish()
 				chapter = crew.chapter,
 				running = crew.run ~= nil,
 				full = #crew.members >= MAX,
+				private = crew.private == true,
 				mine = table.find(crew.members, viewer) ~= nil,
 				lead = crew.leader == viewer,
 				known = crew.known[viewer.UserId] == true,
@@ -128,6 +138,8 @@ function Crews.join(player: Player, id: number): (boolean, string?)
 		return false, "They've gone."
 	elseif #crew.members >= MAX then
 		return false, "That crew is full."
+	elseif crew.private and not (crew.run and crew.known[player.UserId]) then
+		return false, "They want to be left alone."
 	end
 	Crews.leave(player)
 	table.insert(crew.members, player)
@@ -139,7 +151,17 @@ function Crews.join(player: Player, id: number): (boolean, string?)
 	return true, nil
 end
 
-function Crews.start(player: Player, chapter: number, picked: any): (boolean, string?)
+local function freeSlot(): number?
+	for i = 1, SLOTS do
+		if not slots[i] then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Whether they could start this now, and if not, why.
+function Crews.check(player: Player, chapter: number): (boolean, string?)
 	local profile = Data.get(player)
 	local info = Chapters.of(chapter)
 	if not profile or not info then
@@ -152,22 +174,24 @@ function Crews.start(player: Player, chapter: number, picked: any): (boolean, st
 	elseif chapter > profile.chapter then
 		return false, "You haven't got that far."
 	end
-	local crew = Crews.of(player) or make(player)
-	if crew.leader ~= player then
+	local crew = Crews.of(player)
+	if crew and crew.leader ~= player then
 		return false, `{crew.leader.DisplayName} decides when to go.`
-	elseif crew.run then
+	elseif crew and crew.run then
 		return false, "You're already down there."
-	end
-	local slot = 0
-	for i = 1, SLOTS do
-		if not slots[i] then
-			slot = i
-			break
-		end
-	end
-	if slot == 0 then
+	elseif not freeSlot() then
 		return false, "Every way in is taken. Join a crew, or wait a minute."
 	end
+	return true, nil
+end
+
+function Crews.start(player: Player, chapter: number, picked: any): (boolean, string?)
+	local can, why = Crews.check(player, chapter)
+	if not can then
+		return false, why
+	end
+	local crew = Crews.of(player) or make(player)
+	local slot = freeSlot() :: number
 	local challenges: any = {}
 	if type(picked) == "table" then
 		for id in Goals.challengeById do
@@ -188,7 +212,7 @@ function Crews.start(player: Player, chapter: number, picked: any): (boolean, st
 	run.ended = function(left: { Player })
 		slots[slot] = nil
 		crew.run = nil
-		-- Everybody back to the fire.
+		-- Everybody back to the Halt.
 		for _, member in left do
 			local home = Bodies.home
 			if member.Parent and home then
@@ -202,7 +226,7 @@ function Crews.start(player: Player, chapter: number, picked: any): (boolean, st
 	return true, nil
 end
 
--- Out of the run but still by the fire, and still able to go back in.
+-- Out of the run but still in the lobby, and still able to go back in.
 function Crews.quit(player: Player)
 	local crew = Crews.of(player)
 	if crew and crew.run then

@@ -16,18 +16,20 @@ local Services = script.Parent.Services
 local Bodies = require(Services.Bodies)
 local Crews = require(Services.Crews)
 local Data = require(Services.Data)
+local Halt = require(Services.Halt)
 local Requests = require(Services.Requests)
 local Store = require(Services.Store)
 local Tricks = require(Services.Tricks)
 local Lobby = require(script.Parent.World.Lobby)
 
-Lobby.build()
+local lobby = Lobby.build()
 Bodies.home = function(player: Player): CFrame
 	local run = Crews.runOf(player)
 	return if run and run.level then run:seat(player) else Lobby.seat(player)
 end
 Bodies.start()
 Crews.begin()
+Halt.start(lobby)
 Requests.start()
 Tricks.start()
 Store.start()

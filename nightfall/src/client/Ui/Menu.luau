@@ -1,5 +1,6 @@
 --!strict
--- The way in. The lay-by at three in the morning, a title, and seven words to press.
+-- The way in. The lay-by at three in the morning, a title, and a few words to press. The
+-- same pages open one at a time at the desks in the lobby.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +33,7 @@ local now = "home"
 local picked = 1
 local challenges: { [string]: boolean } = {}
 local firstButton: any
+local visiting = false -- a page is open at a desk, without the rest of the menu
 local pages: { [string]: (any) -> any } = {}
 
 local function profile(): any
@@ -84,6 +86,8 @@ local function start(chapter: number, with: any)
 	starting = false
 	if not ok or not went then
 		tell(if ok and why then why else "That didn't go through. Try again.")
+	elseif visiting then
+		Panels.close()
 	end
 end
 
@@ -238,7 +242,7 @@ function pages.crew(parent)
 	end
 	local first: any
 	for _, crew in State.crews do
-		local where = if crew.running then `in {Chapters.of(crew.chapter).name}` else "by the fire"
+		local where = if crew.running then `in {Chapters.of(crew.chapter).name}` else "in the lobby"
 		local row = Kit.box({ Name = `Crew{crew.id}`, Size = UDim2.new(1, -8, 0, 62) }, {
 			Kit.text({
 				Text = `{crew.leader}'s crew, {where}`,
@@ -260,11 +264,12 @@ function pages.crew(parent)
 			Kit.rule({ Position = UDim2.new(0, 0, 1, -1) }),
 		})
 		if not crew.mine then
+			local shut = crew.private and not (crew.known and crew.running)
 			local button = Kit.button({
 				Name = "Join",
-				Text = if crew.full then "Full" elseif crew.known and crew.running then "Go back" else "Join",
+				Text = if crew.full then "Full" elseif shut then "Private" elseif crew.known and crew.running then "Go back" else "Join",
 				TextSize = 19,
-				TextColor3 = if crew.full then color.line else nil,
+				TextColor3 = if crew.full or shut then color.line else nil,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Boxed = true,
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -303,9 +308,14 @@ end
 
 function pages.evidence(parent)
 	heading(parent, "EVIDENCE")
+	local desk = visiting
 	local holder = Kit.box({ Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46), Parent = parent })
 	return Panels.evidence(holder, function()
-		Menu.go("evidence")
+		if desk then
+			Menu.visit("evidence")
+		else
+			Menu.go("evidence")
+		end
 	end)
 end
 
@@ -481,12 +491,13 @@ local function draw()
 	if buttons.Evidence then
 		buttons.Evidence.Text = `Evidence   {count(me.evidence)} / {#Lore.list}`
 	end
-	firstButton = if begun then buttons.Continue else buttons.New
+	firstButton = buttons.Lobby
 end
 
 -- Behind it all --------------------------------------------------------------------------------------------
 
 local SHOTS = {
+	{ V(7, 4.6, 17), V(12, 4.2, 14), V(41, 7.4, -1), 15 },
 	{ V(9, 4, 13), V(6, 4.4, 9), V(-13, 3.6, -10), 16 },
 	{ V(-17, 3, -14), V(-19, 3.6, -20), V(-24, 5, -44), 14 },
 	{ V(9, 4.4, -14), V(6, 3.6, -15), V(5, 1, -2), 13 },
@@ -510,7 +521,7 @@ local function behind(t: number): (CFrame, number)
 	end
 	local shot = SHOTS[which]
 	-- Behind the gate, on the second time round, there is somebody.
-	local there = which == 2 and t > total
+	local there = which == 3 and t > total
 	if there and not figure then
 		figure = Bodies.make("watcher")
 		figure:step(0, CFrame.lookAt(V(-24, 0, -56 + math.min(8, t / total * 2)), V(-18, 0, -14)), true)
@@ -536,6 +547,51 @@ function Menu.show(on: boolean)
 		end
 		Kit.focus(nil)
 	end
+end
+
+local function sheet(parent: any, clear: number): any
+	return Kit.box(
+		{ Name = "Page", BackgroundColor3 = color.black, BackgroundTransparency = clear, Visible = false, Parent = parent },
+		{ Kit.pad(24, 18), Kit.stroke(), Kit.new("UISizeConstraint", { MaxSize = Vector2.new(760, 660) }) }
+	)
+end
+
+local function slip(parent: any): any
+	return Kit.over({
+		Name = "Note",
+		Text = "",
+		TextSize = 19,
+		TextColor3 = color.amber,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		Size = UDim2.new(0.6, 0, 0, 46),
+		ZIndex = 5,
+		Parent = parent,
+	})
+end
+
+-- One page on its own, for the desks in the lobby. Uses the menu's page if that's open.
+function Menu.visit(name: string)
+	if State.menu then
+		Menu.go(name)
+		return
+	end
+	local homePage, homeNote = page, note
+	local panel = Panels.begin("desk", 0.35, function()
+		page, note = homePage, homeNote
+		visiting = false
+		now = "home"
+	end)
+	visiting = true
+	page, note = sheet(panel, 0.06), slip(panel)
+	page.AnchorPoint = Vector2.new(0.5, 0)
+	page.Position, page.Size = UDim2.new(0.5, 0, 0, 14), UDim2.new(0.86, 0, 1, -84)
+	note.Position = UDim2.new(0.5, 0, 1, -66)
+	Panels.leave(panel)
+	Menu.go(name)
 end
 
 function Menu.start()
@@ -588,6 +644,9 @@ function Menu.start()
 			Menu.go(if now == name then "home" else name)
 		end
 	end
+	item("Lobby", "Enter the lobby", 0, function()
+		State.set("menu", false)
+	end)
 	item("Continue", "Continue", 1, function()
 		start(math.clamp(profile().resume, 1, 6), {})
 	end)
@@ -600,27 +659,10 @@ function Menu.start()
 	item("Records", "Records", 6, open("records"))
 	item("Shop", "Scare your friends", 7, open("shop"))
 	item("Settings", "Settings", 8, open("settings"))
-	item("Fire", "Sit by the fire", 9, function()
-		State.set("menu", false)
-	end)
-	page = Kit.box(
-		{ Name = "Page", BackgroundColor3 = color.black, BackgroundTransparency = 0.18, Position = UDim2.fromOffset(420, 22), Size = UDim2.new(1, -450, 1, -44), Visible = false, Parent = root },
-		{ Kit.pad(24, 18), Kit.stroke(), Kit.new("UISizeConstraint", { MaxSize = Vector2.new(760, 660) }) }
-	)
-	note = Kit.over({
-		Name = "Note",
-		Text = "",
-		TextSize = 19,
-		TextColor3 = color.amber,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -8),
-		Size = UDim2.new(0.6, 0, 0, 46),
-		ZIndex = 5,
-		Parent = root,
-	})
+	page = sheet(root, 0.18)
+	page.Position, page.Size = UDim2.fromOffset(420, 22), UDim2.new(1, -450, 1, -44)
+	note = slip(root)
+	Panels.kinds.desk = Menu.visit
 	State.changed:connect(function(what: string)
 		if what == "menu" then
 			Menu.show(State.menu)
@@ -628,12 +670,12 @@ function Menu.start()
 			root.Visible = not State.held -- nothing in the way of a face
 		elseif what == "profile" then
 			draw()
-			if State.menu and (now == "records" or now == "evidence" or now == "shop") and State.panel == nil then
+			if (State.menu and State.panel == nil or visiting) and (now == "records" or now == "evidence" or now == "shop") then
 				Menu.go(now)
 			end
 		elseif what == "crews" then
 			draw()
-			if State.menu and now == "crew" then
+			if (State.menu or visiting) and now == "crew" then
 				Menu.go("crew")
 			end
 		end

@@ -7,13 +7,13 @@ vanished in one night. You've picked up a signal from it.
 
 | | |
 |---|---|
-| ![The lay-by, behind the menu](docs/menu.jpg) | ![The Watcher, at the end of the hall](docs/watcher.jpg) |
+| ![Blackwater Halt, behind the menu](docs/menu.jpg) | ![The Watcher, at the end of the hall](docs/watcher.jpg) |
 | ![The Silent Man](docs/silent.jpg) | ![The Crawler](docs/crawler.jpg) |
 | ![The Mimic](docs/mimic.jpg) | ![A table set for forty-one](docs/canteen.jpg) |
 | ![The Source](docs/source.jpg) | ![The final night](docs/night.jpg) |
 | ![When you turn round](docs/behind.jpg) | ![Overhead](docs/ceiling.jpg) |
 | ![A page of Hale's notebook](docs/evidence.jpg) | ![On a phone](docs/phone.jpg) |
-| ![Screamers and prop guns, as Studio shows them](docs/shop.jpg) | |
+| ![Screamers and prop guns, as Studio shows them](docs/shop.jpg) | ![The lobby, bay 2 leaving](docs/lobby.jpg) |
 
 These pictures are the game's real rooms, creatures and interface, drawn by a stand-in renderer.
 Roblox's own lighting, shadows and particles will look different.
@@ -31,7 +31,7 @@ feels. Before publishing, play it in Studio and check:
       `src/shared/Config/Sounds.luau`.
 - [ ] **A real phone**: frame rate, and the thumb buttons beside Roblox's own jump button.
 - [ ] **A gamepad**, from the menu to the end of a chapter.
-- [ ] **Two players** (Test > Clients and Servers): starting a crew, a two-person puzzle, one of
+- [ ] **Two players** (Test > Clients and Servers): getting on the same bus, starting a crew, a two-person puzzle, one of
       you leaving and coming back.
 - [ ] **A prank and a shot between two players**: that the screamer lands, the gun is loud enough but
       not painful, and turning pranks off silences both.
@@ -87,6 +87,23 @@ The rules, all enforced by the server and covered by tests:
 Press **H** (gamepad: right on the D-pad; phone: PRANKS) to use them. **Click**, R2 or FIRE to
 shoot, **G** to put the gun away.
 
+## The lobby
+
+**Blackwater Halt**, a night-bus station beside the campfire, on the way to the station gate. *Enter the
+lobby* on the title screen puts you in it, and everyone comes back to it after a chapter.
+
+- **Four buses.** Walking onto one starts a crew or joins the one waiting there; walking off leaves it.
+  The first on board picks the chapter and challenges at the machine by the driver, and can keep others
+  out with the button by the door. The doors come down, and five seconds later you're there.
+- **The departures board** shows every bus, who is on it and how many are underground.
+- **Information** lists all crews, including ones already underground that you can join.
+- **Lost Property** sells the screamers and prop guns.
+- **The Archive** has your evidence pinned up, your endings framed, keepsakes to wear, and the quickest
+  times for each chapter.
+- A photo booth, a telephone that sometimes rings, and a sign saying when the Night Shift opens.
+
+The title screen still does all of this without walking anywhere. Nothing hunts you here.
+
 ## The game
 
 | | Chapter | What is new there |
@@ -133,6 +150,7 @@ only ever wanted to warn people), Ruth Okafor (the Crawler), Danny Voss (the Mim
   checkpoints; `Director.luau` paces the scares; `Nav.luau` finds routes for the creatures.
 - `src/server/Run/Monsters`: how each creature thinks. `src/client/World/Bodies.luau`: how it looks and moves.
 - `src/server/Chapters`: the places and the story, one file each.
+- `src/server/World/Lobby.luau` is the lobby; `src/server/Services/Halt.luau` runs its buses and boards.
 - `src/server/Services`: saves, crews, boards, purchases and pranks.
 - `src/client`: camera, torch, lights, sound, scares and interface.
 - `src/shared/Config`: chapters, evidence, achievements and sounds.
@@ -149,7 +167,7 @@ Effects and APM Music). `python3 tools/check_sounds.py` asks Roblox whether each
 
 ## Tests
 
-`lune run tests/run` (with [Lune](https://github.com/lune-org/lune)) takes about 20 seconds. Add part
+`lune run tests/run` (with [Lune](https://github.com/lune-org/lune)) takes under a minute. Add part
 of a name to run only some, such as `lune run tests/run crawler`. Bots play every chapter and
 reach every ending, meet every creature, join, leave and come back, prank each other, buy things, try to cheat, and open every
 screen from a small phone to a television.

@@ -543,6 +543,14 @@ methods.Instance = {
 		return isA(data(self).class, class)
 	end,
 	FindFirstChild = find,
+	FindFirstChildWhichIsA = function(self, class, deep)
+		for _, child in if deep then self:GetDescendants() else self:GetChildren() do
+			if child:IsA(class) then
+				return child
+			end
+		end
+		return nil
+	end,
 	FindFirstChildOfClass = function(self, class)
 		for _, child in data(self).children do
 			if data(child).class == class then

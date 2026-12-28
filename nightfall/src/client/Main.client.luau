@@ -25,6 +25,7 @@ local Scenery = require(World.Scenery)
 local Interact = require(World.Interact)
 local Names = require(World.Names)
 local Guns = require(World.Guns)
+local Halt = require(World.Halt)
 local Scares = require(World.Scares)
 
 for _, name in { "PlayerList", "Health", "Backpack", "EmotesMenu" } do
@@ -48,15 +49,16 @@ Feel.start()
 Panels.start()
 Scares.start()
 Guns.start()
+Halt.start()
 Shop.start()
 Scenes.start()
 Menu.start()
 
-local function home()
+-- The title the first time; after a night down there, straight back into the lobby.
+local function home(title: boolean)
 	Scenery.era("now")
 	Scenery.mood("layby", 0)
-	Audio.bed("menu")
-	State.set("menu", true)
+	State.set("menu", title)
 	Hud.black(0, 1.5)
 end
 
@@ -87,7 +89,7 @@ Net.event("Run").OnClientEvent:Connect(function(info)
 		end
 		if State.run == nil then
 			Scenes.stop()
-			home()
+			home(false)
 		end
 	end
 end)
@@ -113,5 +115,5 @@ while not State.profile do
 	task.wait(0.05)
 end
 if not State.run then
-	home()
+	home(true)
 end

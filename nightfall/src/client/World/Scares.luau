@@ -542,6 +542,30 @@ local tricks: { [string]: (any) -> () } = {
 }
 Scares.tricks = tricks
 
+-- Three pictures. It's the third one you'll want to keep.
+function kinds.booth()
+	local ids = {}
+	for id in tricks do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	Hud.say("", "Look straight ahead. Keep still.", 2.4)
+	task.wait(1.8)
+	for i = 1, 3 do
+		if not State.free() then
+			return
+		end
+		Audio.play("shutter_snap", nil, { volume = 1.2 })
+		if State.settings.flashes then
+			Scenery.pulse(-0.3, 0.5, 0.7)
+		end
+		task.wait(if i == 3 then 0.5 else 1)
+	end
+	kinds.prank({ id = ids[math.random(1, #ids)] })
+	task.wait(1.6)
+	Hud.toast("PHOTOGRAPHS", "Do that to a friend: ask at Lost Property.")
+end
+
 -- `by` is nil when you're only trying it on yourself.
 function kinds.prank(data)
 	local trick: any = tricks[data.id]
