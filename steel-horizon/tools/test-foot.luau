@@ -54,6 +54,28 @@ E.game:GetService("ReplicatedStorage").Net.Event.OnClientEvent:Connect(function(
 	events[op] = (events[op] or 0) + 1
 end)
 
+-- whoever shoots must still see: how big and how bright is what appears near the eye?
+local Fx = client.require("src/client/Fx")
+local blind, shots = 0, 0
+do
+	local burst, flash = Fx.burst, Fx.flash
+	local tight = { gunflash = true }
+	function Fx.burst(kind, cf, scale, amount)
+		local eye = E.workspace.CurrentCamera.CFrame
+		local ahead = eye:PointToObjectSpace(cf.Position)
+		if ahead.Z < 1 and ahead.Magnitude < 9 then
+			shots += 1
+			blind += if tight[kind] then 0 else 1
+		end
+		return burst(kind, cf, scale, amount)
+	end
+	function Fx.flash(pos, ...)
+		if (E.workspace.CurrentCamera.CFrame.Position - pos).Magnitude < 9 then
+			blind += 1
+		end
+		return flash(pos, ...)
+	end
+end
 for _, id in Defs.KITS do
 	local kit = Defs[id]
 	local notes = {}
@@ -99,6 +121,19 @@ for _, id in Defs.KITS do
 	check(id, #notes == 0, table.concat(notes, "; "))
 	Action:FireServer("Redeploy")
 	run(3.2)
+end
+check("no shot flashes the shooter", blind == 0 and shots > 100, blind .. " of " .. shots)
+do -- and the glint itself stays small and dim
+	local widest, brightest = 0, 0
+	for _, o in E.workspace:GetDescendants() do
+		if o:IsA("ParticleEmitter") and o.Parent.Name == "gunflash" then
+			for _, k in o.Size.Keypoints do
+				widest = math.max(widest, k.Value)
+			end
+			brightest = math.max(brightest, o.Brightness)
+		end
+	end
+	check("the glint is small and dim", widest > 0 and widest < 1 and brightest < 2, widest .. " studs, " .. brightest)
 end
 check("smoke clouds and explosions were seen", (events.SmokeCloud or 0) >= #Defs.KITS - 1 and (events.Explosion or 0) >= #Defs.KITS - 1, `{events.SmokeCloud} / {events.Explosion}`)
 

@@ -1,8 +1,9 @@
 --!strict
 -- Which nation built what, how good it is, and what it costs.
 --
--- Tier I is free for everybody. Tiers II to V are unlocked with credits earned by playing,
--- or bought with Robux. Nothing is Robux-only, and there are no random boxes.
+-- One simple vehicle of every class and one soldier kit are free (Shop.STARTER), so that
+-- everybody can play. All the rest is unlocked with credits earned by playing, or bought with
+-- Robux. Nothing is Robux-only, and there are no random boxes.
 --
 -- TO SELL FOR ROBUX nothing has to be typed in here. Create developer products with the
 -- names in Shop.ITEMS on create.roblox.com (README, "Robux shop") and the game finds them
@@ -10,12 +11,15 @@
 local Shop = {}
 
 Shop.TIERS = {
-	{ name = "I", price = 0, product = 0, robux = 0 },
+	{ name = "I", price = 800, product = 0, robux = 25 },
 	{ name = "II", price = 2000, product = 0, robux = 49 },
 	{ name = "III", price = 6000, product = 0, robux = 99 },
 	{ name = "IV", price = 14000, product = 0, robux = 179 },
 	{ name = "V", price = 30000, product = 0, robux = 299 },
 } :: { { name: string, price: number, product: number, robux: number } }
+
+-- what a new player starts with: one of each class
+Shop.STARTER = { ["MiG-15"] = true, ["UH-1"] = true, ["T-55A"] = true, ["BMP-1"] = true, ["BTR-60"] = true, ["UAZ-469"] = true, PBR = true, Rifleman = true } :: { [string]: boolean }
 
 -- credit packs (developer products)
 Shop.PACKS = {
@@ -33,7 +37,7 @@ Shop.PASSES = {
 -- Everything that is for sale. key: how the game calls it; name: what the product has to be
 -- called on Roblox (capitals, spaces and commas do not matter); robux: the suggested price.
 Shop.ITEMS = {} :: { { key: string, name: string, robux: number, product: number, pass: number } }
-for i = 2, #Shop.TIERS do
+for i = 1, #Shop.TIERS do
 	local t = Shop.TIERS[i]
 	table.insert(Shop.ITEMS, { key = "tier" .. i, name = "Tier " .. t.name .. " vehicle", robux = t.robux, product = t.product, pass = 0 })
 end
@@ -45,7 +49,7 @@ for _, p in Shop.PASSES do
 end
 
 -- earning
-Shop.START = 1000 -- first-time players can nearly afford a tier II straight away
+Shop.START = 1000 -- enough for a first tier I vehicle straight away
 Shop.CREDITS_PER_POINT = 1 -- score from kills, sectors and flags turns into credits
 Shop.WIN, Shop.LOSS = 600, 300 -- when a battle ends
 Shop.MINUTE = 25 -- for every minute spent fighting

@@ -108,10 +108,24 @@ local walkerBody = walker.Character.PrimaryPart
 for _, g in gates do
 	g.Touched:Fire(walkerBody)
 end
+run(2)
+check("the gates stay shut until a mode is chosen", walker:GetAttribute("Side") == nil)
+local modeNow = Match.mode.id
+op(walker, "Mode", "ORDER")
+op(walker, "Mode", {})
+op(walker, "Mode", 0 / 0)
+check("nonsense is not a mode", walker:GetAttribute("ModePick") == nil)
+op(walker, "Mode", if modeNow == "TankBattle" then "Conquest" else "TankBattle")
+run(2)
+check("one player does not end a battle that others are in", Match.mode.id == modeNow and walker:GetAttribute("ModePick") ~= nil, Match.mode.id)
+for _, g in gates do
+	g.Touched:Fire(walkerBody)
+end
 run(0.2)
 check("walking through a gate joins a team", walker:GetAttribute("Side") ~= nil and not walker:GetAttribute("Lobby"))
 op(walker, "Lobby")
 run(1)
+check("and has to choose a mode again there", walker:GetAttribute("ModePick") == nil)
 check("and you can go back to the lobby", walker:GetAttribute("Side") == nil and walker:GetAttribute("Lobby") == true and walker.Character ~= nil)
 E.leave(walker)
 -- a whole side walks out
@@ -157,6 +171,52 @@ end
 run(0.5)
 check("everyone gone", count("Sokol") + count("Volk") == 0)
 
+-- choosing the mode ---------------------------------------------------------------------------
+do
+	local match = Match.folder
+	local function until_(limit, f)
+		local t0 = E.now
+		while not f() and E.now - t0 < limit do
+			E.step(1 / 30)
+		end
+		return f()
+	end
+	local a = join(30)
+	run(1)
+	op(a, "Mode", "TankBattle")
+	check("alone in the lobby: the chosen mode starts at once", until_(60, function()
+		return Match.mode.id == "TankBattle" and Match.live
+	end), Match.mode.id)
+	local map = Match.mapId
+	op(a, "Mode", "CTF")
+	run(2)
+	check("a change of mind on an untouched field keeps the theatre", Match.mode.id == "CTF" and Match.mapId == (if table.find(Match.mode.maps, map) then map else Match.mapId) and Match.live, Match.mapId)
+	op(a, "Team", "Volk")
+	run(0.5)
+	op(a, "Spawn", "infantry")
+	run(1)
+	check("and one can play it", a:GetAttribute("Alive") == true and a:GetAttribute("Side") == "Volk")
+	op(a, "Mode", "Conquest")
+	check("no choosing from the battlefield", a:GetAttribute("ModePick") == "CTF")
+	local c, d2 = join(31), join(32)
+	run(1)
+	op(c, "Mode", "Conquest")
+	run(3)
+	check("one of two is not a majority", Match.mode.id == "CTF" and match:GetAttribute("PickConquest") == 1)
+	op(d2, "Mode", "Conquest")
+	run(4)
+	check("two of three are, but the fighters get a warning", Match.mode.id == "CTF" and match:GetAttribute("NextMode") == "Conquest")
+	check("then the battle changes", until_(60, function()
+		return Match.mode.id == "Conquest" and Match.live
+	end), Match.mode.id)
+	run(3)
+	check("and stays", Match.mode.id == "Conquest" and match:GetAttribute("NextMode") == nil)
+	for _, p in { a, c, d2 } do
+		E.leave(p)
+	end
+	run(1)
+end
+
 -- unlocks -------------------------------------------------------------------------------------
 local b = join(20)
 run(1)
@@ -185,18 +245,25 @@ op(b, "Spawn", "MiG-21bis")
 run(0.5)
 local rec = Vehicles.byPlayer[b]
 check("unlocked jet deploys", rec and rec.type == "MiG-21bis")
-for _, id in { "MiG-15", "F-5E", "J-7E", "UH-1", "Bo-105", "Mi-8", "T-34-85", "T-55A", "Type59", "BMP-1", "BTR-60", "HMMWV", "Wolf", "UAZ-469" } do
+for id in Shop.STARTER do
 	check("free: " .. id, Profile.owns(b, id))
+end
+for _, id in { "F-5E", "Mi-8", "T-34-85", "HMMWV", "Grif", "GI", "Sapper" } do
+	check("has to be unlocked: " .. id, not Profile.owns(b, id) and Shop.price(Defs[id]) > 0)
 end
 local classes = {}
 for _, id in Defs.ORDER do
 	local d = Defs[id]
 	assert(d.nation and d.tier and Shop.NATION_NAME[d.nation], id)
-	if d.tier == 1 then
-		classes[d.class] = true
+	if Profile.owns(b, id) and id ~= "MiG-21bis" then
+		classes[d.class] = (classes[d.class] or 0) + 1
 	end
 end
-check("every class has something free", classes.jet and classes.heli and classes.tank and classes.ifv and classes.apc and classes.car)
+local one = true
+for _, class in { "jet", "heli", "tank", "ifv", "apc", "car", "boat" } do
+	one = one and classes[class] == 1
+end
+check("exactly one of every class is free", one)
 
 -- Robux -----------------------------------------------------------------------------------------
 local Decision = server.require("src/server/Profile").receipt

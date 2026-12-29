@@ -429,8 +429,9 @@ Controls.on("Enter", function(d)
 	end
 end)
 
+local heldAt = Armoury.HIP.long -- where the weapon was drawn last, seen from the eye
 local function shoot(w, cam: CFrame)
-	local muzzle = cam * CFrame.new(0.35 * (1 - ads), -0.3 * (1 - ads) - 0.1, -2.6)
+	local muzzle = cam * heldAt * CFrame.new(0, 0.036, (Armoury.BARREL[arm()] or -0.6) * 3 - 0.15)
 	if w.kind == "missile" then
 		Net.Action:FireServer("Launch", slot, cam.Position, cam.LookVector, state.target and state.target.id)
 		state.lock = 0
@@ -443,11 +444,12 @@ local function shoot(w, cam: CFrame)
 		end
 	end
 	local tube = w.hold == "tube"
-	Fx.burst("muzzle", Fx.facing(muzzle.Position, cam.LookVector), if tube then 0.9 else 0.4, 0.5)
-	if tube then -- backblast
-		Fx.burst("muzzle", Fx.facing(cam.Position - cam.LookVector * 4, -cam.LookVector), 1.4, 1)
+	if ads < 0.6 then -- nothing between the sights and the target
+		Fx.fire(w, muzzle.Position, cam.LookVector)
 	end
-	Fx.flash(muzzle.Position, 14, rgb(255, 200, 120), 0.05, 6)
+	if tube then -- backblast, behind the shooter
+		Fx.burst("launch", Fx.facing(cam.Position - cam.LookVector * 7, -cam.LookVector), 1, 0.6)
+	end
 	Audio.gun(w.sound, cam.Position, if tube then 1.2 elseif w.kick > 2 then 1 else 0.8, w.pitch or 0.8)
 	kick = math.min(kick + 0.32 * w.kick, 1.8)
 	state.bloom = math.min(state.bloom + 0.12 * w.kick, 1)
@@ -624,15 +626,13 @@ function I.render(dt: number)
 	local dip = if reloadT > 0 then math.sin(math.clamp(1 - reloadT / w.reload, 0, 1) * math.pi) else 0
 	dip = math.max(dip, drawT, if busy and not tossing then 1 - (os.clock() - throwAt - 0.3) / 0.45 else 0)
 	local tube, pistol = w.hold == "tube", w.hold == "pistol"
-	local hip = if tube then Vector3.new(0.55, -0.42, -1.6) elseif pistol then Vector3.new(0.42, -0.46, -1.75) else Vector3.new(0.62, -0.66, -1.95)
-	if slot == HAMMER then
-		hip = Vector3.new(0.72, -0.95, -1.7)
-	end
+	local carry = Armoury.HIP[if slot == HAMMER then "hammer" elseif tube then "tube" elseif pistol then "pistol" else "long"]
+	local hip = carry.Position
 	local sight = (Armoury.SIGHT[arm()] or 0.074) * 3
 	local eye = if tube then Vector3.new((Armoury.SIDE[arm()] or 0) * 3, -sight, -1.1) elseif pistol then Vector3.new(0, -sight - 0.01, -1.6) else Vector3.new(0, -sight, -1.35)
 	local run = if sprint and not tossing then 1 else 0
 	local pos = hip:Lerp(eye, ads) + Vector3.new(-sway.X, sway.Y - dip * 0.5, kick * 0.13) + bob * 0.5
-	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4)
+	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4) * CFrame.identity:Lerp(carry.Rotation, 1 - ads)
 	if tossing then
 		local a = (os.clock() - throwAt) / 0.3
 		off = CFrame.new(0.5 - a * 0.2, -0.75 + a * 0.95, -1.5 + math.sin(a * math.pi) * 0.7) * CFrame.Angles(-a * 1.2, 0, 0.3)
@@ -642,6 +642,7 @@ function I.render(dt: number)
 		local a = if blow < 0.3 then blow / 0.3 * 0.5 elseif blow < 0.5 then 0.5 - (blow - 0.3) / 0.2 * 1.9 else -1.4 * (1 - (blow - 0.5) / 0.5)
 		off *= CFrame.new(-0.2 * math.sin(blow * math.pi), 0.25 * math.sin(blow * math.pi), 0) * CFrame.Angles(a, 0, 0.12)
 	end
+	heldAt = off
 	for _, p in heldParts do
 		p.part.CFrame = cam * off * p.offset
 		p.part.LocalTransparencyModifier = if state.scoped or (p.node == "round" and state.mag <= 0) then 1 else 0

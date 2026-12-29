@@ -764,6 +764,32 @@ function S.cottage(tint, snow)
 	return st.box("deco", 0, 4, d / 2 + 0.2, 4.4, 7.4, 0.8, "Wood", { 104, 72, 48 }).box("deco", w * 0.28, h + 7, 2.6, 2.6, 6, 2.6, "Brick", { 168, 92, 72 })
 end
 
+-- One house of a terrace: narrow, two or three storeys, built to stand wall to wall. The window
+-- strips run through to both fronts and the bands between the storeys are the floors inside.
+function S.rowhouse(storeys, tint, arid, snow)
+	local st = new("Row house", 1)
+	local c = if arid then ({ { 226, 186, 130 }, { 236, 206, 158 }, { 214, 164, 112 }, { 240, 222, 190 } })[tint % 4 + 1] else ({ { 236, 206, 140 }, { 206, 104, 84 }, { 150, 190, 206 }, { 238, 234, 222 }, { 150, 186, 130 }, { 226, 160, 130 }, { 196, 176, 214 }, { 240, 188, 96 } })[tint % 8 + 1]
+	local trim = if tint % 3 == 0 then { 250, 246, 236 } else { c[1] - 34, c[2] - 32, c[3] - 28 }
+	local w, d, fh = 19.4, 17, 9.4
+	local h = storeys * fh
+	st.box("slab", 0, -4.4, 0, w, 10, d + 0.8, "Cobblestone", { 150, 146, 142 })
+	for q = -1, 1, 2 do
+		st.box("wall", 0, h / 2, q * (d / 2 - 0.4), w, h, 0.8, "Concrete", c).box("wall", q * (w / 2 - 0.4), h / 2, 0, 0.8, h, d - 1.6, "Concrete", c)
+		st.box("glass", q * 5, h / 2 + 1.2, 0, 3.8, h - 5.4, d + 0.5, "Glass", GLASS)
+	end
+	for f = 1, storeys - 1 do
+		st.box("deco", 0, f * fh, 0, w - 0.1, 2.6, d + 0.9, "Concrete", trim)
+	end
+	st.box("deco", 0, 3.9, d / 2 + 0.15, 4, 7.2, 0.7, "Wood", ({ { 104, 72, 48 }, { 60, 110, 150 }, { 150, 50, 44 }, { 60, 120, 80 } })[tint % 4 + 1])
+	if arid or tint % 5 == 0 then
+		return st.box("roof", 0, h + 0.8, 0, w, 1.6, d + 1.2, "Concrete", trim).box("deco", 4.6, h + 3, -3, 5, 3, 5, "Concrete", c)
+	end
+	for q = -1, 1, 2 do
+		st.box("roof", 0, h + 3.4, q * (d / 4 + 0.3), w, 6.8, d / 2 + 0.8, "Slate", if snow then WHITE_ROOF else ROOF[(tint // 3) % #ROOF + 1], 1, { 0, if q == 1 then 180 else 0, 0 }, "Wedge")
+	end
+	return st.box("deco", -w / 2 + 2, h + 6.4, 2.4, 2.4, 5, 2.4, "Brick", { 168, 92, 72 })
+end
+
 -- desert house: flat roof with a parapet and a room on top
 function S.adobe(tint)
 	local st = new("Adobe house", 1.3)

@@ -1,18 +1,31 @@
 --!nonstrict
--- Environmental destruction: panels, windows, floors that pancake when their walls go,
--- fuel tanks that cook off, felled trees and shell craters. Debris itself is simulated
--- on clients; the server only decides what broke.
+--!native
+-- Environmental destruction. A wall is one part until something hits it; then it is cut into
+-- small blocks, the blocks inside the hole fly off and the rest is joined up again into as few
+-- parts as possible. What no longer rests on anything falls, and a storey that has lost most of
+-- its walls brings down everything above it. Also windows, fuel tanks that cook off, felled
+-- trees and shell craters. The flying pieces are simulated on clients; the server only decides
+-- what broke.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net)
 local World = require(Shared.World.World)
 local Builder = require(script.Parent.MapBuilder)
+local floor, max, min, clamp, abs = math.floor, math.max, math.min, math.clamp, math.abs
+local V3, CF = Vector3.new, CFrame.new
 local D = {}
 
+local CELL = 1.6 -- edge of a block, in studs
+local MANY, LIMIT = 2500, 5000 -- extra parts on the map from which blocks get coarser, and from which nothing is cut any more
+local WHOLE = { glass = true, lamp = true, fuel = true } -- breaks as one thing
+
 D.felled = {} -- [tree id] = true
+D.touched = false -- has anything been damaged since the theatre was built
+D.pieces = 0 -- parts made by cutting, less those destroyed since
 local broken = {}
 local felledQueue = {}
 local chunkCache = {}
+local shaken = {} -- [building] = when to see what still stands
 local craters = 0
 D.onFuel = nil
 
@@ -21,28 +34,327 @@ function D.reset()
 	table.clear(broken)
 	table.clear(felledQueue)
 	table.clear(chunkCache)
+	table.clear(shaken)
 	craters = 0
+	D.pieces = 0
+	D.touched = false
 end
 
-local function queueDebris(part, force)
+local function bulk(size: Vector3): number
+	return size.X * size.Y * size.Z
+end
+local function debris(cf: CFrame, size: Vector3, part, force)
 	if #broken < 90 then
 		local c = part.Color
-		table.insert(broken, { part.CFrame, part.Size, Color3.new(c.R, c.G, c.B), part.Material.Name, force })
+		table.insert(broken, { cf, size, Color3.new(c.R, c.G, c.B), part.Material.Name, force })
 	end
 end
 
-local function remove(part, info, force)
-	Builder.parts[part] = nil
+-- what stands on what ---------------------------------------------------------------------------
+-- every part of a building as a box in the building's own axes
+local function boxes(b)
+	local inv = b.cf:Inverse()
+	local list = {}
+	for _, fl in b.floors do
+		for part in fl.parts do
+			local cf = inv * part.CFrame
+			local h, r, u, l, p = part.Size / 2, cf.RightVector, cf.UpVector, cf.LookVector, cf.Position
+			table.insert(list, {
+				part = part, x = p.X, y = p.Y, z = p.Z,
+				hx = abs(r.X) * h.X + abs(u.X) * h.Y + abs(l.X) * h.Z,
+				hy = abs(r.Y) * h.X + abs(u.Y) * h.Y + abs(l.Y) * h.Z,
+				hz = abs(r.Z) * h.X + abs(u.Z) * h.Y + abs(l.Z) * h.Z,
+			})
+		end
+	end
+	return list
+end
+-- the ones with nothing under them: not joined to the foundations through other parts
+local function hanging(b)
+	local open, rest = {}, {}
+	local list = boxes(b)
+	if not b.low then
+		b.low = 1e9
+		for _, e in list do
+			b.low = min(b.low, e.y - e.hy)
+		end
+	end
+	for _, e in list do
+		local kind = Builder.parts[e.part].kind
+		e.bears = kind ~= "glass" and kind ~= "lamp"
+		table.insert(if e.y - e.hy < b.low + 1.5 or kind == "solid" then open else rest, e)
+	end
+	while #open > 0 and #rest > 0 do
+		local e = table.remove(open)
+		if e.bears then
+			for i = #rest, 1, -1 do
+				local o = rest[i]
+				if abs(o.x - e.x) < o.hx + e.hx + 0.35 and abs(o.y - e.y) < o.hy + e.hy + 0.35 and abs(o.z - e.z) < o.hz + e.hz + 0.35 then
+					table.insert(open, o)
+					rest[i] = rest[#rest]
+					rest[#rest] = nil
+				end
+			end
+		end
+	end
+	return rest
+end
+-- before the first scratch: remember what never rested on anything (awnings, lettering)
+local function touch(b)
+	if b.built then
+		return
+	end
+	if not b.loose then
+		b.loose = {}
+		for _, e in hanging(b) do
+			b.loose[e.part] = true
+		end
+	end
+	shaken[b] = shaken[b] or os.clock() + 0.12
+	D.touched = true
+end
+
+local function remove(part, info, force, quiet: boolean?)
 	local b = info.building
+	touch(b)
+	Builder.parts[part] = nil
 	local fl = b.floors[info.floor]
 	fl.parts[part] = nil
-	queueDebris(part, force)
-	part:Destroy()
+	if not quiet then
+		debris(part.CFrame, part.Size, part, force)
+	end
+	if info.piece then
+		D.pieces -= 1
+	end
 	if info.kind == "wall" then
-		fl.alive -= 1
+		fl.alive -= bulk(part.Size)
 	end
 	if info.kind == "fuel" and D.onFuel then
 		task.delay(0.12, D.onFuel, part.Position)
+	end
+	part:Destroy()
+end
+
+-- cutting -----------------------------------------------------------------------------------------
+-- a part takes the place of (some of) another one
+local function piece(from, info, class: string, size: Vector3, cf: CFrame)
+	local p = Instance.new(class)
+	p.Name, p.Anchored, p.Size, p.CFrame = from.Name, true, size, cf
+	p.Material, p.Color, p.CollisionGroup = from.Material, from.Color, from.CollisionGroup
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.CastShadow = from.CastShadow and size.Magnitude > 5
+	local b = info.building
+	local fl = b.floors[info.floor]
+	local new = { kind = info.kind, hp = info.full * 0.7, full = info.full, floor = info.floor, building = b, form = if class == "WedgePart" then "Wedge" else nil, piece = true }
+	Builder.parts[p] = new
+	fl.parts[p] = true
+	if info.kind == "wall" then
+		fl.alive += bulk(size)
+	end
+	if b.loose and b.loose[from] then
+		b.loose[p] = true
+	end
+	D.pieces += 1
+	p.Parent = b.model
+	return p, new
+end
+
+-- can this part be cut up at all?
+local function soft(part, info): boolean
+	return not WHOLE[info.kind] and not info.sign and not info.building.built and (info.form == nil or info.form == "Wedge")
+end
+
+-- town houses and towers are drawn as solid blocks; behind the front there are rooms
+local function hollow(part, info)
+	local s = part.Size
+	if info.form or info.piece or info.kind == "slab" or info.kind == "roof" or min(s.X, s.Y, s.Z) < 5.5 or part.CFrame.UpVector.Y < 0.95 then
+		return nil
+	end
+	local out = {}
+	local t = 1.2
+	local cf = part.CFrame
+	for q = -1, 1, 2 do
+		local a, ai = piece(part, info, "Part", V3(s.X, s.Y, t), cf * CF(0, 0, q * (s.Z - t) / 2))
+		local c, ci = piece(part, info, "Part", V3(t, s.Y, s.Z - t * 2), cf * CF(q * (s.X - t) / 2, 0, 0))
+		ai.hp, ai.full, ci.hp, ci.full = ai.hp * 0.5, ai.full * 0.5, ci.hp * 0.5, ci.full * 0.5 -- mostly windows
+		table.insert(out, { a, ai })
+		table.insert(out, { c, ci })
+	end
+	local fl = info.building.floors[info.floor]
+	if info.kind == "wall" then -- the storey is judged by these walls from now on
+		local shell = 0
+		for _, e in out do
+			shell += bulk(e[1].Size)
+		end
+		fl.total += shell - bulk(s)
+	end
+	remove(part, info, nil, true)
+	return out
+end
+
+-- Takes the blocks for which gone(world position) is true out of a part. Returns how many went.
+-- at: this point is hit in any case, however small the hole.
+local function cut(part, info, gone, force: Vector3, at: Vector3?): number
+	if not soft(part, info) then
+		remove(part, info, force)
+		return 1
+	end
+	touch(info.building)
+	local shell = hollow(part, info)
+	if shell then
+		local n = 0
+		local best, near = nil, 1e9
+		for _, e in shell do
+			if at then
+				local q, h = e[1].CFrame:PointToObjectSpace(at), e[1].Size / 2
+				local d = V3(max(abs(q.X) - h.X, 0), max(abs(q.Y) - h.Y, 0), max(abs(q.Z) - h.Z, 0)).Magnitude
+				if d < near then
+					best, near = e, d
+				end
+			end
+		end
+		for _, e in shell do
+			n += cut(e[1], e[2], gone, force, if e == best then at else nil)
+		end
+		return n
+	end
+	local size, cf = part.Size, part.CFrame
+	local wedge = info.form == "Wedge"
+	local cell = if D.pieces > MANY then CELL * 1.6 else CELL
+	while bulk(V3(max(size.X, cell), max(size.Y, cell), max(size.Z, cell))) / cell ^ 3 > 3000 do
+		cell *= 1.3
+	end
+	local nx, ny, nz = max(1, floor(size.X / cell + 0.5)), max(1, floor(size.Y / cell + 0.5)), max(1, floor(size.Z / cell + 0.5))
+	local sx, sy, sz = size.X / nx, size.Y / ny, size.Z / nz
+	local n = nx * ny * nz
+	if n == 1 or D.pieces > LIMIT then
+		if n == 1 or gone(cf.Position) or at then
+			remove(part, info, force)
+			return n
+		end
+		return 0
+	end
+	-- under a sloping roof there is a loft: only the tiles count
+	local function there(j, k): boolean
+		return not wedge or (j + 0.5) / ny <= (k + 0.75) / nz
+	end
+	local keep = table.create(n, true)
+	local struck = {}
+	local count, solid = 0, 0
+	local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9)
+	local ai = -1
+	if at then
+		local q = cf:PointToObjectSpace(at)
+		local i, j, k = clamp(floor((q.X / size.X + 0.5) * nx), 0, nx - 1), clamp(floor((q.Y / size.Y + 0.5) * ny), 0, ny - 1), clamp(floor((q.Z / size.Z + 0.5) * nz), 0, nz - 1)
+		while not there(j, k) and j > 0 do
+			j -= 1
+		end
+		ai = i + nx * (j + ny * k)
+	end
+	for k = 0, nz - 1 do
+		for j = 0, ny - 1 do
+			for i = 0, nx - 1 do
+				local c = i + nx * (j + ny * k)
+				if not there(j, k) then
+					keep[c + 1] = false
+				else
+					solid += 1
+					local l = V3((i + 0.5) * sx - size.X / 2, (j + 0.5) * sy - size.Y / 2, (k + 0.5) * sz - size.Z / 2)
+					if c == ai or gone(cf * l) then
+						keep[c + 1] = false
+						struck[i] = true
+						count += 1
+						lo, hi = lo:Min(l), hi:Max(l)
+					end
+				end
+			end
+		end
+	end
+	if count == 0 then
+		return 0
+	end
+	local cube = V3(sx, sy, sz)
+	debris(cf * CF((lo + hi) / 2), hi - lo + cube, part, force)
+	if count < solid then
+		if wedge then
+			local i = 0
+			while i < nx do -- slices that were not hit stay the wedges they are
+				local e = i
+				while e < nx and not struck[e] do
+					e += 1
+				end
+				if e > i then
+					piece(part, info, "WedgePart", V3((e - i) * sx, size.Y, size.Z), cf * CF((i + e) / 2 * sx - size.X / 2, 0, 0))
+					for c = i, e - 1 do
+						for r = 0, ny * nz - 1 do
+							keep[c + nx * r + 1] = false
+						end
+					end
+				end
+				i = max(e, i + 1)
+			end
+			for k = 0, nz - 1 do
+				for j = 0, ny - 1 do
+					if there(j + 1, k) and j + 1 < ny then
+						for q = 0, nx - 1 do
+							keep[q + nx * (j + ny * k) + 1] = false
+						end
+					end
+				end
+			end
+		end
+		-- what is left, in boxes as large as they will go
+		for k = 0, nz - 1 do
+			for j = 0, ny - 1 do
+				for i = 0, nx - 1 do
+					if keep[i + nx * (j + ny * k) + 1] then
+						local i1, j1, k1 = i, j, k
+						while i1 + 1 < nx and keep[i1 + 1 + nx * (j + ny * k) + 1] do
+							i1 += 1
+						end
+						local function row(jj, kk)
+							for q = i, i1 do
+								if not keep[q + nx * (jj + ny * kk) + 1] then
+									return false
+								end
+							end
+							return true
+						end
+						while j1 + 1 < ny and row(j1 + 1, k) do
+							j1 += 1
+						end
+						local function layer(kk)
+							for q = j, j1 do
+								if not row(q, kk) then
+									return false
+								end
+							end
+							return true
+						end
+						while k1 + 1 < nz and layer(k1 + 1) do
+							k1 += 1
+						end
+						for c = k, k1 do
+							for r = j, j1 do
+								for q = i, i1 do
+									keep[q + nx * (r + ny * c) + 1] = false
+								end
+							end
+						end
+						piece(part, info, "Part", V3((i1 - i + 1) * sx, (j1 - j + 1) * sy, (k1 - k + 1) * sz), cf * CF((i + i1 + 1) / 2 * sx - size.X / 2, (j + j1 + 1) / 2 * sy - size.Y / 2, (k + k1 + 1) / 2 * sz - size.Z / 2))
+					end
+				end
+			end
+		end
+	end
+	remove(part, info, nil, true)
+	return count
+end
+
+-- a round hole with a ragged edge
+local function ball(pos: Vector3, r: number)
+	return function(p: Vector3): boolean
+		return (p - pos).Magnitude < r * (0.84 + math.random() * 0.32)
 	end
 end
 
@@ -59,8 +371,17 @@ function D.collapse(b, from: number)
 			for part in table.clone(fl.parts) do
 				local info = Builder.parts[part]
 				if info and info.kind ~= "solid" then
-					n += 1
-					remove(part, info, Vector3.new(math.random(-6, 6), -8, math.random(-6, 6)))
+					local force = V3(math.random(-6, 6), -8, math.random(-6, 6))
+					local y = part.Position.Y - part.Size.Y / 2 - b.position.Y
+					if b.built or f > 1 or y > 3 or not soft(part, info) then
+						n += 1
+						remove(part, info, force)
+					elseif info.kind ~= "slab" then -- jagged stumps stay where the walls were
+						n += 1
+						cut(part, info, function(p)
+							return p.Y > b.position.Y + 1 + math.random() * 4.5
+						end, force)
+					end
 				end
 			end
 			if n > 0 then
@@ -70,7 +391,16 @@ function D.collapse(b, from: number)
 	end)
 end
 
-function D.hit(part, damage: number, force: Vector3?): boolean
+local function judge(b, f: number)
+	local fl = b.floors[f]
+	if fl.total > 0 and fl.alive / fl.total < 0.46 then
+		D.collapse(b, f)
+	end
+end
+
+-- One blow at a point. Small arms wear a part down and then knock a small hole into it.
+-- Without a point the whole part goes. Returns whether anything broke.
+function D.hit(part, damage: number, force: Vector3?, at: Vector3?): boolean
 	local info = Builder.parts[part]
 	if not info or info.kind == "solid" then
 		return false
@@ -79,32 +409,77 @@ function D.hit(part, damage: number, force: Vector3?): boolean
 	if info.hp > 0 then
 		return false
 	end
-	remove(part, info, force or Vector3.zero)
-	local b = info.building
-	local fl = b.floors[info.floor]
-	if fl.total > 0 and fl.alive / fl.total < 0.46 then
-		D.collapse(b, info.floor)
+	if at and soft(part, info) then
+		cut(part, info, ball(at, clamp(1 + damage / 80, 1.3, 5)), force or Vector3.zero, at)
+	else
+		remove(part, info, force or Vector3.zero)
 	end
+	judge(info.building, info.floor)
 	return true
+end
+
+-- A vehicle drives through: a hole in the shape of its hull. cf, size: the hull.
+function D.ram(part, cf: CFrame, size: Vector3, force: Vector3): boolean
+	local info = Builder.parts[part]
+	if not info or info.kind == "solid" then
+		return false
+	end
+	local hx, hy = size.X / 2 + 1.6, size.Y / 2
+	local n = cut(part, info, function(p)
+		local q = cf:PointToObjectSpace(p)
+		return abs(q.X) < hx + math.random() and q.Y < hy + 1.5 + math.random() * 1.5 and q.Y > -hy - 1
+	end, force)
+	judge(info.building, info.floor)
+	return n > 0
 end
 
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Include
-overlap.MaxParts = 260
+overlap.MaxParts = 320
 
 function D.blast(pos: Vector3, radius: number, power: number)
 	local map = workspace:FindFirstChild("Map")
 	if map then
 		overlap.FilterDescendantsInstances = { map }
+		local top = power * 1.6
+		local cuts = 0
+		local hit = {}
 		for _, part in workspace:GetPartBoundsInRadius(pos, radius, overlap) do
-			local closest = part.CFrame:PointToObjectSpace(pos)
-			local h = part.Size / 2
-			local q = Vector3.new(math.clamp(closest.X, -h.X, h.X), math.clamp(closest.Y, -h.Y, h.Y), math.clamp(closest.Z, -h.Z, h.Z))
-			local dist = (closest - q).Magnitude
-			local f = 1 - math.clamp(dist / radius, 0, 1)
-			if f > 0 then
-				local dir = part.Position - pos
-				D.hit(part, power * f * 1.6, if dir.Magnitude > 0.1 then dir.Unit * (18 + power * f * 0.06) else Vector3.new(0, 20, 0))
+			local info = Builder.parts[part]
+			if not info or info.kind == "solid" then
+				continue
+			end
+			local l, h = part.CFrame:PointToObjectSpace(pos), part.Size / 2
+			local dist = (l - V3(clamp(l.X, -h.X, h.X), clamp(l.Y, -h.Y, h.Y), clamp(l.Z, -h.Z, h.Z))).Magnitude
+			local f = 1 - clamp(dist / radius, 0, 1)
+			if f <= 0 then
+				continue
+			end
+			local dir = part.Position - pos
+			local force = if dir.Magnitude > 0.1 then dir.Unit * (18 + power * f * 0.06) else V3(0, 20, 0)
+			if not soft(part, info) then
+				D.hit(part, top * f, force)
+				continue
+			end
+			-- as far as the pressure is more than the wall can take; never less than a dent
+			local reach = max(radius * (1 - info.hp / max(top, 1)), radius * 0.3 * min(1, top / info.hp))
+			if reach < 1 or dist > reach then
+				info.hp = max(info.hp - top * f * 0.5, info.full * 0.15) -- cracked: the next one goes deeper
+				continue
+			end
+			local far = V3(abs(l.X) + h.X, abs(l.Y) + h.Y, abs(l.Z) + h.Z).Magnitude
+			hit[info.building] = hit[info.building] or {}
+			hit[info.building][info.floor] = true
+			if far > reach and cuts < 44 then
+				cuts += 1
+				cut(part, info, ball(pos, reach), force)
+			elseif far < reach or (part.Position - pos).Magnitude < reach then
+				remove(part, info, force)
+			end
+		end
+		for b, floors in hit do
+			for f in floors do
+				judge(b, f)
 			end
 		end
 	end
@@ -116,10 +491,32 @@ function D.blast(pos: Vector3, radius: number, power: number)
 			local _, pad = Builder.world:height(pos.X, pos.Z)
 			if pad < 0.98 then -- runways and bases keep their foundations
 				craters += 1
+				D.touched = true
 				local r = math.min(radius * 0.32, 17)
 				workspace.Terrain:FillBall(Vector3.new(pos.X, ground + r * 0.45, pos.Z), r, Enum.Material.Air)
 			end
 		end
+	end
+end
+
+-- whatever has lost its footing comes down; a few buildings at a time
+local function settle()
+	local now, due = os.clock(), {}
+	for b, at in shaken do
+		if now >= at and #due < 3 then
+			table.insert(due, b)
+		end
+	end
+	for _, b in due do
+		if b.model.Parent then
+			for _, e in hanging(b) do
+				local info = Builder.parts[e.part]
+				if info and info.kind ~= "solid" and not b.loose[e.part] then
+					remove(e.part, info, V3(math.random(-3, 3), -10, math.random(-3, 3)))
+				end
+			end
+		end
+		shaken[b] = nil
 	end
 end
 
@@ -147,6 +544,7 @@ function D.fell(pos: Vector3, radius: number, dir: Vector3?): number
 					local dx, dz = t.x - pos.X, t.z - pos.Z
 					if dx * dx + dz * dz < radius * radius then
 						D.felled[t.id] = true
+						D.touched = true
 						count += 1
 						local d = dir or Vector3.new(dx, 0, dz)
 						table.insert(felledQueue, { t.id, math.floor(math.deg(math.atan2(d.X, d.Z))) })
@@ -160,6 +558,7 @@ end
 
 -- once per heartbeat batch
 function D.flush()
+	settle()
 	if #broken > 0 then
 		Net.Shots:FireAllClients("Debris", table.move(broken, 1, math.min(#broken, 9), 1, {}))
 		if #broken > 9 then

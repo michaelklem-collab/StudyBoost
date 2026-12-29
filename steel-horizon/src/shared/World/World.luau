@@ -89,6 +89,7 @@ function W.new(id: string)
 	self.lots, self.built = {}, {}
 	self:settle()
 	self:avenues()
+	self:terraces()
 	return self
 end
 
@@ -317,6 +318,121 @@ function W:avenues()
 							end
 						end
 					end
+				end
+			end
+		end
+	end
+end
+
+-- Rows of narrow houses, wall to wall, that close the gaps along the streets and add lanes
+-- behind them: 1 faces the street, 2 stands back to back with it, 3 and 4 the same again
+-- across a lane. Whole blocks nearest the sectors come first, the open country stays open.
+local ROWS = { { 44, 1 }, { 63, -1 }, { 104, 1 }, { 123, -1 } }
+function W:terraces()
+	local d = self.def
+	self.rows = {}
+	local want = if d.urban then 300 else 330
+	local all = {}
+	for ri, r in self.roads do
+		for side = -1, 1, 2 do
+			for row, q in ROWS do
+				local left = 0
+				for i = 3, #r - 3 do
+					local a, b = r[i], r[i + 1]
+					local dx, dz = b[1] - a[1], b[2] - a[2]
+					local m = max(sqrt(dx * dx + dz * dz), 0.01)
+					dx, dz = dx / m, dz / m
+					while left < m do
+						local x, z = a[1] + dx * left - dz * q[1] * side, a[2] + dz * left + dx * q[1] * side
+						local near = 1e9
+						for _, zn in d.zones do
+							near = min(near, max(sqrt((zn.x - x) ^ 2 + (zn.z - z) ^ 2) - zn.size, 0))
+						end
+						-- one block of houses shares a throw of the dice, so blocks are full or absent
+						local k = W.hash(floor(x / 230), floor(z / 230), d.seed + 23)
+						table.insert(all, { x = x, z = z, dx = dx, dz = dz, face = side * q[2], row = row, order = near / 420 + (row - 1) // 2 * 0.7 + k * 1.3, k = W.hash(floor(x), floor(z), ri) })
+						left += 20.4
+					end
+					left -= m
+				end
+			end
+		end
+	end
+	table.sort(all, function(p, q)
+		return p.order < q.order
+	end)
+	local grid = {}
+	local function key(x, z)
+		return floor(x / 48) * 65536 + floor(z / 48)
+	end
+	local function mark(o)
+		local k = key(o.x, o.z)
+		grid[k] = grid[k] or {}
+		table.insert(grid[k], o)
+	end
+	for _, q in self.lots do
+		local a = math.rad(q.yaw)
+		mark({ x = q.x, z = q.z, ux = math.cos(a), uz = -sin(a), hx = if d.urban then 29 else 20, hz = if d.urban then 15 else 13 })
+	end
+	local HX, HZ = 9.9, 9
+	local function free(c)
+		for gx = -1, 1 do
+			for gz = -1, 1 do
+				for _, o in grid[key(c.x + gx * 48, c.z + gz * 48)] or {} do
+					local dx, dz = o.x - c.x, o.z - c.z
+					local cos, sn = abs(c.dx * o.ux + c.dz * o.uz), abs(c.dx * o.uz - c.dz * o.ux)
+					if abs(dx * c.dx + dz * c.dz) < HX + o.hx * cos + o.hz * sn
+						and abs(dz * c.dx - dx * c.dz) < HZ + o.hx * sn + o.hz * cos
+						and abs(dx * o.ux + dz * o.uz) < o.hx + HX * cos + HZ * sn
+						and abs(dz * o.ux - dx * o.uz) < o.hz + HX * sn + HZ * cos then
+						return false
+					end
+				end
+			end
+		end
+		return true
+	end
+	for _, c in all do
+		if #self.rows >= want then
+			break
+		end
+		local x, z = c.x, c.z
+		local ok = abs(x) < Config.MAP_HALF - 330 and abs(z) < Config.MAP_HALF - 330 and c.k > 0.05
+		for _, q in d.zones do
+			local reach = if q.kind == "city" then q.size * 0.66 elseif q.kind == "runway" then 1400 else q.size + 14
+			ok = ok and not (abs(q.x - x) < reach and abs(q.z - z) < (if q.kind == "runway" then 330 else reach))
+		end
+		for _, q in d.bases do
+			ok = ok and not (abs(q.x - x) < 1110 and abs(q.z - z) < 640)
+		end
+		for _, q in self.sites do
+			ok = ok and max(abs(q.x - x), abs(q.z - z)) > 80
+		end
+		for _, q in self.hamlets do
+			ok = ok and not (abs(q.x - x) < 126 and abs(q.z - z) < 104)
+		end
+		ok = ok and free(c)
+		local lo, hi = 1e9, -1e9
+		for sx = -1, 1 do
+			for sz = -1, 1, 2 do
+				if ok then
+					local px, pz = x + c.dx * 10 * sx - c.dz * 9 * sz, z + c.dz * 10 * sx + c.dx * 9 * sz
+					local o = self.overlay[floor(px / CELL + 0.5) * 65536 + floor(pz / CELL + 0.5)]
+					ok = not (o and o[3] < 22)
+					if ok then
+						local h = self:height(px, pz)
+						lo, hi = min(lo, h), max(hi, h)
+						ok = hi - lo < 8 and lo > self.sea + 9
+					end
+				end
+			end
+		end
+		if ok then
+			mark({ x = x, z = z, ux = c.dx, uz = c.dz, hx = HX, hz = HZ })
+			table.insert(self.rows, { x = x, z = z, y = hi + 0.3, yaw = math.deg(math.atan2(c.dx, c.dz)) + (if c.face == 1 then 90 else -90), k = c.k, row = c.row })
+			for gx = floor((x - 14) / LOT), floor((x + 14) / LOT) do
+				for gz = floor((z - 14) / LOT), floor((z + 14) / LOT) do
+					self.built[gx * 65536 + gz] = true
 				end
 			end
 		end

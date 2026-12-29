@@ -13,6 +13,7 @@ end
 local Match = server.require("src/server/MatchService")
 local Profile = server.require("src/server/Profile")
 local Defs = server.require("src/shared/Defs/Vehicles")
+local Shop = server.require("src/shared/Defs/Shop")
 local Vehicles = server.require("src/server/VehicleService")
 local Action = E.game:GetService("ReplicatedStorage").Net.Action
 local match = E.game:GetService("ReplicatedStorage"):FindFirstChild("Match")
@@ -48,7 +49,7 @@ run(1)
 local all, none, own = 0, 0, 0
 for _, id in Defs.ORDER do
 	all += if Profile.owns(vip, id) then 1 else 0
-	if Defs[id].tier > 1 then
+	if not Shop.STARTER[id] then
 		none += if Profile.owns(fake, id) then 1 else 0
 		own += if Profile.owns(boss, id) then 1 else 0
 	end

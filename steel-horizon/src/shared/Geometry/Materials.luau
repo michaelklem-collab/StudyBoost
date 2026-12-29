@@ -15,6 +15,11 @@ local M = {
 	bomb = { 96, 104, 92, "SmoothPlastic", 0, 0 }, podGrey = { 142, 148, 152, "Metal", 0, 0 }, rotorDisc = { 60, 62, 66, "SmoothPlastic", 0.86, 0 }, rotor = { 40, 42, 45, "SmoothPlastic", 0, 0 }, track = { 60, 60, 64, "CorrodedMetal", 0, 0 },
 	wood = { 118, 90, 60, "WoodPlanks", 0, 0 }, era = { 86, 92, 66, "SmoothPlastic", 0, 0 }, interior = { 176, 188, 176, "SmoothPlastic", 0, 0 }, bladeTip = { 212, 176, 60, "SmoothPlastic", 0, 0 },
 	deck = { 92, 97, 100, "DiamondPlate", 0, 0 }, hullRed = { 118, 44, 36, "SmoothPlastic", 0, 0 }, orange = { 226, 98, 34, "SmoothPlastic", 0, 0 },
+	-- hand weapons and the hands that hold them: light enough to read against anything
+	gunBody = { 116, 121, 126, "SmoothPlastic", 0, 0.04 }, gunTop = { 82, 85, 88, "SmoothPlastic", 0, 0.04 }, gunDark = { 62, 64, 66, "SmoothPlastic", 0, 0 }, gunBlack = { 30, 31, 32, "SmoothPlastic", 0, 0 }, gunPale = { 172, 178, 188, "SmoothPlastic", 0, 0.06 },
+	gunTan = { 178, 158, 124, "SmoothPlastic", 0, 0 }, gunOlive = { 104, 118, 66, "SmoothPlastic", 0, 0 }, gunWood = { 138, 88, 54, "SmoothPlastic", 0, 0 },
+	gunAccent = { 236, 132, 36, "SmoothPlastic", 0, 0 }, gunSky = { 60, 150, 214, "SmoothPlastic", 0, 0 }, gunLime = { 122, 190, 60, "SmoothPlastic", 0, 0 }, gunRed = { 206, 56, 46, "SmoothPlastic", 0, 0 },
+	glove = { 92, 88, 84, "SmoothPlastic", 0, 0 }, gloveTrim = { 50, 50, 54, "SmoothPlastic", 0, 0 }, sleeve = { 112, 122, 76, "SmoothPlastic", 0, 0 },
 	-- foliage used by the client scatter
 	leaf = { 74, 98, 48, "Grass", 0, 0 }, needle = { 48, 74, 48, "Grass", 0, 0 }, needleSnow = { 196, 208, 214, "Snow", 0, 0 }, bark = { 92, 74, 58, "Wood", 0, 0 }, birch = { 208, 206, 198, "Wood", 0, 0 }, rock = { 118, 114, 106, "Slate", 0, 0 },
 }

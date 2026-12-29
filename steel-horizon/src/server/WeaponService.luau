@@ -130,7 +130,7 @@ local function resolve(p, hit, vel)
 			local mat = hit.Material.Name
 			table.insert(impacts, { hit.Position, hit.Normal, if mat == "Water" then "water" elseif part:IsA("Terrain") then "dirt" else (if part.Material == Enum.Material.Glass then "glass" else "concrete"), w.size or 0.3 })
 			if not part:IsA("Terrain") then
-				Destruction.hit(part, w.dmg * (if w.pen > 200 then 2.2 else 1), dir * 14)
+				Destruction.hit(part, w.dmg * (if w.pen > 200 then 2.2 else 1), dir * 14, hit.Position)
 			end
 		end
 	end
@@ -446,7 +446,7 @@ local function stepMissiles(dt)
 					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead or rec.down)
 				end
 			else
-				Destruction.hit(hit.Instance, w.dmg, m.dir * 20)
+				Destruction.hit(hit.Instance, w.dmg, m.dir * 20, hit.Position)
 			end
 			endMissile(m, hit.Position, hit.Normal, rec)
 			continue

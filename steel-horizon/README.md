@@ -34,11 +34,18 @@ first at:
   jetties and each other
 - how strong the colours, outlines and round clouds look under real Roblox lighting, and whether the comic fonts fit everywhere
 - how bots on foot walk over real terrain and through doorways
+- frame rate in the dense towns, and when many houses have been shot to pieces
 - memory at the High and Ultra presets, which paint 1024 px textures per vehicle type
 
 ## Lobby and teams
 
-Everyone starts in a briefing hall and joins RED or BLUE, by button or by walking through a gate.
+Everyone starts in a briefing hall. First you choose a game mode, then RED or BLUE, by button or by walking through a gate.
+
+If nobody is out on the field, the mode you choose starts straight away. If a battle is running, it changes
+when more than half of the players have chosen the same other mode, after a warning of ten seconds; until then you
+play the running one, and your choice is on the list at the next vote. The rules are in `src/server/MatchService.luau`
+(`chooseMode`, `tally`).
+
 You can only join a team that does not already have more players, so joining never makes the
 difference bigger than one. If people leave and the gap reaches two, the newest player on the
 bigger team is moved: while they are waiting to deploy, or after 30 seconds if everyone is
@@ -46,8 +53,9 @@ fighting. Bots top up the smaller team in the meantime.
 
 ## Unlocks
 
-Tier I is free: 18 vehicles, at least one in every class, and seven soldier kits. Tiers II to V are unlocked with credits from
-kills, sectors, flags, time in battle and finished rounds. Free Roam pays nothing. Prices and
+Everybody starts with one simple vehicle of each class and one soldier kit: MiG-15, UH-1, T-55A, BMP-1, BTR-60, UAZ-469,
+PBR and the Rifleman, plus 1,000 credits. Everything else is unlocked with credits or Robux (soldier kits: credits only). Credits come from
+kills, sectors, flags, time in battle and finished rounds. Free Roam pays nothing. The free list is `STARTER`. Prices and
 rewards are all in `src/shared/Defs/Shop.luau`.
 
 Progress is saved with Roblox data stores. That works by itself in a published game. To try it
@@ -57,7 +65,7 @@ Services**; otherwise Studio sessions simply do not save.
 ## Robux shop
 
 Roblox only lets the owner of the game create things that cost Robux, so this has to be done once with your
-account. There are nine products, and the game finds them by their **names**: no ids to copy.
+account. There are ten products, and the game finds them by their **names**: no ids to copy.
 
 First publish the game (Studio: File > Publish to Roblox). Then pick one of two ways.
 
@@ -66,6 +74,7 @@ First publish the game (Studio: File > Publish to Roblox). Then pick one of two 
 
 | Name | Suggested price (Robux) | What the player gets |
 |---|---|---|
+| Tier I vehicle | 25 | one tier I vehicle |
 | Tier II vehicle | 49 | one tier II vehicle |
 | Tier III vehicle | 99 | one tier III vehicle |
 | Tier IV vehicle | 179 | one tier IV vehicle |
@@ -94,8 +103,8 @@ Everything sold for Robux can also be earned by playing, except double credits, 
 
 ## Who gets everything for free
 
-Only the Roblox user `michaplay15`. The list is `FREE_ACCESS` in `src/shared/Config.luau`, in small letters.
-Nobody else, not even the owner of the game under another name, gets vehicles as a gift.
+Only the Roblox user `michaplay15`: every vehicle, every soldier kit and double credits. The list is `FREE_ACCESS` in `src/shared/Config.luau`, in small letters.
+Nobody else, not even the owner of the game under another name, gets them as a gift.
 
 ## One of each
 
@@ -188,14 +197,19 @@ a BOOM! over them (`src/client/Fx.luau`), trees and clouds are round (`src/clien
 (`src/client/Ui.luau`). Outlines and comic words can be turned off in the settings.
 
 Towns, hamlets, shops, office towers, castles, schools, hospitals, fire stations, stadiums, markets and more are placed by `src/shared/World/Layout.luau`. Anything that would
-stand on a road is moved beside it.
+stand on a road is moved beside it. Rows of narrow houses close the gaps: along the roads and in lanes behind them (`World:terraces`), and
+in the towns around each sector (`crowd` in the layout). That makes 860 to 1,120 buildings per map. If a map is too heavy for
+phones, lower `want` in `terraces` and the last numbers of `town(...)` in `crowd`.
 
 ## Crashes and destruction
 
 Damage depends on how hard and how heavy the crash is: a tank at speed goes through a house wall, a
 jeep does not. Hard hits break off wings, wheels and other parts, damage the engine or tracks on
-that side, and explosions push light vehicles around. Floors come down once the walls below them are
-gone. The numbers are in `src/shared/Physics/Ram.luau`.
+that side, and explosions push light vehicles around. The numbers are in `src/shared/Physics/Ram.luau`.
+
+Buildings break into small blocks of about half a metre. A shell leaves a jagged round hole with rooms behind it, a tank a hole in the
+shape of its hull, rifle fire chips a wall away. What hangs in the air falls, and floors come down once the walls
+below them are gone. `CELL` in `src/server/Destruction.luau` is the size of a block: smaller looks finer and costs more.
 
 ## Private servers
 

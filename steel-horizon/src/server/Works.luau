@@ -133,6 +133,7 @@ function K.build(player, id, origin, dir, turns)
 	end
 	player:SetAttribute("Supplies", supplies - p.cost)
 	local b = Builder.structure({ shape = Build.shape(p.id), cf = cf }, map)
+	b.built = true -- breaks piece by piece, not block by block
 	b.model:SetAttribute("Built", p.id)
 	b.model:SetAttribute("Base", pos.Y)
 	b.model:SetAttribute("Side", side)
@@ -235,7 +236,7 @@ function K.hammer(player, origin, dir)
 			end
 		end
 	else
-		Destruction.hit(hit.Instance, 45, dir.Unit * 10)
+		Destruction.hit(hit.Instance, 45, dir.Unit * 10, hit.Position)
 	end
 	Net.Event:FireAllClients("Clang", hit.Position, false)
 end

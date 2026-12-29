@@ -128,6 +128,114 @@ local function clearRoads(w, list, first)
 	end
 end
 
+-- Fills what is still empty in the towns: pairs of terraces, back to back, with lanes between
+-- them. The square round the flag, the roads and the places where people appear stay open.
+local function crowd(w, out, house)
+	local def = w.def
+	local boxes = {}
+	for _, s in out.structures do
+		local f = s.shape.foot
+		if f == nil then
+			local x0, x1, z0, z1 = 1e9, -1e9, 1e9, -1e9
+			for _, p in s.shape.parts do
+				if p.mat == "Asphalt" and s.shape.name == "Apron" or p.cf.Y - p.size.Y / 2 < 12 and p.cf.Y + p.size.Y / 2 > 0.8 then
+					local h = p.size / 2
+					local r, u, l = p.cf.RightVector, p.cf.UpVector, p.cf.LookVector
+					local hx = math.abs(r.X) * h.X + math.abs(u.X) * h.Y + math.abs(l.X) * h.Z
+					local hz = math.abs(r.Z) * h.X + math.abs(u.Z) * h.Y + math.abs(l.Z) * h.Z
+					x0, x1, z0, z1 = math.min(x0, p.cf.X - hx), math.max(x1, p.cf.X + hx), math.min(z0, p.cf.Z - hz), math.max(z1, p.cf.Z + hz)
+				end
+			end
+			f = if x1 > x0 then { (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2 } else false
+			s.shape.foot = f
+		end
+		if f then
+			local c, r = s.cf * Vector3.new(f[1], 0, f[2]), s.cf.RightVector
+			table.insert(boxes, { x = c.X, z = c.Z, ux = r.X, uz = r.Z, hx = f[3], hz = f[4] })
+		end
+	end
+	local people = {}
+	for _, side in out.spawns do
+		for _, list in side do
+			for _, cf in list do
+				table.insert(people, cf.Position)
+			end
+		end
+	end
+	local HX, HZ = 9.7, 9
+	local function town(X, Z, Y, ex, ez, open, most, seed)
+		local near = {}
+		for _, o in boxes do
+			if math.abs(o.x - X) < ex + 140 and math.abs(o.z - Z) < ez + 140 then
+				table.insert(near, o)
+			end
+		end
+		local function free(x, z): boolean
+			if (x - X) ^ 2 + (z - Z) ^ 2 < open ^ 2 then
+				return false
+			end
+			for _, p in people do
+				if math.abs(p.X - x) < 30 and math.abs(p.Z - z) < 30 then
+					return false
+				end
+			end
+			for _, o in near do -- separating axes, room to walk between
+				local dx, dz = o.x - x, o.z - z
+				local cos, sin = math.abs(o.ux), math.abs(o.uz)
+				if math.abs(dx) < HX + o.hx * cos + o.hz * sin + 3 and math.abs(dz) < HZ + o.hx * sin + o.hz * cos + 3
+					and math.abs(dx * o.ux + dz * o.uz) < o.hx + HX * cos + HZ * sin + 3 and math.abs(dz * o.ux - dx * o.uz) < o.hz + HX * sin + HZ * cos + 3 then
+					return false
+				end
+			end
+			for i = -1, 1 do
+				for j = -1, 1 do
+					local px, pz = x + i * HX, z + j * HZ
+					local o = w.overlay[floor(px / 4 + 0.5) * 65536 + floor(pz / 4 + 0.5)]
+					if o and o[3] < 24 or math.abs((w:height(px, pz)) - Y) > 1.6 then
+						return false
+					end
+				end
+			end
+			return true
+		end
+		local plots = {}
+		local lanes, n = floor(ez / 62), floor(ex / 20.2)
+		for lane = -lanes, lanes do
+			for back = -1, 1, 2 do
+				for i = -n, n do
+					if (i + n + lane) % 7 ~= 0 then -- every seventh plot is a way through
+						table.insert(plots, { x = X + i * 20.2, z = Z + lane * 62 + back * 9.3, back = back, d = math.max(math.abs(i * 20.2), math.abs(lane * 62)) + i / 1000 + back / 10 })
+					end
+				end
+			end
+		end
+		table.sort(plots, function(p, q) -- the middle of town first
+			return p.d < q.d
+		end)
+		local new = {}
+		for _, p in plots do
+			if #new >= most then
+				break
+			end
+			if free(p.x, p.z) then
+				local k = floor(w.hash(floor(p.x), floor(p.z), seed) * 9973)
+				table.insert(out.structures, { shape = house(k), cf = CFrame.new(p.x, Y, p.z) * CFrame.Angles(0, if p.back == 1 then 0 else math.pi, 0) })
+				table.insert(new, { x = p.x, z = p.z, ux = 1, uz = 0, hx = HX, hz = HZ })
+			end
+		end
+		table.move(new, 1, #new, #boxes + 1, boxes)
+	end
+	for i, z in def.zones do
+		if z.kind ~= "runway" and z.kind ~= "bridge" then
+			local e = z.size * (if z.kind == "city" then 0.62 else 0.88)
+			town(z.x, z.z, z.y0, e, e, 74, if def.urban then 34 else 60, i)
+		end
+	end
+	for i, h in w.hamlets do
+		town(h.x, h.z, h.y, 104, 80, 34, 9, i + 50)
+	end
+end
+
 function L.build(w)
 	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} } }, zones = {} }
 	local def = w.def
@@ -555,6 +663,10 @@ function L.build(w)
 			put(home(k), q.x, q.z, q.yaw, q.y)
 		end
 	end
+	for _, q in w.rows do
+		local k = floor(q.k * 9973)
+		put(shape("rowhouse", if def.urban then 3 + k % 2 else 2 + k % 5 // 3, k % 40, arid, snow), q.x, q.z, q.yaw, q.y)
+	end
 	-- settlements off the beaten track: a small industrial park or a hamlet round a green
 	for i, q in w.hamlets do
 		local function place(sh, dx, dz, yaw)
@@ -726,6 +838,9 @@ function L.build(w)
 		end
 	end
 	clearRoads(w, out.structures, settled)
+	crowd(w, out, function(k)
+		return shape("rowhouse", if def.urban then 3 + k % 2 else 2 + k % 5 // 3, k % 40, arid, snow)
+	end)
 	return out
 end
 

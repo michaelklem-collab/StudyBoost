@@ -20,8 +20,7 @@ def items():
     text = SHOP.read_text()
     out = []
     for name, robux in re.findall(r'\{ name = "([IV]+)",.*?robux = (\d+) \}', text):
-        if name != "I":
-            out.append((f"Tier {name} vehicle", int(robux), "Unlocks one vehicle of this tier for ever."))
+        out.append((f"Tier {name} vehicle", int(robux), "Unlocks one vehicle of this tier for ever."))
     part = text[text.index("Shop.PACKS = {"):text.index("Shop.ITEMS = ")]
     for line in part.splitlines():
         m = re.search(r'name = "([^"]+)".*?robux = (\d+)', line)

@@ -1,7 +1,7 @@
 --!nonstrict
 -- Soldier kits: what a player on foot carries. Slots 1 to 3 are weapons, then grenades.
 -- Everybody also has a hammer (slot 4) and building supplies; engineers have more of them.
--- Tier I is free; the others cost a few credits (never Robux). {id, nation, tier, ...}
+-- The first is free (Shop.STARTER); the others cost a few credits (never Robux). {id, nation, tier, ...}
 local K = { ORDER = {}, DEFAULT = "Rifleman" } :: any
 local function kit(id, nation, tier, name, role, arms, frags, smokes, text, supplies)
 	K[id] = { supplies = supplies or 100, id = id, nation = nation, tier = tier, name = name, role = role, arms = arms, frags = frags, smokes = smokes, text = text, class = "infantry" }

@@ -74,7 +74,7 @@ function L.build()
 	local title = part(Vector3.new(150, 18, 1), CFrame.new(0, 32, -D + 1), dark, Enum.Material.SmoothPlastic)
 	sign(title, Enum.NormalId.Back, Config.TITLE, rgb(232, 163, 61), 10)
 	local sub = part(Vector3.new(110, 8, 1), CFrame.new(0, 18, -D + 1), dark, Enum.Material.SmoothPlastic)
-	sign(sub, Enum.NormalId.Back, "CHOOSE YOUR TEAM", rgb(232, 228, 214), 5)
+	sign(sub, Enum.NormalId.Back, "CHOOSE A GAME MODE, THEN A TEAM", rgb(232, 228, 214), 3.6)
 	local board = part(Vector3.new(120, 9, 1), CFrame.new(0, 9, -D + 1), dark, Enum.Material.SmoothPlastic)
 	news = sign(board, Enum.NormalId.Back, "", rgb(150, 200, 170), 2.6)
 	-- the two gates

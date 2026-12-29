@@ -13,7 +13,7 @@ local Builder = {}
 local floor, max, min, clamp, abs, sqrt = math.floor, math.max, math.min, math.clamp, math.abs, math.sqrt
 
 local HP = { wall = 110, glass = 4, slab = 240, roof = 90, deco = 70, fuel = 60, lamp = 8, solid = math.huge }
-Builder.parts = {} -- [part] = {kind, hp, floor, building}
+Builder.parts = {} -- [part] = {kind, hp, full, floor, building, form, sign, piece}
 
 local budgetStart = 0
 local function breathe(budget)
@@ -127,7 +127,7 @@ end
 function Builder.structure(s, parent)
 	local model = Instance.new("Model")
 	model.Name = s.shape.name
-	local b = { name = s.shape.name, hp = s.shape.hp, floors = {}, count = s.shape.floors, model = model, position = s.cf.Position }
+	local b = { name = s.shape.name, hp = s.shape.hp, floors = {}, count = s.shape.floors, model = model, position = s.cf.Position, cf = s.cf }
 	for f = 1, s.shape.floors do
 		b.floors[f] = { total = 0, alive = 0, parts = {} }
 	end
@@ -154,7 +154,7 @@ function Builder.structure(s, parent)
 			if p.kind == "lamp" then
 				part:AddTag("Lamp")
 			end
-		elseif p.size.Magnitude < 5 or (p.kind == "deco" and b.name == "Town house") then
+		elseif p.size.Magnitude < 5 or (p.kind == "deco" and (b.name == "Town house" or b.name == "Row house")) then
 			part.CastShadow = false
 		end
 		if p.text then
@@ -175,12 +175,14 @@ function Builder.structure(s, parent)
 			part:AddTag("RadarDish")
 		end
 		local floorData = b.floors[p.floor]
-		local info = { kind = p.kind, hp = HP[p.kind] * (if p.kind == "glass" then 1 else b.hp), floor = p.floor, building = b }
+		local hp = HP[p.kind] * (if p.kind == "glass" then 1 else b.hp)
+		local info = { kind = p.kind, hp = hp, full = hp, floor = p.floor, building = b, form = p.shape, sign = p.text ~= nil }
 		Builder.parts[part] = info
 		floorData.parts[part] = true
 		if p.kind == "wall" then
-			floorData.total += 1
-			floorData.alive += 1
+			local v = p.size.X * p.size.Y * p.size.Z
+			floorData.total += v
+			floorData.alive += v
 		end
 		part.Parent = model
 	end

@@ -12,6 +12,7 @@ local Config = {
 	MAP_HALF = 2560, -- terrain half extent
 	AIR_LIMIT = 4200, -- beyond this pilots are turned back
 	LOBBY = Vector3.new(0, 4000, 14000), -- centre of the briefing hall floor
+	MODE_SWITCH = 10, -- seconds of warning before most players' choice of mode replaces a running battle
 	REBALANCE = 30, -- seconds an unfair team split may last before someone is moved
 	-- Volk / Sokol are the internal keys; players only ever see RED and BLUE
 	TEAMS = {

@@ -451,7 +451,7 @@ local function fillList()
 		text({ Text = d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
 		local tag = d.nation .. "  " .. Shop.TIERS[d.tier].name
 		text({ Text = tag, TextSize = if compact then 12 else 14, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -12, 0.5, 4), Parent = b })
-		text({ Text = if d.tier == 1 or Wallet.free then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
+		text({ Text = if Shop.STARTER[id] or Wallet.free then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
 		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
 		rows[id] = { b = b, mark = mark }
 	end

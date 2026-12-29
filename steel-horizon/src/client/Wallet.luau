@@ -4,6 +4,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Defs = require(Shared.Defs.Vehicles)
+local Shop = require(Shared.Defs.Shop)
 local W = { credits = 0, ready = false, temp = false, vip = false, arsenal = false, free = false, version = 0 } :: any
 local shop = ReplicatedStorage:WaitForChild("ShopIds") -- which products the server has found (Store)
 local owned, tokens = {}, {}
@@ -19,7 +20,7 @@ function W.set(p)
 end
 function W.owns(id: string): boolean
 	local d = Defs[id]
-	return (d ~= nil and d.tier <= 1) or W.free or W.arsenal or owned[id] == true
+	return (d ~= nil and Shop.STARTER[id] == true) or W.free or W.arsenal or owned[id] == true
 end
 function W.token(d): boolean
 	return d.class ~= "infantry" and (tokens[tostring(d.tier)] or 0) > 0

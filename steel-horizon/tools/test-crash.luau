@@ -106,20 +106,22 @@ local t2, _, stop, crack = Ram.sweep(carId, car, cf, vel, 1 / 60)
 check("a slow car is stopped and cracks the wall", t2 ~= nil and stop ~= nil and crack > 0, t2 and crack)
 cf, vel = at("M1A2", 50)
 local rec = Vehicles.spawn("M1A2", "Volk", cf, {})
+rec.root.CFrame = cf -- on its tracks: it is spawned a little above the ground
 rec.root.AssemblyLinearVelocity = vel
 rec.lastVel = vel
-local n0, hp0 = 0, rec.hp
-for part in house.floors[1].parts do
-	n0 += 1
-	_ = part
+local function standing(f)
+	local v = 0
+	for part in house.floors[f].parts do
+		v += part.Size.X * part.Size.Y * part.Size.Z
+	end
+	return v
 end
+local n0, hp0 = standing(1), rec.hp
 through = Ram.sweep("M1A2", tank, cf, vel, 1 / 60)
 Vehicles.ram(rec, through, nil, 0)
-local n1 = 0
-for _ in house.floors[1].parts do
-	n1 += 1
-end
-check("the server knocks the parts out", n1 < n0, n0 .. " -> " .. n1)
+local n1 = standing(1)
+check("the server knocks a hole", n1 < n0, n0 // 1 .. " -> " .. n1 // 1)
+check("and the hull fits through it", Ram.sweep("M1A2", tank, cf, vel, 1 / 60) == nil)
 check("the tank pays a little for it", rec.hp < hp0 and rec.hp > hp0 * 0.8, pct(rec.hp / hp0))
 -- a cheat asking for parts far away or without the energy gets nothing
 local far
@@ -169,6 +171,90 @@ for f = 2, house.count do
 	end
 end
 check("floors fall when the walls below are gone", above0 > 0 and above1 == 0, above0 .. " -> " .. above1)
+
+-- holes made of small blocks --------------------------------------------------------------
+do
+	local function volume(b)
+		local v, n = 0, 0
+		for _, fl in b.floors do
+			for part in fl.parts do
+				v += part.Size.X * part.Size.Y * part.Size.Z
+				n += 1
+			end
+		end
+		return v, n
+	end
+	local function find(name)
+		for part, info in Builder.parts do
+			local b = info.building
+			if b.name == name and info.kind == "wall" and info.floor == 1 and not b.used then
+				b.used = true
+				local best
+				for q in b.floors[1].parts do
+					if Builder.parts[q].kind == "wall" and (not best or q.Size.X * q.Size.Y > best.Size.X * best.Size.Y) then
+						best = q
+					end
+				end
+				return b, best
+			end
+		end
+		error("no " .. name)
+	end
+	local b, wall = find("Cottage")
+	local v0, k0 = volume(b)
+	local at = wall.CFrame.Position + V3.new(0, 1, 0)
+	for _ = 1, 40 do -- rifle fire at one spot
+		Destruction.hit(Builder.parts[wall] and wall or select(2, next({ E.workspace:GetPartBoundsInRadius(at, 1) })) or wall, 30, V3.zero, at)
+	end
+	local v1, k1 = volume(b)
+	check("rifle fire chips a small hole", v1 < v0 and v1 > v0 * 0.97 and k1 > k0, string.format("%.1f%% left, %d -> %d parts", v1 / v0 * 100, k0, k1))
+	local spot = nil
+	b, wall = find("Cottage")
+	v0, k0 = volume(b)
+	spot = wall.CFrame.Position
+	Destruction.blast(spot, 14, 130)
+	v1, k1 = volume(b)
+	check("a rocket opens a hole, the house stands", v1 < v0 and v1 > v0 * 0.7, string.format("%.0f%% left, %d parts", v1 / v0 * 100, k1))
+	local apart = true
+	local list = {}
+	for _, fl in b.floors do
+		for p in fl.parts do
+			if Builder.parts[p].piece then
+				table.insert(list, p)
+				apart = apart and p.Parent == b.model and (p.CFrame.Position - spot).Magnitude > 1.4
+			end
+		end
+	end
+	check("nothing is left in the middle of it", apart and #list > 3, #list)
+	run(1)
+	b = Builder.structure({ shape = server.require("src/shared/World/Structures").townhouse(3, 1), cf = CF.new(0, 600, 0) }, E.workspace.Map)
+	v0 = volume(b)
+	Destruction.blast(b.position + V3.new(0, 8, 14), 14, 130)
+	local inside = E.workspace:GetPartBoundsInBox(b.cf * CF.new(6, 5, 0), V3.new(3, 3, 3), { FilterDescendantsInstances = { E.workspace.Map }, MaxParts = 20 })
+	check("a town house is hollow behind its front", #inside == 0, #inside)
+	-- cut the walls of a cottage right through: the roof has nothing to rest on
+	b = find("Cottage")
+	for part in table.clone(b.floors[1].parts) do
+		local info = Builder.parts[part]
+		if info and (info.kind == "wall" or part.Size.Y > 5 and info.kind ~= "roof" and info.kind ~= "slab") then
+			Destruction.ram(part, CF.new(b.position + V3.new(0, 5, 0)), V3.new(200, 2, 200), V3.zero)
+		end
+	end
+	run(1.5)
+	local high = 0
+	for part in b.floors[1].parts do
+		if part.CFrame.Position.Y > b.position.Y + 9 then
+			high += 1
+		end
+	end
+	check("a roof without walls comes down", high == 0, high)
+	local t = os.clock()
+	for i = 1, 6 do
+		Destruction.blast(house.position + V3.new(i * 30 - 100, 4, 0), 60, 900)
+	end
+	print(string.format("      six heavy bombs: %.0f ms each here, %d extra parts on the map", (os.clock() - t) / 6 * 1000, Destruction.pieces))
+	check("the map does not fill up with rubble", Destruction.pieces < 3000, Destruction.pieces)
+end
 
 -- collisions between vehicles and shock waves --------------------------------------------
 local A, B = Vehicles.spawn("M1A2", "Volk", CF.new(0, 200, 1800), { bot = "A" }), Vehicles.spawn(carId, "Sokol", CF.new(0, 200, 1788), { bot = "B" })
@@ -233,6 +319,8 @@ for _, c in { { "M1A2", 75 }, { "M1A2", -120 }, { "UAZ-469", 178 }, { "BMP-2", 3
 	Vehicles.destroy(rec)
 end
 
+Match.folder:SetAttribute("Bots", 0) -- nobody else shoots at the target
+run(20)
 local s = Match.spawnVehicle("S-100", "Volk", { bot = "Skipper" })
 local t = Match.spawnVehicle("Type062", "Sokol", { bot = "Target" })
 check("boats spawn at their harbours", s ~= nil and t ~= nil)

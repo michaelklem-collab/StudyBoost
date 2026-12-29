@@ -369,13 +369,14 @@ function V.ram(rec, parts, crackPart, crack)
 	local v = math.max(rec.lastVel.Magnitude, root.AssemblyLinearVelocity.Magnitude)
 	local energy = 0.5 * d.mass / 10 * v * v * 1.5
 	local reach = Rig.core(rec.type, d).Magnitude * 0.6 + v * 0.35 + 12
+	local hull = Rig.get(rec.type, d).hull[1]
 	local spent, n = 0, 0
 	for i = 1, math.min(#parts, 24) do
 		local p = parts[i]
 		if typeof(p) == "Instance" and p:IsA("BasePart") and p:IsDescendantOf(workspace) then
 			local c = Ram.cost(p)
 			if c and spent + c <= energy and (p.Position - root.Position).Magnitude < reach + p.Size.Magnitude * 0.5 then
-				if Destruction.hit(p, 1e6, root.AssemblyLinearVelocity * 0.55 + Vector3.new(0, 6, 0)) then
+				if Destruction.ram(p, root.CFrame * CFrame.new(hull[1]), hull[2], root.AssemblyLinearVelocity * 0.55 + Vector3.new(0, 6, 0)) then
 					spent += c
 					n += 1
 				end
@@ -385,7 +386,7 @@ function V.ram(rec, parts, crackPart, crack)
 	if typeof(crackPart) == "Instance" and crackPart:IsA("BasePart") and type(crack) == "number" and crack > 0.1 and crack <= 1 then
 		if Ram.cost(crackPart) and (crackPart.Position - root.Position).Magnitude < reach + crackPart.Size.Magnitude * 0.5 and now - (rec.crackAt or 0) > 0.4 then
 			rec.crackAt = now
-			Destruction.hit(crackPart, 100 * crack * math.min(1, energy / Ram.cost(crackPart)))
+			Destruction.hit(crackPart, 100 * crack * math.min(1, energy / Ram.cost(crackPart)), nil, root.Position)
 		end
 	end
 	if n > 0 then

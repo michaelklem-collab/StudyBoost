@@ -78,7 +78,8 @@ Fx.emitter = emitter
 Fx.TEX = { smoke = SMOKE, fire = FIRE, spark = SPARK, core = CORE, puff = PUFF, shock = SHOCK }
 
 local grey, dark, ash = rgb(164, 166, 176), rgb(54, 52, 62), rgb(104, 104, 116)
--- one-shot recipes. sizes are for radius 1 and scale with the blast
+-- one-shot recipes. sizes are for radius 1 and scale with the blast (in steps of six studs);
+-- abs = true: sizes are studs, whatever the scale
 local BURST = {
 	big = {
 		{ tex = CORE, color = hue(rgb(255, 250, 206), rgb(255, 196, 60), rgb(255, 92, 28)), size = seq(0.3, 1.1, 1.3), alpha = seq(0, 0.1, 1), life = { 0.3, 0.6 }, speed = { 0.6, 1.8 }, drag = 4, light = 1, bright = 6, n = 14, z = 2 },
@@ -120,16 +121,21 @@ local BURST = {
 		{ tex = SMOKE, color = hue(rgb(110, 96, 84)), size = seq(0.4, 1.5), alpha = seq(0.5, 1), life = { 0.2, 0.5 }, speed = { 2, 7 }, spread = 40, drag = 3, n = 4, abs = true },
 	},
 	muzzle = {
-		{ tex = CORE, color = hue(rgb(255, 238, 190), rgb(255, 150, 60)), size = seq(0.5, 1.0, 0.3), alpha = seq(0.1, 0.2, 1), life = { 0.04, 0.08 }, speed = { 4, 14 }, spread = 10, light = 1, bright = 9, n = 3, z = 1 },
-		{ tex = SMOKE, color = hue(rgb(190, 186, 178)), size = seq(0.5, 2.6), alpha = seq(0.62, 1), life = { 0.3, 0.9 }, speed = { 6, 22 }, spread = 12, drag = 5, n = 2 },
+		{ tex = CORE, color = hue(rgb(255, 238, 190), rgb(255, 150, 60)), size = seq(0.5, 1.0, 0.3), alpha = seq(0.1, 0.2, 1), life = { 0.04, 0.08 }, speed = { 4, 14 }, spread = 10, light = 1, bright = 9, n = 3, z = 1, abs = true },
+		{ tex = SMOKE, color = hue(rgb(190, 186, 178)), size = seq(0.5, 2.6), alpha = seq(0.62, 1), life = { 0.3, 0.9 }, speed = { 6, 22 }, spread = 12, drag = 5, n = 2, abs = true },
+	},
+	-- hand weapons: a spark and a wisp, true to size (abs), so that it never fills the view
+	gunflash = {
+		{ tex = CORE, color = hue(rgb(255, 214, 120), rgb(255, 150, 60)), size = seq(0.22, 0.42, 0.1), alpha = seq(0.35, 0.5, 1), life = { 0.03, 0.05 }, speed = { 2, 5 }, spread = 8, light = 0.5, bright = 1.5, n = 2, abs = true },
+		{ tex = SMOKE, color = hue(rgb(200, 200, 196)), size = seq(0.12, 0.7), alpha = seq(0.8, 1), life = { 0.2, 0.45 }, speed = { 2, 6 }, spread = 14, drag = 4, n = 1, abs = true },
 	},
 	cannon = {
-		{ tex = CORE, color = hue(rgb(255, 244, 206), rgb(255, 160, 70)), size = seq(1.4, 4.2, 1.5), alpha = seq(0, 0.2, 1), life = { 0.07, 0.15 }, speed = { 26, 90 }, spread = 13, light = 1, bright = 10, n = 9, z = 2 },
-		{ tex = FIRE, color = hue(rgb(255, 206, 90), rgb(236, 82, 28)), size = seq(1.4, 4.4), alpha = seq(0.1, 1), life = { 0.12, 0.3 }, speed = { 24, 90 }, spread = 17, drag = 5, light = 0.9, bright = 5, n = 10 },
-		{ tex = PUFF, color = hue(rgb(178, 172, 162), rgb(206, 202, 196)), size = seq(1.6, 7, 11), alpha = seq(0.35, 0.62, 1), life = { 0.8, 2.4 }, speed = { 12, 66 }, spread = 24, drag = 4.6, n = 18 },
+		{ tex = CORE, color = hue(rgb(255, 244, 206), rgb(255, 160, 70)), size = seq(1.4, 4.2, 1.5), alpha = seq(0, 0.2, 1), life = { 0.07, 0.15 }, speed = { 26, 90 }, spread = 13, light = 1, bright = 10, n = 9, z = 2, abs = true },
+		{ tex = FIRE, color = hue(rgb(255, 206, 90), rgb(236, 82, 28)), size = seq(1.4, 4.4), alpha = seq(0.1, 1), life = { 0.12, 0.3 }, speed = { 24, 90 }, spread = 17, drag = 5, light = 0.9, bright = 5, n = 10, abs = true },
+		{ tex = PUFF, color = hue(rgb(178, 172, 162), rgb(206, 202, 196)), size = seq(1.6, 7, 11), alpha = seq(0.35, 0.62, 1), life = { 0.8, 2.4 }, speed = { 12, 66 }, spread = 24, drag = 4.6, n = 18, abs = true },
 	},
 	launch = {
-		{ tex = PUFF, color = hue(rgb(218, 216, 212)), size = seq(1.2, 5, 8), alpha = seq(0.35, 0.65, 1), life = { 0.7, 2 }, speed = { 6, 26 }, spread = 40, drag = 3.4, n = 10 },
+		{ tex = PUFF, color = hue(rgb(218, 216, 212)), size = seq(1.2, 5, 8), alpha = seq(0.35, 0.65, 1), life = { 0.7, 2 }, speed = { 6, 26 }, spread = 40, drag = 3.4, n = 10, abs = true },
 	},
 	splash = {
 		{ tex = PUFF, color = hue(rgb(220, 232, 238)), size = seq(0.5, 1.2, 1.7), alpha = seq(0.15, 0.4, 1), life = { 1, 2.4 }, speed = { 2, 5.4 }, spread = 14, drag = 1.4, acc = -2.6, n = 30 },
@@ -150,6 +156,7 @@ local function host(kind: string, scale: number)
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 		part.Transparency = 1
 		part.Size = Vector3.one * 0.2
+		part.Name = kind
 		part.CastShadow = false
 		local ems = {}
 		local longest = 0
@@ -222,6 +229,27 @@ function Fx.flash(pos: Vector3, range: number, color: Color3, life: number, brig
 	l.light.Range = math.min(range, 60)
 	l.b = bright or 8
 	l.t, l.life = life, life
+end
+
+-- What a shot looks like at the muzzle. Close to the eye it is only a glint: whoever fires
+-- must keep seeing the target.
+function Fx.fire(w, pos: Vector3, dir: Vector3, amount: number?)
+	local near = (workspace.CurrentCamera.CFrame.Position - pos).Magnitude
+	local big = (w.size or 0) >= 0.8
+	local cf = facing(pos, dir)
+	if w.infantry or near < 9 then
+		Fx.burst("gunflash", cf, 1, if near < 9 then 1 else 3)
+	elseif near < 45 then
+		Fx.burst("gunflash", cf, 1, if big then 4 else 2)
+		if big then
+			Fx.burst("launch", facing(pos + dir * 10, dir), 1, 0.3)
+		end
+	else
+		Fx.burst(if big then "cannon" else "muzzle", cf, 1, amount or 0.6)
+		if big then
+			Fx.flash(pos, 40, rgb(255, 200, 120), 0.06, 4)
+		end
+	end
 end
 
 function Fx.shake(pos: Vector3?, power: number)
@@ -346,7 +374,7 @@ function Fx.explosion(pos: Vector3, radius: number, kind: string?)
 			end
 		end
 	end
-	Fx.flash(pos + Vector3.new(0, 3, 0), radius * 3, rgb(255, 176, 96), 0.28, 14)
+	Fx.flash(pos + Vector3.new(0, 3, 0), radius * 2.4, rgb(255, 176, 96), 0.28, 6)
 	Fx.shake(pos, radius / 26)
 	Audio.explosion(pos, radius)
 end
@@ -452,20 +480,23 @@ function Fx.debris(list)
 		else
 			Fx.burst("concrete", facing(cf.Position), 1, 1.8)
 		end
-		-- split along the two longest axes
+		-- a heap of small blocks: as many as the distance and the settings allow
+		local most = math.min(if dist < 220 then 30 elseif dist < 700 then 12 else 3, Settings.q().debris // 3)
+		local edge = math.max((size.X * size.Y * size.Z / most) ^ (1 / 3), if glass then 1.1 else 1.3)
 		local dims = { size.X, size.Y, size.Z }
 		local cut = { 1, 1, 1 }
-		if dist < 700 then
+		repeat
 			for a = 1, 3 do
-				cut[a] = math.clamp(math.floor(dims[a] / (if glass then 2.4 else 6) + 0.6), 1, 3)
+				cut[a] = math.max(1, math.floor(dims[a] / edge + 0.5))
 			end
-		end
+			edge *= 1.15
+		until cut[1] * cut[2] * cut[3] <= most
 		local piece = Vector3.new(size.X / cut[1], size.Y / cut[2], size.Z / cut[3])
 		for i = 1, cut[1] do
 			for j = 1, cut[2] do
 				for k = 1, cut[3] do
 					local o = Vector3.new((i - 0.5) * piece.X - size.X / 2, (j - 0.5) * piece.Y - size.Y / 2, (k - 0.5) * piece.Z - size.Z / 2)
-					Fx.chunk(cf * CFrame.new(o), piece * rand:NextNumber(0.72, 0.96), color, mat, force * rand:NextNumber(0.6, 1.3) + rand:NextUnitVector() * 9, rand:NextNumber(5, 9))
+					Fx.chunk(cf * CFrame.new(o), piece * rand:NextNumber(0.72, 0.96), color, mat, force * rand:NextNumber(0.6, 1.3) + rand:NextUnitVector() * 11, rand:NextNumber(4, 8))
 				end
 			end
 		end
@@ -490,9 +521,10 @@ function Fx.tracer(w, from: Vector3, vel: Vector3, ignore, visualFrom: Vector3?)
 	local c = w.tracer or { 255, 200, 120 }
 	p.Color = rgb(c[1], c[2], c[3])
 	local size = w.size or 0.3
-	p.Size = Vector3.new(size, size, math.clamp(vel.Magnitude * 0.022, 6, 44))
-	p.Transparency = 0.05
-	table.insert(tracers, { part = p, pos = from, vel = vel, t = 0, life = (w.range or 2000) / math.max(vel.Magnitude, 100) * 1.15, g = (w.gravity or 0.55) * 32, ignore = ignore, off = (visualFrom or from) - from, accel = w.accel, smoke = w.smoke and Fx.trail(w.size or 0.5) })
+	local len = math.clamp(vel.Magnitude * 0.022, 6, 44)
+	p.Size = Vector3.new(size, size, 0.2)
+	p.Transparency = 1 -- shows once it has left the barrel
+	table.insert(tracers, { part = p, size = size, len = len, gone = -3, pos = from, vel = vel, t = 0, life = (w.range or 2000) / math.max(vel.Magnitude, 100) * 1.15, g = (w.gravity or 0.55) * 32, ignore = ignore, off = (visualFrom or from) - from, accel = w.accel, smoke = w.smoke and Fx.trail(w.size or 0.5) })
 end
 
 -- a moving smoke trail host: returns {part, trail}
@@ -700,6 +732,13 @@ function Fx.update(dt: number)
 			tracers[#tracers] = nil
 		else
 			t.pos += step
+			if t.gone < t.len then -- the streak grows out of the muzzle, never back past it
+				t.gone += step.Magnitude
+				if t.gone > 0.5 then
+					t.part.Size = Vector3.new(t.size, t.size, math.min(t.gone, t.len))
+					t.part.Transparency = 0.05
+				end
+			end
 			t.off *= math.max(0, 1 - dt * 6) -- converge from barrel to true path
 			local at = t.pos + t.off
 			n += 1

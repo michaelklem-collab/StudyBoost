@@ -119,6 +119,9 @@ function handlers.Vote(player, i)
 		player:SetAttribute("Vote", i)
 	end
 end
+function handlers.Mode(player, id)
+	Match.chooseMode(player, id)
+end
 function handlers.Team(player, side)
 	Match.chooseTeam(player, side)
 end

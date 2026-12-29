@@ -24,7 +24,7 @@
         "FallenPartsDestroyHeight": -900,
         "StreamingEnabled": true,
         "StreamingMinRadius": 448,
-        "StreamingTargetRadius": 1792,
+        "StreamingTargetRadius": 1536,
         "StreamOutBehavior": "Opportunistic",
         "ModelStreamingBehavior": "Improved",
         "SignalBehavior": "Deferred"

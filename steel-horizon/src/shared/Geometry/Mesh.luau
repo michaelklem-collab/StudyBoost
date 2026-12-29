@@ -435,7 +435,7 @@ function Mesh:body(list, segs: number, caps: string?, step: number?)
 end
 
 function Mesh:box(c, size, taper)
-	if self.simple and max(size.x, size.y, size.z) * vector.magnitude(self.right) < 0.05 then
+	if self.simple and max(size.x, size.y, size.z) * vector.magnitude(self.right) < (if self.fine then 0.02 else 0.05) then
 		return self
 	end
 	if self.simple and (not taper or min(taper[1], taper[2]) > 0.85) then

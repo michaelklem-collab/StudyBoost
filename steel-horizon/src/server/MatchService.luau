@@ -141,6 +141,54 @@ local function joined(player)
 	Lobby.enter(player)
 end
 
+-- choosing the mode ----------------------------------------------------------------
+-- Everybody picks a mode in the lobby. A pick is a vote that stands until a battle in another
+-- mode begins. With nobody out on the field the favourite starts at once; otherwise more than half
+-- of the players have to want it, and those who are fighting get a warning first.
+local switchAt, switchTo = 0, nil
+function M.chooseMode(player, id)
+	if player:GetAttribute("Side") or type(id) ~= "string" or not table.find(Modes.ORDER, id) then
+		return
+	end
+	player:SetAttribute("ModePick", id)
+	M.tally()
+end
+
+-- counts the picks for the screens; returns the mode to change to, if there is one
+function M.tally(): string?
+	local n, voters, busy = {}, 0, false
+	for _, p in Players:GetPlayers() do
+		local pick = p:GetAttribute("ModePick")
+		if pick then
+			n[pick] = (n[pick] or 0) + 1
+		end
+		if pick or p:GetAttribute("Side") then
+			voters += 1
+		end
+		busy = busy or p:GetAttribute("Alive") == true
+	end
+	local best
+	for _, id in Modes.ORDER do
+		folder:SetAttribute("Pick" .. id, n[id] or 0)
+		if n[id] and n[id] * 2 > voters then
+			best = id
+		end
+	end
+	if not M.live or not best or best == M.mode.id then
+		switchTo = nil
+		folder:SetAttribute("NextMode", nil)
+		return nil
+	end
+	if switchTo ~= best then
+		switchTo, switchAt = best, now() + (if busy then Config.MODE_SWITCH else 0)
+		folder:SetAttribute("NextMode", best)
+		if busy then
+			Net.Event:FireAllClients("Toast", string.format("Most players chose %s. It starts in %d seconds.", Modes[best].name, Config.MODE_SWITCH))
+		end
+	end
+	return if now() >= switchAt then best else nil
+end
+
 -- lobby and teams ------------------------------------------------------------------
 function M.chooseTeam(player, side)
 	if player:GetAttribute("Side") or (side ~= "Volk" and side ~= "Sokol" and side ~= "Any") then
@@ -166,6 +214,7 @@ function M.toLobby(player)
 		return
 	end
 	player:SetAttribute("Side", nil)
+	player:SetAttribute("ModePick", nil) -- choose again
 	player.Team = nil
 	joinedAt[player] = nil
 	Lobby.enter(player)
@@ -211,7 +260,13 @@ function M.rebalance(dt)
 	unfair = 0
 	Net.Event:FireClient(who, "Toast", "Teams were uneven, so you now fight for " .. Config.TEAMS[OTHER[big]].name .. ".")
 end
-Lobby.onGate = M.chooseTeam
+function Lobby.onGate(player, side)
+	if player:GetAttribute("ModePick") then
+		M.chooseTeam(player, side)
+	else
+		Net.Event:FireClient(player, "Toast", "Choose a game mode first.")
+	end
+end
 
 function M.isAdmin(player): boolean
 	return RunService:IsStudio() or (game.PrivateServerId ~= "" and game.PrivateServerOwnerId == player.UserId) or (game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId)
@@ -717,8 +772,16 @@ local function everyoneOut()
 	Weapons.clear()
 end
 
-function M.load(modeId: string, mapId: string)
+-- same: the theatre is standing and undamaged, only the rules change
+function M.load(modeId: string, mapId: string, same: boolean?)
 	M.mode, M.mapId = Modes[modeId], mapId
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("ModePick") ~= modeId and p:GetAttribute("Side") then
+			p:SetAttribute("ModePick", nil)
+		end
+	end
+	folder:SetAttribute("NextMode", nil)
+	switchTo = nil
 	phase("Loading", 60)
 	folder:SetAttribute("Progress", 0)
 	folder:SetAttribute("Mode", modeId)
@@ -729,11 +792,14 @@ function M.load(modeId: string, mapId: string)
 		z.node:Destroy()
 	end
 	M.zones, M.flags = {}, {}
-	Destruction.reset()
-	Weather.start(folder, mapId)
-	local w, layout = Builder.build(mapId, function(f)
-		folder:SetAttribute("Progress", math.floor(f * 100) / 100)
-	end)
+	local w, layout = Builder.world, Builder.layout
+	if not same then
+		Destruction.reset()
+		Weather.start(folder, mapId)
+		w, layout = Builder.build(mapId, function(f)
+			folder:SetAttribute("Progress", math.floor(f * 100) / 100)
+		end)
+	end
 	for _, b in w.def.bases do
 		homes[b.team].Position = Vector3.new(b.x, b.y + 12, b.z + b.dir * 200)
 	end
@@ -791,6 +857,17 @@ function M.load(modeId: string, mapId: string)
 	Net.Event:FireAllClients("Radio", "start", mode.name, Maps[mapId].name)
 end
 
+-- a theatre for this mode, a new one if there is a choice
+function M.otherMap(modeId: string): string
+	local list = {}
+	for _, id in Modes[modeId].maps do
+		if id ~= M.mapId then
+			table.insert(list, id)
+		end
+	end
+	return if #list > 0 then list[math.random(#list)] else M.mapId
+end
+
 local function vote(): (string, string)
 	local options = {}
 	local used = {}
@@ -802,6 +879,16 @@ local function vote(): (string, string)
 			mapId = list[math.random(#list)]
 			if not used[modeId] and not used[mapId] and mapId ~= M.mapId then
 				break
+			end
+		end
+		if i == 1 then -- what the lobby is asking for is always on the list
+			local most = 0
+			for _, id in Modes.ORDER do
+				local n = folder:GetAttribute("Pick" .. id) or 0
+				if n > most then
+					most, modeId = n, id
+					mapId = M.otherMap(id)
+				end
 			end
 		end
 		used[modeId], used[mapId] = true, true
@@ -858,18 +945,28 @@ function M.run()
 	if game.PrivateServerId ~= "" then
 		modeId, mapId = "FreeRoam", "Airbase" -- private servers open in the sandbox
 	end
+	local same = false
 	while true do
 		if forced then
-			modeId, mapId = forced[1], forced[2]
+			modeId, mapId, same = forced[1], forced[2], false
 			forced = nil
+			for _, p in Players:GetPlayers() do -- the host has decided
+				p:SetAttribute("ModePick", nil)
+			end
 		end
-		M.load(modeId, mapId)
-		local win
+		M.load(modeId, mapId, same)
+		same = false
+		local win, change
 		repeat
 			task.wait(0.5)
-			win = winner()
-		until win or forced or skipVote
-		if not forced then
+			win, change = winner(), M.tally()
+		until win or forced or skipVote or change
+		if change and not (win or forced or skipVote) then
+			M.payday(leader())
+			-- a field nobody has touched yet can stay as it is
+			same = table.find(Modes[change].maps, mapId) ~= nil and not Destruction.touched
+			modeId, mapId = change, if same then mapId else M.otherMap(change)
+		elseif not forced then
 			M.payday(win or leader())
 			folder:SetAttribute("Winner", win or if M.mode.free then "Draw" else leader())
 			phase("End", 14)

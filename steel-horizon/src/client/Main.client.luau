@@ -248,7 +248,7 @@ function shots.Shots(list)
 			local w = Fx.weapon(s[1])
 			local v = View.byId(s[2])
 			Fx.tracer(w, s[3], s[4], if v then { v.model } else {})
-			Fx.burst(if (w.size or 0) >= 0.8 then "cannon" else "muzzle", Fx.facing(s[3], s[4]), 1, 0.6)
+			Fx.fire(w, s[3], s[4].Unit)
 			if not v or os.clock() - (v.shotAt or 0) > 0.09 or w.rpm < 200 then
 				if v then
 					v.shotAt = os.clock()

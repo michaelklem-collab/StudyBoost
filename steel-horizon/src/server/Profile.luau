@@ -91,7 +91,7 @@ function P.push(player)
 	for id in s.data.owned do
 		table.insert(owned, id)
 	end
-	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip"), arsenal = perk(s, "arsenal"), free = P.free(player) })
+	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip") or P.free(player), arsenal = perk(s, "arsenal"), free = P.free(player) })
 end
 
 function P.owns(player, id: string): boolean
@@ -99,7 +99,7 @@ function P.owns(player, id: string): boolean
 	if type(d) ~= "table" or not d.tier then
 		return false
 	end
-	if d.tier <= 1 or P.free(player) then
+	if Shop.STARTER[id] or P.free(player) then
 		return true
 	end
 	local s = live[player]
@@ -214,7 +214,7 @@ function P.earn(player, amount: number)
 	if not s or amount <= 0 then
 		return 0
 	end
-	amount = math.floor(amount * (if perk(s, "vip") then 2 else 1))
+	amount = math.floor(amount * (if perk(s, "vip") or P.free(player) then 2 else 1))
 	if s.ready then
 		s.data.credits = math.min(s.data.credits + amount, 1e9)
 		s.dirty = true
@@ -295,7 +295,7 @@ function P.order(player, kind, id)
 			toast(player, "Roblox could not open the purchase window. Try again in a moment.")
 		end
 	end
-	if kind == "vehicle" and type(id) == "string" and type(Defs[id]) == "table" and Defs[id].tier and Defs[id].tier > 1 and Defs[id].class ~= "infantry" then
+	if kind == "vehicle" and type(id) == "string" and type(Defs[id]) == "table" and Defs[id].tier and Defs[id].class ~= "infantry" then
 		if not P.owns(player, id) then
 			s.order = id
 			prompt("tier" .. Defs[id].tier)

@@ -346,8 +346,7 @@ local function firing(i: number, origin: CFrame, dir: Vector3)
 	local sp = w.spread or 0
 	local j = (dir + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * sp * 2).Unit
 	Fx.tracer(w, origin.Position, j * w.speed + vel, { view.model })
-	Fx.burst(if (w.size or 0) >= 0.8 then "cannon" else "muzzle", Fx.facing(origin.Position, dir), 1, if w.rpm > 900 then 0.6 else 1)
-	Fx.flash(origin.Position, if (w.size or 0) >= 0.8 then 60 else 22, Color3.fromRGB(255, 200, 120), 0.06, 10)
+	Fx.fire(w, origin.Position, dir, if w.rpm > 900 then 0.4 else 0.7)
 	if (w.size or 0) >= 0.8 then
 		Audio.gun(w.sound, origin.Position, 1.6)
 	elseif os.clock() - (cool.snd or 0) > 0.07 then

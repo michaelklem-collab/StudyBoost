@@ -3,7 +3,7 @@ local process, Vector3 = require("@lune/process"), require("@lune/roblox").Vecto
 local L = require("./env")
 local World, Layout, Maps = L.require("src/shared/World/World"), L.require("src/shared/World/Layout"), L.require("src/shared/Defs/Maps")
 local SKIP = { ["Road sign"] = true, Checkpoint = true, Wreck = true, Bridge = true, ["Lamp post"] = true, Pylon = true }
-local BUDGET = 13500
+local BUDGET = 20000
 local fails = 0
 local function bad(...)
 	fails += 1
