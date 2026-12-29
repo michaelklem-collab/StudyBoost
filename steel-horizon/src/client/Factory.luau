@@ -13,10 +13,10 @@ local Registry = require(Shared.Models.Registry)
 local Schemes = require(Shared.Models.Schemes)
 local Parts = require(Shared.Models.Parts)
 local Settings = require(script.Parent.Settings)
+local Solids = require(script.Parent.Solids)
 local S = Config.STUDS_PER_M
 local F = {}
 F.meshes = true -- false once the Mesh API turns out to be unavailable
-local worked = false
 F.boost = false -- loading screens may spend more time per frame
 
 local slice = 0
@@ -55,8 +55,9 @@ local function meshPart(geo)
 	end
 	local n = #geo.pos
 	local pos, nrm, uv = table.create(n), table.create(n), table.create(n)
+	local mid = (geo.min + geo.max) / 2 -- centred on its own bounding box, as parts are
 	for i = 1, n do
-		pos[i] = geo.pos[i] * S
+		pos[i] = (geo.pos[i] - mid) * S
 		nrm[i] = geo.nrm[i]
 		uv[i] = Vector2.new(geo.uv[i][1], geo.uv[i][2])
 	end
@@ -76,63 +77,85 @@ local function meshPart(geo)
 	return part
 end
 
--- last-resort rendering when Mesh APIs are switched off: the largest triangles as wedges
-local function wedges(geo, matName, limit)
-	local out = {}
-	local tris = {}
-	for i = 1, #geo.idx, 3 do
-		local a, b, c = geo.pos[geo.idx[i]] * S, geo.pos[geo.idx[i + 1]] * S, geo.pos[geo.idx[i + 2]] * S
-		table.insert(tris, { a, b, c, (b - a):Cross(c - a).Magnitude })
+-- Tries the Mesh API once, on a throwaway triangle, before anything real is built. Published
+-- games have it off until the owner allows it, and then everything is made of solid parts.
+local probed = false
+local function probe()
+	if probed then
+		return
 	end
-	table.sort(tris, function(p, q)
-		return p[4] > q[4]
-	end)
-	for i = 1, math.min(#tris, limit) do
-		local a, b, c = tris[i][1], tris[i][2], tris[i][3]
-		local ab, ac, bc = b - a, c - a, c - b
-		local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
-		if abd > acd and abd > bcd then
-			c, a = a, c
-		elseif acd > bcd and acd > abd then
-			a, b = b, a
+	probed = true
+	local V = Mesh.V
+	local n = V(0, 0, 1)
+	local ok, part = pcall(meshPart, { pos = { V(0, 0, 0), V(1, 0, 0), V(0, 1, 0) }, nrm = { n, n, n }, uv = { { 0, 0 }, { 1, 0 }, { 0, 1 } }, idx = { 1, 2, 3 }, min = V(0, 0, 0), max = V(1, 1, 0) })
+	if ok and part then
+		part:Destroy()
+	else
+		F.reason = tostring(part)
+		F.meshes = false
+		Mesh.simple = true
+		warn("[Steel Horizon] Mesh API unavailable, building vehicles from parts. Turn on Experience Settings > Security > Allow Mesh / Image APIs for the detailed models. (" .. F.reason .. ")")
+	end
+end
+F.probe = probe
+
+local function piece(geo, matName: string)
+	local part
+	for attempt = 1, 3 do -- creation can fail for a moment while memory is handed back
+		local ok, result = pcall(meshPart, geo)
+		if ok and result then
+			part = result
+			break
 		end
-		ab, ac, bc = b - a, c - a, c - b
-		local right = ac:Cross(ab)
-		if right.Magnitude > 1e-4 then
-			right = right.Unit
-			local up = bc:Cross(right).Unit
-			local back = bc.Unit
-			local h = math.abs(ab:Dot(up))
-			for k = 1, 2 do
-				local w = Instance.new("WedgePart")
-				local len = math.abs((if k == 1 then ab else ac):Dot(back))
-				w.Size = Vector3.new(0.05, math.max(h, 0.05), math.max(len, 0.05))
-				dress(w, matName)
-				local cf = if k == 1 then CFrame.fromMatrix((a + b) / 2, right, up, back) else CFrame.fromMatrix((a + c) / 2, -right, up, -back)
-				table.insert(out, { w, cf })
+		F.reason = tostring(result)
+		task.wait(0.2 * attempt)
+	end
+	if not part then
+		warn("[Steel Horizon] one mesh failed: " .. F.reason)
+		return nil
+	end
+	dress(part, matName)
+	local c = (geo.min + geo.max) / 2 * S
+	return part, CFrame.new(c.x, c.y, c.z)
+end
+
+-- every node's geometry as {part, offset} pairs, whichever way it has to be built
+local function nodeParts(n, tint)
+	local out = {}
+	if n.solids then
+		local back = CFrame.new(-n.pivot.x * S, -n.pivot.y * S, -n.pivot.z * S)
+		for mat, list in n.solids do
+			local root, at = Solids.build(list, function(p)
+				dress(p, mat)
+			end, if mat == "body" or mat == "era" then tint else nil)
+			if root then
+				table.insert(out, { part = root, offset = back * (at :: CFrame), mat = mat, span = 99 })
 			end
+			breathe()
+		end
+	else
+		for mat, geo in n.meshes do
+			local part, at = piece(geo, mat)
+			if part then
+				local ext = (geo.max - geo.min) * S
+				table.insert(out, { part = part, offset = at, mat = mat, span = math.max(ext.x, ext.y, ext.z) })
+			end
+			breathe()
 		end
 	end
 	return out
 end
 
--- {{part, offset CFrame}...} for one geometry block
-function F.pieces(geo, matName: string, limit: number?)
-	if F.meshes then
-		local ok, part = pcall(meshPart, geo)
-		if ok and part then
-			dress(part, matName)
-			local c = (geo.min + geo.max) / 2 * S
-			worked = true
-			return { { part, CFrame.new(c.X, c.Y, c.Z) } }
-		end
-		F.reason = tostring(part)
-		if not worked then -- a failure after earlier successes is this one mesh, not the whole API
-			F.meshes = false
-			warn("[Steel Horizon] Mesh API unavailable, using simplified models: " .. F.reason)
+-- colour and transparency reach the parts welded underneath as well
+function F.each(part, fn)
+	fn(part)
+	if Mesh.simple then
+		for _, c in part:GetChildren() do
+			if c:IsA("BasePart") then
+				fn(c)
+			end
 		end
 	end
-	return wedges(geo, matName, limit or 40)
 end
 
 -- textures ------------------------------------------------------------------------
@@ -185,11 +208,25 @@ local cache, queue = {}, {}
 local running = false
 
 local function build(t)
+	probe()
 	slice = os.clock()
-	local model = Registry.get(t.id, Settings.q().detail)
+	local model = Registry.get(t.id, if Mesh.simple then 0.45 else Settings.q().detail)
 	breathe()
 	t.model = model
 	local base = Schemes[t.id].base
+	local tint
+	if Mesh.simple then
+		-- each panel takes its colour from a small copy of the real camouflage
+		local clean = table.clone(Schemes[t.id])
+		clean.stars, clean.numbers, clean.panel, clean.wear = nil, nil, 0, 0.3
+		local size = 128
+		local buf = Livery.paint(model.bounds, clean, size, Config.TEAMS[t.team].paint, breathe).color
+		tint = function(p, n)
+			local u, v = Livery.at(model.bounds, p, n)
+			local o = (math.clamp(math.floor(v * size), 0, size - 1) * size + math.clamp(math.floor(u * size), 0, size - 1)) * 4
+			return Color3.fromRGB(buffer.readu8(buf, o), buffer.readu8(buf, o + 1), buffer.readu8(buf, o + 2))
+		end
+	end
 	local nodes = {}
 	local index = {}
 	for i, name in model.order do
@@ -198,19 +235,15 @@ local function build(t)
 	for i, name in model.order do
 		local n = model.nodes[name]
 		local node = { name = name, pivot = Vector3.new(n.pivot.x, n.pivot.y, n.pivot.z) * S, axis = Vector3.new(n.axis.x, n.axis.y, n.axis.z), parent = n.parent and index[n.parent] or 0, gear = n.gear, spin = n.spin, parts = {} }
-		for mat, geo in n.meshes do
-			local ext = (geo.max - geo.min) * S
-			local span = math.max(ext.x, ext.y, ext.z)
-			for _, piece in F.pieces(geo, mat, if mat == "body" and name == "hull" then 260 else 14) do
-				if mat == "body" or mat == "era" then
-					piece[1].Color = Color3.fromRGB(base[1], base[2], base[3])
-				end
-				if span < 1.6 then
-					piece[1].CastShadow = false
-				end
-				table.insert(node.parts, { part = piece[1], offset = piece[2], mat = mat, small = span < 5 or mat == "cockpit" or mat == "screen" or name == "pilot" })
+		for _, q in nodeParts(n, tint) do
+			if not tint and (q.mat == "body" or q.mat == "era") then
+				q.part.Color = Color3.fromRGB(base[1], base[2], base[3])
 			end
-			breathe()
+			if q.span < 1.6 then
+				q.part.CastShadow = false
+			end
+			q.small = q.span < 5 or q.mat == "cockpit" or q.mat == "screen" or name == "pilot" or (tint ~= nil and q.mat ~= "body" and name == "hull")
+			table.insert(node.parts, q)
 		end
 		nodes[i] = node
 	end
@@ -354,19 +387,21 @@ local props = {}
 function F.prop(key: string, recipe, colors)
 	local p = props[key]
 	if not p then
+		probe()
 		slice = os.clock()
 		local M = Mesh.new()
 		recipe(M, Parts, Mesh.V)
 		local g = M:finish()
 		p = {}
 		for _, name in g.order do
-			for mat, geo in g.nodes[name].meshes do
-				for _, piece in F.pieces(geo, mat, 24) do
-					if colors and colors[mat] then
-						piece[1].Color = colors[mat]
-					end
-					table.insert(p, { part = piece[1], offset = piece[2], mat = mat })
+			for _, q in nodeParts(g.nodes[name]) do
+				if colors and colors[q.mat] then
+					F.each(q.part, function(c)
+						c.Color = colors[q.mat]
+					end)
 				end
+				q.node = name
+				table.insert(p, q)
 			end
 		end
 		props[key] = p
@@ -379,7 +414,7 @@ function F.clone(prop, parent)
 	for i, q in prop do
 		local part = q.part:Clone()
 		part.Parent = parent
-		out[i] = { part = part, offset = q.offset }
+		out[i] = { part = part, offset = q.offset, node = q.node }
 	end
 	return out
 end

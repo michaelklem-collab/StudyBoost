@@ -10,6 +10,7 @@ local Net = require(Shared.Net)
 local Sim = require(Shared.Physics.VehicleSim)
 local Flight = require(Shared.Physics.FlightModel)
 local Rotor = require(Shared.Physics.RotorModel)
+local Ram = require(Shared.Physics.Ram)
 local Controls = require(script.Parent.Controls)
 local Camera = require(script.Parent.CameraRig)
 local View = require(script.Parent.View)
@@ -272,7 +273,46 @@ function P.pre(dt: number)
 		u.throttle, u.steer = mv.Y, mv.X
 		u.brake = if Controls.jump then 1 else 0
 	end
+	if not d.air and not view.dead then
+		local vel = root.AssemblyLinearVelocity
+		local through, keep, stopper, crack = Ram.sweep(view.type, d, cf, vel, dt)
+		if through then
+			local now = os.clock()
+			local slow = stopper ~= nil and crack > 0.12 and now - (cool.crack or 0) > 0.45
+			if #through > 0 or slow then
+				if slow then
+					cool.crack = now
+				end
+				-- open the hole here at once; the server decides what really broke
+				for _, p in through do
+					p.CanCollide = false
+					task.delay(1.5, function()
+						if p.Parent then
+							p.CanCollide = true
+						end
+					end)
+				end
+				if #through > 0 then
+					root.AssemblyLinearVelocity = vel * keep
+					sim.setVel = nil
+				end
+				Net.Action:FireServer("Ram", through, if slow then stopper else nil, crack)
+			end
+		end
+	end
 	sim:step(dt)
+end
+
+-- shock wave from an explosion close by
+function P.shove(id: number, push: Vector3, spin: Vector3)
+	if view and view.id == id and P.driver and view.root.Parent then
+		view.root.AssemblyLinearVelocity += push
+		view.root.AssemblyAngularVelocity += spin
+		if sim then
+			sim.setVel = nil
+		end
+		Fx.shake(nil, math.min(push.Magnitude / 26, 1))
+	end
 end
 
 function P.recoil(id: number, power: number)
@@ -316,7 +356,10 @@ local function firing(i: number, origin: CFrame, dir: Vector3)
 end
 
 local function muzzleOf(w): CFrame?
-	if w.mount == "turret" then
+	if w.torpedo then
+		shotIndex += 1
+		return view:point(if shotIndex % 2 == 0 then "torpedoR" else "torpedoL")
+	elseif w.mount == "turret" then
 		return view:point(w.muzzle or "muzzle") or view:point("muzzle")
 	elseif w.kind == "gun" then
 		return view:point("gun")
@@ -351,7 +394,8 @@ local function tryGun(i: number, want: boolean, dt: number)
 		n += 1
 		local m = muzzleOf(w)
 		if m then
-			firing(i, m, if w.mount == "turret" then m.LookVector else view.cf.LookVector)
+			local bore = if w.kind == "rocket" then view:point("muzzle") else m
+			firing(i, m, if w.mount == "turret" then (bore or m).LookVector else view.cf.LookVector)
 		end
 	end
 	return true
@@ -381,7 +425,8 @@ local function launch(i: number, dirOverride: Vector3?)
 	end
 	cool[i] = now + 60 / w.rpm
 	local m = muzzleOf(w) or view.cf
-	local dir = dirOverride or (if w.mount == "turret" then m.LookVector else view.cf.LookVector)
+	local bore = if d.boat then view:point("muzzle") else m -- launchers on boats follow the gun
+	local dir = dirOverride or (if w.mount == "turret" or w.torpedo then (bore or m).LookVector else view.cf.LookVector)
 	Net.Action:FireServer("Launch", i, m.Position, dir, lock.id, if w.seeker == "laser" then P.hud.designate else nil)
 	lock.t = lock.t * 0.4
 end
@@ -664,7 +709,7 @@ function P.render(dt: number)
 			local mp = if mz then mz.Position else view.pos + Vector3.new(0, 6, 0)
 			local flight = goal - mp
 			-- ballistic computer: superelevate for the selected round
-			if w and w.kind == "gun" then
+			if w and (w.kind == "gun" or w.kind == "rocket") then
 				local t = flight.Magnitude / w.speed
 				flight += Vector3.new(0, 0.5 * (w.gravity or 0.55) * 32 * t * t, 0)
 			end
@@ -701,11 +746,11 @@ function P.render(dt: number)
 			local l = view.cf:VectorToObjectSpace(dir)
 			headYaw, headPitch = math.atan2(-l.X, -l.Z), clamp(math.asin(clamp(l.Y, -1, 1)), -0.8, 0.8)
 		else
-			Camera.chaseGround(view, yaw, pitch, L * 1.35 + 9, dt, zoom)
+			Camera.chaseGround(view, yaw, pitch, if d.boat then L * 0.8 + 22 else L * 1.35 + 9, dt, zoom)
 		end
 		if w then
 			h.weapon = slot
-			if w.kind == "gun" then
+			if w.kind == "gun" or w.kind == "rocket" then
 				fired = tryGun(slot, Controls.fire, dt)
 				h.reload = if w.rpm < 60 then clamp(max((cool[slot] or 0) - os.clock(), (reloadAt[slot] or 0) - os.clock()) / (60 / w.rpm), 0, 1) else 0
 			else

@@ -252,7 +252,7 @@ function S.scene(E, path, range: number?)
 						e.x = skinSeen[im] - 1
 					end
 				else
-					e.h = if o._c == "WedgePart" then "w" elseif o._c == "Part" and named(o.Shape, "Block") == "Cylinder" then "c" elseif o._c == "Part" and named(o.Shape, "Block") == "Ball" then "s" else "b"
+					e.h = if o:FindFirstChildOfClass("SpecialMesh") then "s" elseif o._c == "WedgePart" then "w" elseif o._c == "Part" and named(o.Shape, "Block") == "Cylinder" then "c" elseif o._c == "Part" and named(o.Shape, "Block") == "Ball" then "s" else "b"
 				end
 				table.insert(parts, e)
 			end

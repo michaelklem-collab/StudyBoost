@@ -37,7 +37,8 @@ function Gm.step(d, wheels, hits, s, u, dt)
 		local w, h = wheels[i], hits[i]
 		local comp = 0
 		if h then
-			comp = clamp((w.r + w.travel - h.dist) / w.travel, 0, 1.6)
+			local sunk = (w.r + w.travel - h.dist) / w.travel
+			comp = clamp(sunk, 0, 1.6)
 			contacts += 1
 			local grip = GRIP[h.material] or GRIP.Ground
 			local mu = grip[1] * (if s.wet then 0.82 else 1) * (if d.tracked then 1.12 else 1)
@@ -45,10 +46,15 @@ function Gm.step(d, wheels, hits, s, u, dt)
 			-- spring: static ride height at 40% travel
 			local k = g / n / 0.4
 			local rate = (comp - (w.prev or comp)) / dt
-			local load = max(0, k * comp + clamp(rate * g / n * 0.16, -k * 0.5, k * 1.6) + max(0, comp - 1) * k * 9)
-			w.load = load
 			local at = w.pos - Vector3.new(0, w.travel + w.r - min(comp, 1) * w.travel, 0)
 			local nl = h.normal
+			local load = max(0, k * min(comp, 1.15) + clamp(rate * g / n * 0.16, -k * 0.5, k * 1.6))
+			local vn = (s.vel + s.omega:Cross(at)):Dot(nl)
+			if sunk > 1 then -- bump stop: swallows the blow and eases the hull back out
+				load += clamp((clamp((sunk - 1) * w.travel * 9, 0, 9) - vn) / dt / n * 0.8, 0, k * 12)
+			end
+			load = min(load, max(0, g + (9 - vn) / dt) / n) -- however hard it hits, it is never thrown
+			w.load = load
 			-- wheel heading in the ground plane
 			local st = 0
 			if not d.tracked and w.steer ~= 0 then

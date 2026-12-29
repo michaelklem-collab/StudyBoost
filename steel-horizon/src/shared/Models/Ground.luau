@@ -9,6 +9,7 @@ local function new(detail)
 	local M = Mesh.new()
 	M.detail = detail or 1
 	M.tracks = {}
+	M.ground = true
 	return M
 end
 
@@ -530,16 +531,7 @@ local function btr(detail, a82)
 		for i, z in { -2.55, -1.2, 0.35, 1.75 } do
 			local c = V(1.22, 0.56, z)
 			M:node("wheel" .. side .. i, c, V(1, 0, 0))
-			Parts.tyre(M, c, 0.56, 0.34, "body", 22)
-			M:mat("rubber")
-			if M.detail > 0.6 then
-				for k = 0, 17 do -- chunky tread blocks
-					local a = k / 18 * 360
-					M:at(c, { a, 0, 0 }, function()
-						M:box(V(if k % 2 == 0 then 0.07 else -0.07, 0.565, 0), V(0.18, 0.03, 0.09))
-					end)
-				end
-			end
+			Parts.tyre(M, c, 0.56, 0.34, "body", 26, true)
 			M.current = "hull"
 			M:mat("body"):box(V(1.3, 1.24, z), V(0.36, 0.04, 1.2))
 		end
@@ -552,8 +544,8 @@ local function btr(detail, a82)
 		end)
 		M:mat("dark"):at(V(1.25, 1.66, 0.0), { 0, 0, 30 }, function()
 			M:box(V(0, 0, 0), V(0.03, 0.66, 0.9))
-			M:box(V(0.02, -0.05, 0.9), V(0.03, 0.12, 0.12))
-			M:box(V(0.02, -0.05, 1.5), V(0.03, 0.12, 0.12))
+			M:cyl(V(-0.02, 0.24, 0.66), V(0.03, 0.24, 0.66), 0.05, 0.05, 10)
+			M:cyl(V(-0.02, 0.24, 1.6), V(0.03, 0.24, 1.6), 0.05, 0.05, 10)
 		end)
 		M:mat("dark"):cyl(V(1.24, 1.62, 1.85), V(1.24, 1.62, 3.0), 0.14, 0.14, 12)
 		headlight(M, V(0.72, 1.52, -L + 0.62), 0.09)
@@ -597,15 +589,7 @@ end
 -- ------------------------------------------------------------------ soft-skins
 local function truckWheel(M, name, c, r, w)
 	M:node(name, c, V(1, 0, 0))
-	Parts.tyre(M, c, r, w, "body", 20)
-	if M.detail > 0.6 then
-		M:mat("rubber")
-		for k = 0, 15 do
-			M:at(c, { k / 16 * 360, 0, 0 }, function()
-				M:box(V(if k % 2 == 0 then w * 0.2 else -w * 0.2, r * 1.005, 0), V(w * 0.5, 0.03, r * 0.16))
-			end)
-		end
-	end
+	Parts.tyre(M, c, r, w, "body", 26, true)
 	M.current = "hull"
 end
 

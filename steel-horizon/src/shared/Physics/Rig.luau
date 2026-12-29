@@ -123,8 +123,55 @@ function Rig.air(id, d)
 	return r
 end
 
+-- Boats float on six points round the waterline; model y=0 is the surface of the water.
+function Rig.boat(id, d)
+	local r = cache[id]
+	if r then
+		return r
+	end
+	local m = RigData[id]
+	local b = m.bounds
+	local L, W = (b.z1 - b.z0) * S, b.w * 2 * S
+	local mid = (b.z0 + b.z1) / 2 * S
+	local comY = 0.35 * S
+	local draft = math.max(d.draft, 0.85) * S -- very shallow hulls would bob like corks
+	local floats = {}
+	for _, z in { -0.36, 0.02, 0.4 } do
+		for _, x in { -0.36, 0.36 } do
+			table.insert(floats, Vector3.new(x * W, -comY, z * L))
+		end
+	end
+	local deck = d.turretY * S
+	local keel = -d.draft * S
+	local H = deck - keel
+	local hull = {
+		{ Vector3.new(0, (deck + keel) / 2 - comY, L * 0.13), Vector3.new(W * 0.92, H, L * 0.72) },
+		{ Vector3.new(0, (deck + keel * 0.4) / 2 - comY, -L * 0.33), Vector3.new(W * 0.56, deck - keel * 0.4, L * 0.24) },
+		{ Vector3.new(0, deck + 0.9 * S - comY, 0), Vector3.new(W * 0.62, 1.8 * S, L * 0.34) },
+	}
+	r = { wheels = {}, floats = floats, draft = draft, inertia = Vector3.new((L * L + H * H) / 12, (L * L + W * W) / 12, (W * W + H * H) / 12), def = d, hull = hull, offset = Vector3.new(0, -comY, -mid), rideHeight = comY, model = m, length = L }
+	cache[id] = r
+	return r
+end
+
 function Rig.get(id, d)
-	return if d.air then Rig.air(id, d) else Rig.ground(id, d)
+	return if d.air then Rig.air(id, d) elseif d.boat then Rig.boat(id, d) else Rig.ground(id, d)
+end
+
+-- the box whose moment of inertia matches the real machine; it gives collisions their weight
+function Rig.core(id, d)
+	local r = Rig.get(id, d)
+	local b = r.model.bounds
+	local L, H, W = (b.z1 - b.z0) * S, 2 * S, b.w * 2 * S
+	if d.class == "jet" then
+		W, L = W * 0.45, L * 0.7
+	elseif d.class == "heli" then
+		W, L = 2.4 * S, L * 0.55
+	elseif d.boat then
+		H = 2.5 * S
+	end
+	local size = Vector3.new(W, H, L)
+	return size, math.clamp(d.mass * 8 / (W * H * L), 0.05, 90)
 end
 
 return Rig

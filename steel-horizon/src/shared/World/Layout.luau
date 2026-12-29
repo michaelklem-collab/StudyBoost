@@ -14,7 +14,7 @@ local function rng(seed)
 end
 
 function L.build(w)
-	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {} } }, zones = {} }
+	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} } }, zones = {} }
 	local def = w.def
 	local snow = def.biome == "snow"
 	local R = rng(def.seed)
@@ -281,9 +281,9 @@ function L.build(w)
 			place(shape("barracks", snow), 80, -40, 0)
 			place(shape("warehouse", 2), -90, -40, 0)
 		elseif kind == "runway" then
-			put(shape("runway", 3400, 140), X, Z, 0, Y)
-			put(shape("slab", 3000, 60, nil, "Asphalt"), X, Z + 170, 0, Y)
-			for _, x in { -1300, -500, 500, 1300 } do
+			put(shape("runway", 2600, 140), X, Z, 0, Y)
+			put(shape("slab", 2400, 60, nil, "Asphalt"), X, Z + 170, 0, Y)
+			for _, x in { -1100, -400, 400, 1100 } do
 				put(shape("slab", 60, 80, nil, "Asphalt"), X + x, Z + 104, 0, Y)
 			end
 		elseif kind == "apron" then
@@ -359,6 +359,15 @@ function L.build(w)
 					put(shape("lamp"), x, z, math.deg(math.atan2(p[1] - x, p[2] - z)))
 				end
 			end
+		end
+	end
+	-- harbours
+	for team, dock in w.docks or {} do
+		for _, b in dock.berths do
+			table.insert(out.spawns[team].boat, CFrame.new(b[1], w.sea, b[2]) * CFrame.Angles(0, rad(b[3]), 0))
+		end
+		for _, j in dock.jetties do
+			put(shape("jetty", 92, if team == "Volk" then { 196, 46, 40 } else { 40, 96, 196 }), j[1], j[2], j[3], w.sea)
 		end
 	end
 	-- the road network: town signs, checkpoints, wrecks of earlier fighting, pylons

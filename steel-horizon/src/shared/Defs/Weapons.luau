@@ -27,11 +27,9 @@ W.Ataka = { name = "9M120 Ataka", kind = "missile", seeker = "wire", speed = 180
 W.Konkurs = { name = "9M113 Konkurs", kind = "missile", seeker = "wire", speed = 120, vmax = 360, accel = 300, burn = 6, turn = 1.4, life = 11, rpm = 10, dmg = 560, pen = 650, blast = 10, blastDmg = 80, sound = "missile", mount = "turret", muzzle = "atgm", size = 0.5 }
 W.Refleks = { name = "9M119M Refleks", kind = "missile", seeker = "wire", speed = 200, vmax = 520, accel = 400, burn = 6, turn = 1.4, life = 11, rpm = 8, dmg = 640, pen = 900, blast = 10, blastDmg = 90, sound = "cannon125", mount = "turret", size = 0.5 }
 W.Arkan = { name = "9M117M1 Arkan", kind = "missile", seeker = "wire", speed = 190, vmax = 480, accel = 380, burn = 6, turn = 1.4, life = 11, rpm = 9, dmg = 580, pen = 750, blast = 10, blastDmg = 85, sound = "cannon125", mount = "turret", muzzle = "muzzle2", size = 0.5 }
--- infantry
-W.AK74 = { name = "AK-74M", kind = "gun", speed = 1500, rpm = 640, dmg = 22, pen = 5, blast = 0, spread = 0.006, range = 1300, tracer = { 255, 220, 140 }, size = 0.12, sound = "rifle", mount = "hand", mag = 30, reload = 2.2, infantry = true }
-W.RPG7 = { name = "RPG-7V2", kind = "rocket", speed = 260, accel = 200, rpm = 14, dmg = 480, pen = 600, blast = 14, blastDmg = 130, spread = 0.004, range = 1100, size = 0.4, sound = "missile", mount = "hand", mag = 1, reload = 3.4, smoke = true, infantry = true }
 
 require(script.Parent.WeaponsWorld)(W)
+require(script.Parent.WeaponsInfantry)(W)
 
 W.INDEX = {}
 W.BYINDEX = {}

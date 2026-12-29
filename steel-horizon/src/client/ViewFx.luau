@@ -22,6 +22,13 @@ local DUST = { Grass = rgb(134, 122, 98), LeafyGrass = rgb(124, 116, 92), Ground
 local function flame()
 	-- unit-length plume with shock diamonds; scaled per frame
 	return Factory.prop("plume", function(M, _, V)
+		if M.simple then -- single stretched balls, because these are resized every frame
+			M:node("inner", V(0, 0, 0))
+			M:mat("burner"):ball(V(0, 0, 0.5), 0.5, 0.5, 0.5)
+			M:node("outer", V(0, 0, 0))
+			M:mat("burner"):ball(V(0, 0, 0.5), 0.9, 0.9, 0.5)
+			return
+		end
 		M:node("inner", V(0, 0, 0))
 		M:mat("burner"):lathe(V(0, 0, 0), V(0, 0, 1), { { 0, 0.62 }, { 0.08, 0.72 }, { 0.2, 0.42 }, { 0.32, 0.6 }, { 0.46, 0.3 }, { 0.58, 0.44 }, { 0.72, 0.16 }, { 0.84, 0.2 }, { 1, 0.02 } }, 14)
 		M:node("outer", V(0, 0, 0))
@@ -139,6 +146,29 @@ local function start(view)
 		fx.washE.Shape = Enum.ParticleEmitterShape.Disc
 		fx.washE.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 		fx.wash.Size = Vector3.new(26, 0.4, 26)
+	elseif d.boat then
+		-- foam ribbon astern, wash from the screws, spray thrown out by the bow
+		fx.spray, fx.wash = {}, {}
+		local q = Settings.q().fx
+		local beam = view.template.bounds.w * S
+		local wr, wl = att("wakeR"), att("wakeL")
+		if wr and wl then
+			fx.wake = Instance.new("Trail")
+			fx.wake.Attachment0, fx.wake.Attachment1, fx.wake.Lifetime, fx.wake.Enabled = wr, wl, 4.5, false
+			fx.wake.Color = hue(rgb(236, 244, 246), rgb(190, 212, 218))
+			fx.wake.Transparency, fx.wake.WidthScale = seq(0.35, 0.6, 0.82, 1), seq(1, 1.7, 2.5, 3.2)
+			fx.wake.LightInfluence, fx.wake.MinLength = 1, 2
+			fx.wake.Parent = hull
+			for _, at in { wr, wl } do
+				table.insert(fx.wash, Fx.emitter(at, { tex = Fx.TEX.puff, color = hue(rgb(240, 246, 248), rgb(214, 228, 232)), size = seq(beam * 0.16, beam * 0.5, beam * 0.7), alpha = seq(0.25, 0.55, 1), life = { 0.5, 1.3 }, speed = { 5, 16 }, spread = 26, drag = 1.4, rate = 30 * q, on = false, acc = Vector3.new(0, -9, 0) }))
+			end
+		end
+		for _, s in { "bowR", "bowL" } do
+			local at = att(s)
+			if at then
+				table.insert(fx.spray, Fx.emitter(at, { tex = Fx.TEX.puff, color = hue(rgb(244, 248, 250)), size = seq(0.6, 2.4, 3.6), alpha = seq(0.2, 0.5, 1), life = { 0.35, 0.9 }, speed = { 12, 30 }, spread = 22, drag = 1, rate = 40 * q, on = false, acc = Vector3.new(0, -46, 0) }))
+			end
+		end
 	else
 		fx.dust = {}
 		for s = -1, 1, 2 do
@@ -157,7 +187,7 @@ local function start(view)
 	end
 	if not d.air then -- headlights
 		local at = Instance.new("Attachment")
-		at.CFrame = CFrame.new(0, view.rig.offset.Y + 1.1 * S, view.template.bounds.z0 * S + view.rig.offset.Z)
+		at.CFrame = CFrame.new(0, view.rig.offset.Y + (if d.boat then d.turretY + 1 else 1.1) * S, view.template.bounds.z0 * S + view.rig.offset.Z)
 		at.Parent = hull
 		local sl = Instance.new("SpotLight")
 		sl.Face, sl.Range, sl.Angle, sl.Brightness, sl.Shadows, sl.Enabled = Enum.NormalId.Front, 60, 74, 5, false, false
@@ -280,8 +310,23 @@ function X.update(view, dt: number, fp: boolean)
 			enable(fx.washE, h ~= nil and h ~= false and view.rpm > 0.6 and not (X.wet and h.Material ~= Enum.Material.Water))
 		end
 	else
+		if d.boat then
+			local k = clamp(speed / d.vmax, 0, 1.2)
+			local afloat = not view.dead and dist < 1400 and view.pos.Y < view.sea + 9
+			if fx.wake then
+				fx.wake.Enabled = afloat and k > 0.12
+			end
+			for _, e in fx.wash do
+				enable(e, afloat and dist < 800 and (k > 0.08 or thr > 0.1))
+				rate(e, (8 + 34 * math.max(k, thr * 0.6)) * Settings.q().fx)
+			end
+			for _, e in fx.spray do
+				enable(e, afloat and dist < 700 and k > 0.25)
+				rate(e, 60 * k * k * Settings.q().fx)
+			end
+		end
 		fx.scan = (fx.scan or 0) - dt
-		if fx.scan <= 0 then
+		if fx.scan <= 0 and fx.dust then
 			fx.scan = 0.2
 			down.FilterDescendantsInstances = { view.model }
 			local h = dist < 700 and speed > 5 and workspace:Raycast(view.pos, Vector3.new(0, -9, 0), down)
@@ -332,6 +377,9 @@ function X.update(view, dt: number, fp: boolean)
 	end
 	if view.dead then
 		view:scorch()
+	end
+	if dist < 900 then
+		view:tear()
 	end
 	-- engine note
 	local rpm = if d.class == "jet" then clamp(view.rpm, 0, 1) else view.rpm

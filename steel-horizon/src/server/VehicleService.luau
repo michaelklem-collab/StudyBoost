@@ -7,6 +7,7 @@ local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
 local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
+local Ram = require(Shared.Physics.Ram)
 local Destruction = require(script.Parent.Destruction)
 local V = {}
 
@@ -57,11 +58,12 @@ function V.spawn(id: string, team: string, cf: CFrame, opts)
 	-- the assembly origin must be the centre of mass used by the physics model
 	local core = Instance.new("Part")
 	core.Name = "Core"
-	core.Size = Vector3.new(2, 2, 2)
+	local size, weight = Rig.core(id, d) -- real weight and length, so collisions push and spin like the real thing
+	core.Size = size
 	core.CFrame = rootCF
 	core.Transparency = 1
 	core.CanCollide, core.CanQuery, core.CanTouch = false, false, false
-	core.CustomPhysicalProperties = PhysicalProperties.new(100, 0, 0)
+	core.CustomPhysicalProperties = PhysicalProperties.new(weight, 0, 0)
 	core.RootPriority = 100
 	core.Parent = model
 	for _, p in model:GetChildren() do
@@ -230,7 +232,7 @@ function V.kill(rec, killer, weapon)
 			end
 		end
 	end)
-	if rec.root.Parent and rec.root:CanSetNetworkOwnership() and rec.d.air then
+	if rec.root.Parent and rec.root:CanSetNetworkOwnership() and (rec.d.air or rec.d.boat) then
 		-- hand the wreck to the server so it falls consistently for everyone
 		task.delay(1.1, function()
 			if rec.root.Parent then
@@ -307,7 +309,7 @@ function V.damage(rec, amount: number, info)
 		end
 		local eff = plate / math.max(cosv, 0.35)
 		if info.blast then
-			dealt *= math.clamp(1.1 - plate / 420, 0.12, 1)
+			dealt *= if info.crash then 1 else math.clamp(1.1 - plate / 420, 0.12, 1)
 		elseif pen < eff then
 			local r = pen / eff
 			dealt *= if r < 0.6 then 0 else (r - 0.6) * 0.9
@@ -318,10 +320,10 @@ function V.damage(rec, amount: number, info)
 			dealt *= math.clamp(0.75 + (pen / eff - 1) * 0.25, 0.75, 1.5)
 		end
 		-- low side hits and mines break running gear
-		if lp.Y < -0.1 * S and math.abs(lp.X) > 0.9 * S and dealt > 12 then
+		if not d.boat and lp.Y < -0.1 * S and math.abs(lp.X) > 0.9 * S and dealt > 12 then
 			local side = if lp.X > 0 then "trackR" else "trackL"
 			setModule(rec, side, rec.mods[side] - dealt / 260)
-		elseif lp.Z > 1.6 * S and not turretHit then
+		elseif lp.Z > (if d.boat then Rig.get(rec.type, d).length * 0.22 else 1.6 * S) and not turretHit then
 			setModule(rec, "engine", rec.mods.engine - dealt / d.hp * 0.9)
 		end
 	end
@@ -337,6 +339,93 @@ function V.damage(rec, amount: number, info)
 		V.kill(rec, info.killer, info.weapon)
 	end
 	return dealt
+end
+
+-- A blow of dv studs/s: hull damage, broken running gear where it struck, and the enemy who
+-- rammed us gets the credit.
+function V.crash(rec, blow: Vector3, hurt: number)
+	local d, root = rec.d, rec.root
+	local pos = root.Position
+	local by = if rec.lastHurt and os.clock() - rec.lastHurt < 8 then rec.lastKiller else nil
+	local reach = Rig.core(rec.type, d).Z
+	for _, o in V.list do
+		if o ~= rec and o.team ~= rec.team and not o.dead and (o.crew[1] or o.bot) then
+			local gap = (o.root.Position - pos).Magnitude - (reach + Rig.core(o.type, o.d).Z) * 0.55
+			if gap < 6 then
+				by = { player = o.crew[1], bot = o.bot, team = o.team, id = o.id }
+			end
+		end
+	end
+	local side = root.CFrame:VectorToObjectSpace(-blow.Unit) -- where the blow came from
+	local at = root.CFrame:PointToWorldSpace(Vector3.new(side.X, 0, side.Z) * Vector3.new(4, 0, reach * 0.45))
+	local part = hurt / d.hp
+	if not d.air then
+		if math.abs(side.X) > 0.6 and not d.boat then
+			local m = if side.X > 0 then "trackR" else "trackL"
+			setModule(rec, m, rec.mods[m] - part * 2)
+		else
+			setModule(rec, "engine", rec.mods.engine - part * 0.8)
+		end
+	end
+	Net.Event:FireAllClients("Crash", rec.id, at, math.min(blow.Magnitude, 200))
+	V.damage(rec, hurt, { pos = pos + Vector3.new(0, -2, 0), blast = true, crash = true, killer = by, weapon = "Crash" })
+end
+
+-- shock wave: light vehicles are thrown about, a tank only rocks on its suspension
+function V.shove(rec, from: Vector3, power: number)
+	local dv = math.min(power * 6 / rec.d.mass, 42)
+	if rec.d.air or dv < 1.5 or not rec.root.Parent or rec.root.Anchored then
+		return
+	end
+	local away = rec.root.Position + Vector3.new(0, 3, 0) - from
+	away = Vector3.new(away.X, math.max(away.Y, away.Magnitude * 0.45), away.Z)
+	local push = (if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis) * dv
+	local spin = Vector3.new(push.Z, 0, -push.X) * 0.05
+	rec.shoved = os.clock()
+	local pilot = rec.crew[1]
+	if pilot then
+		Net.Event:FireClient(pilot, "Shove", rec.id, push, spin)
+	else
+		rec.root.AssemblyLinearVelocity += push
+		rec.root.AssemblyAngularVelocity += spin
+	end
+end
+
+-- The owner's machine saw its vehicle go through these parts. Checked, then carried out.
+function V.ram(rec, parts, crackPart, crack)
+	local now = os.clock()
+	if rec.dead or type(parts) ~= "table" or now - (rec.ramAt or 0) < 0.025 then
+		return
+	end
+	rec.ramAt = now
+	local d, root = rec.d, rec.root
+	-- what it can break is bounded by the energy it had a moment ago
+	local v = math.max(rec.lastVel.Magnitude, root.AssemblyLinearVelocity.Magnitude)
+	local energy = 0.5 * d.mass / 10 * v * v * 1.5
+	local reach = Rig.core(rec.type, d).Magnitude * 0.6 + v * 0.35 + 12
+	local spent, n = 0, 0
+	for i = 1, math.min(#parts, 24) do
+		local p = parts[i]
+		if typeof(p) == "Instance" and p:IsA("BasePart") and p:IsDescendantOf(workspace) then
+			local c = Ram.cost(p)
+			if c and spent + c <= energy and (p.Position - root.Position).Magnitude < reach + p.Size.Magnitude * 0.5 then
+				if Destruction.hit(p, 1e6, root.AssemblyLinearVelocity * 0.55 + Vector3.new(0, 6, 0)) then
+					spent += c
+					n += 1
+				end
+			end
+		end
+	end
+	if typeof(crackPart) == "Instance" and crackPart:IsA("BasePart") and type(crack) == "number" and crack > 0.1 and crack <= 1 then
+		if Ram.cost(crackPart) and (crackPart.Position - root.Position).Magnitude < reach + crackPart.Size.Magnitude * 0.5 and now - (rec.crackAt or 0) > 0.4 then
+			rec.crackAt = now
+			Destruction.hit(crackPart, 100 * crack * math.min(1, energy / Ram.cost(crackPart)))
+		end
+	end
+	if n > 0 then
+		Net.Event:FireAllClients("Ram", rec.id, spent / Ram.COST.wall)
+		V.damage(rec, Ram.toll(d, spent), { pos = root.Position, blast = true, crash = true, weapon = "Crash" })
+	end
 end
 
 function V.occupied(cf: CFrame, radius: number): boolean
@@ -359,16 +448,20 @@ function V.tick(dt: number, world, bases)
 		local pos, vel = root.Position, root.AssemblyLinearVelocity
 		local d = rec.d
 		local speed = vel.Magnitude
-		local dv = (vel - rec.lastVel).Magnitude
+		local blow = vel - rec.lastVel
+		local dv = blow.Magnitude
 		if not rec.dead then
 			-- crash: more change in velocity than any aerodynamics could produce
 			local grace = now - rec.born < 2
-			local limit = if d.air then 34 + (d.gmax or 3) * 20 * dt * 1.6 else 30
-			if dv > limit and not grace then
-				local e = dv - limit
-				V.damage(rec, if d.air then e * 9 + 60 else e * 5, { pos = pos + Vector3.new(0, -2, 0), blast = true, killer = if rec.lastHurt and now - rec.lastHurt < 8 then rec.lastKiller else nil, weapon = "Crash" })
+			local limit = 34 + (d.gmax or 3) * 20 * dt * 1.6
+			local hurt = if d.air then (if dv > limit then (dv - limit) * 9 + 60 else 0) else Ram.crash(d, blow)
+			if hurt > 0 and not grace and now - (rec.shoved or -9) > 0.35 then
+				V.crash(rec, blow, hurt)
+				if rec.dead and d.air and V.blast then -- fuel and momentum go into whatever was hit
+					V.blast(pos, if d.class == "jet" then 30 else 22, 260, nil, "Wreck", rec)
+				end
 			end
-			if pos.Y < world.sea - (if d.air then 1 else 4) and not d.amphibious then
+			if pos.Y < world.sea - (if d.air then 1 else 4) and not d.amphibious and not d.boat then
 				rec.wet = (rec.wet or 0) + dt
 				if d.air or rec.wet > 5 then
 					V.kill(rec, rec.lastKiller, "Drowned")
@@ -418,6 +511,10 @@ function V.tick(dt: number, world, bases)
 					if b.team == rec.team and math.abs(pos.X - b.x) < 1000 and math.abs(pos.Z - b.z) < 500 and pos.Y < b.y + 20 then
 						serviced = true
 					end
+				end
+				local dock = d.boat and world.docks and world.docks[rec.team]
+				if dock and (pos.X - dock.x) ^ 2 + (pos.Z - dock.z) ^ 2 < 330 ^ 2 then
+					serviced = true
 				end
 				if not serviced then
 					for _, o in V.list do

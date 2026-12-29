@@ -1,6 +1,6 @@
 --!nonstrict
 -- Rules for each game mode. classes = vehicle classes offered on the spawn screen.
-local ALL = { "jet", "heli", "tank", "ifv", "apc", "car", "infantry" }
+local ALL = { "jet", "heli", "tank", "ifv", "apc", "car", "boat", "infantry" }
 local M = {
 	TeamBattle = { name = "Large-Scale Battle", desc = "Everything, everywhere. First side to break the other's strength wins.", classes = ALL, tickets = 400, killTicket = 6, zones = true, bleed = 0, bots = 5, maps = { "Countryside", "Siberia", "Mountains", "Desert", "Coast", "City", "Airbase" } },
 	Conquest = { name = "Conquest", desc = "Hold more sectors than the enemy to drain their tickets.", classes = ALL, tickets = 500, killTicket = 3, zones = true, bleed = 1, bots = 5, maps = { "Countryside", "Siberia", "City", "Mountains", "Airbase", "Desert", "Coast" } },

@@ -290,6 +290,52 @@ function Fx.scatter(pos: Vector3, n: number, power: number)
 	end
 end
 
+-- metal on metal, or metal on ground: sparks, dust and torn plating
+function Fx.crash(pos: Vector3, power: number, color: Color3, vel: Vector3)
+	local k = math.clamp(power / 60, 0.15, 1.6)
+	Fx.burst("metal", facing(pos), 1, 1 + k * 3)
+	Fx.burst("soil", facing(pos), 1, 1 + k * 2)
+	if k > 0.3 then
+		for _ = 1, math.floor(2 + k * 7) do
+			local d = rand:NextUnitVector()
+			d = Vector3.new(d.X, math.abs(d.Y) + 0.3, d.Z)
+			local s = rand:NextNumber(0.4, 1.5) * (0.7 + k * 0.6)
+			Fx.chunk(CFrame.new(pos + d * 2) * CFrame.Angles(d.X * 3, d.Y * 3, 0), Vector3.new(s * 1.6, 0.14, s), if rand:NextNumber() < 0.6 then color else rgb(44, 45, 46), Enum.Material.Metal, vel * 0.35 + d * rand:NextNumber(14, 34) * (0.6 + k), rand:NextNumber(3, 6))
+		end
+	end
+	Fx.shake(pos, 0.25 + k * 0.6)
+	Audio.at("cannon125", pos, 0.35 + k * 0.4, 0.42 + rand:NextNumber() * 0.12, 700)
+	if k > 0.35 then
+		Audio.at("glass", pos, 0.5 * k, 0.7, 400)
+	end
+end
+
+-- a real piece of a vehicle (wheel, flap, radar) tumbling away; parts share one frame
+function Fx.piece(parts, cf: CFrame, vel: Vector3, life: number)
+	local root
+	for _, p in parts do
+		p.Anchored = false
+		p.CanCollide = root == nil
+		p.CanQuery, p.CanTouch = false, false
+		p.CollisionGroup = "Debris"
+		p.Massless = root ~= nil
+		p.Parent = folder
+		if root then
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1 = root, p
+			w.Parent = p
+		else
+			root = p
+		end
+		Debris:AddItem(p, life)
+	end
+	if root then
+		root.AssemblyLinearVelocity = vel
+		root.AssemblyAngularVelocity = rand:NextUnitVector() * rand:NextNumber(4, 13)
+		Fx.burst("metal", facing(cf.Position), 1, 2)
+	end
+end
+
 -- parts knocked out of buildings by the server. Large panels fracture.
 function Fx.debris(list)
 	for _, b in list do
@@ -411,7 +457,11 @@ end
 
 function Fx.missile(id: number, w, pos: Vector3, vel: Vector3, targetId: number)
 	local m = { id = id, w = w, pos = pos, vel = vel, seen = pos, parts = Factory.clone(missileProp(w), folder), t = 0, target = targetId }
-	if w.kind ~= "bomb" and not w.bomb then
+	if w.torpedo then -- a line of bubbles, no flame
+		m.trail = Fx.trail(1.5, rgb(232, 240, 242), 5)
+		Fx.burst("splash", facing(pos), 4)
+		Audio.at("launcher", pos, 0.7, 0.6, 900)
+	elseif w.kind ~= "bomb" and not w.bomb then
 		m.trail = Fx.trail(0.55 + (w.size or 0.6) * 0.6, nil, 3.4)
 		local host_ = m.trail.part
 		m.flame = emitter(host_, { tex = FIRE, color = hue(rgb(255, 240, 200), rgb(255, 150, 50)), size = seq(1.6 * (w.size or 1) + 0.6, 0.3), alpha = seq(0.1, 1), life = { 0.05, 0.1 }, speed = { 0, 4 }, light = 1, bright = 9, rate = 70 })
@@ -444,8 +494,10 @@ function Fx.missileEnd(id: number)
 			p.part:Destroy()
 		end
 		if m.trail then
-			m.flame.Enabled = false
-			m.glow.Enabled = false
+			if m.flame then
+				m.flame.Enabled = false
+				m.glow.Enabled = false
+			end
 			Fx.release(m.trail)
 		end
 	end
@@ -482,6 +534,19 @@ function Fx.smokeScreen(cf: CFrame)
 		end)
 	end
 	Audio.at("launcher", cf.Position, 1, 1)
+end
+
+-- hand grenade: hisses, then builds a wall of smoke that hangs for a quarter of a minute
+function Fx.smokeCloud(pos: Vector3)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency, p.Size, p.Position = true, false, false, false, 1, Vector3.new(16, 6, 16), pos + Vector3.new(0, 4, 0)
+	local e = emitter(p, { tex = PUFF, color = hue(rgb(208, 210, 208), rgb(228, 230, 228)), size = seq(3, 15, 20), alpha = seq(0.15, 0.22, 1), life = { 5, 8 }, speed = { 2, 8 }, drag = 1.2, rate = 16 * Settings.q().fx, acc = Vector3.new(0, 0.7, 0) + Fx.wind * 0.25 })
+	p.Parent = folder
+	Debris:AddItem(p, 22)
+	task.delay(13, function()
+		e.Enabled = false
+	end)
+	Audio.at("flare", pos, 0.9, 0.7, 500)
 end
 
 -- per-frame ------------------------------------------------------------------------
@@ -575,7 +640,7 @@ function Fx.update(dt: number)
 		if m.trail then
 			n += 1
 			bulkParts[n], bulkCF[n] = m.trail.part, cf * CFrame.new(0, 0, 4)
-			if m.t > (m.w.burn or 2) + 0.3 and m.flame.Enabled then
+			if m.t > (m.w.burn or 2) + 0.3 and m.flame and m.flame.Enabled then
 				m.flame.Enabled, m.glow.Enabled = false, false
 				m.trail.trail.Transparency = seq(0.75, 0.9, 1)
 			end

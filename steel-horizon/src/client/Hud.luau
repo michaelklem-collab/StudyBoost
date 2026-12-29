@@ -848,8 +848,23 @@ local function infantry(W, HH, s)
 	if s.chute then
 		G:text(cx, cy + 120, "CANOPY OPEN", 15, BONE, 0.5, Canvas.BOLD)
 	end
-	local gap = 7 + (s.bloom or 0) * 60
-	if not s.zoom then
+	local gap = (if s.weapon.pellets then 26 else 7) + (s.bloom or 0) * 60
+	if s.scoped then
+		-- glass sight: black surround, fine cross, range marks
+		local r = min(W, HH) * 0.44
+		G:rect(0, 0, cx - r, HH, INK, 0)
+		G:rect(cx + r, 0, W - cx - r, HH, INK, 0)
+		G:rect(cx - r, 0, r * 2, cy - r, INK, 0)
+		G:rect(cx - r, cy + r, r * 2, HH - cy - r, INK, 0)
+		G:ring(cx, cy, r + 60, 128, INK, 0)
+		G:line(cx - r, cy, cx - 16, cy, 2, INK, 0)
+		G:line(cx + 16, cy, cx + r, cy, 2, INK, 0)
+		G:line(cx, cy + 16, cx, cy + r, 2, INK, 0)
+		for i = 1, 4 do
+			G:line(cx - 12 + i * 2, cy + 16 + i * 26, cx + 12 - i * 2, cy + 16 + i * 26, 2, INK, 0)
+		end
+		G:dot(cx, cy, 1.6, RED)
+	elseif not s.zoom then
 		for a = 0, 3 do
 			local t = a * math.pi / 2
 			G:line(cx + cos(t) * gap, cy + sin(t) * gap, cx + cos(t) * (gap + 8), cy + sin(t) * (gap + 8), 2, BONE, 0.1)
@@ -863,8 +878,30 @@ local function infantry(W, HH, s)
 	end
 	local w = s.weapon
 	G:text(x, y - 32, w.name, 14, DIM, 1)
-	G:text(x - 62, y, tostring(s.mag), 34, if s.mag <= w.mag * 0.25 then AMBER else BONE, 1, Canvas.BOLD)
+	G:text(x - 62 - (if s.reserve > 99 then 14 else 0), y, tostring(s.mag), 34, if s.mag <= w.mag * 0.25 then AMBER else BONE, 1, Canvas.BOLD)
 	G:text(x, y + 5, "/ " .. s.reserve, 17, DIM, 1)
+	if not Settings.touch then -- the rest of the kit
+		for i, id in s.arms do
+			local on = i == s.slot
+			G:text(x, y - 62 - (#s.arms - i) * 20, i .. "  " .. WDefs[id].name, 13, if on then AMBER else DIM, 1, if on then Canvas.BOLD else nil)
+		end
+	end
+	local gx = if Settings.touch then x - 130 else x - 158
+	G:text(gx, y - 8, (if Settings.touch then "" else "G  ") .. "FRAG " .. s.frags, 14, if s.frags > 0 then BONE else DIM, 1)
+	G:text(gx, y + 10, (if Settings.touch then "" else "H  ") .. "SMOKE " .. s.smokes, 14, if s.smokes > 0 then BONE else DIM, 1)
+	if s.weapon.kind == "missile" and s.zoom then
+		if s.target then
+			local v, front = proj(s.target.pos)
+			if front then
+				local on = s.lock >= 1
+				local size = 46 - 22 * s.lock
+				G:bracket(v.X, v.Y, size, 2, if on then RED else AMBER)
+				G:text(v.X, v.Y + size + 14, if on then "LOCKED" else "LOCKING", 13, if on then RED else AMBER, 0.5, Canvas.BOLD)
+			end
+		else
+			G:text(cx, cy + 46, "NO TARGET", 13, DIM, 0.5, Canvas.BOLD)
+		end
+	end
 	if s.reloading then
 		G:text(cx, cy + 46, "RELOADING", 13, AMBER, 0.5, Canvas.BOLD)
 	end

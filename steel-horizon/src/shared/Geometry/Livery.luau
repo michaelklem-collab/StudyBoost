@@ -36,6 +36,19 @@ local function strokeDist(glyph, x, y)
 	return math.sqrt(best)
 end
 
+-- where a point of the hull lands in the atlas (the same layout Mesh:finish uses)
+function Livery.at(b, p, n)
+	local A = Mesh.ATLAS
+	local ny = if n then n.y else 1
+	local u = clamp((p.z - b.z0) / max(b.z1 - b.z0, 0.01), 0, 1)
+	if abs(ny) > 0.5 then
+		local r = if ny > 0 then A.top else A.bottom
+		return u, r[1] + 0.01 + abs(p.x) / b.w * (r[2] - r[1] - 0.02)
+	end
+	local r = if p.x > 0 then A.right else A.left
+	return u, r[1] + 0.01 + (b.y1 - p.y) / max(b.y1 - b.y0, 0.01) * (r[2] - r[1] - 0.02)
+end
+
 local function rng(seed)
 	local s = seed
 	return function(a, b)
@@ -64,6 +77,7 @@ function Livery.paint(b, spec, size: number, team, yield)
 		{ Mesh.ATLAS.left, "left" },
 	}
 	local pxZ = W / lenZ
+	local rivet = if size >= 1024 then 152 elseif size >= 512 then 142 else 128 -- too big to see at small sizes
 	local shade = buffer.create(W * H) -- per panel brightness
 	buffer.fill(shade, 0, 128)
 
@@ -108,8 +122,8 @@ function Livery.paint(b, spec, size: number, team, yield)
 				line(c, y0, c + thick - 1, y1 - 1, 40)
 				for y = y0 + 3, y1 - 3, max(5, floor(0.12 * pxV)) do
 					if c - 3 >= 0 and c + 3 < W then
-						w8(height, (v0 + y) * W + c - 3, 158)
-						w8(height, (v0 + y) * W + c + 3, 158)
+						w8(height, (v0 + y) * W + c - 3, rivet)
+						w8(height, (v0 + y) * W + c + 3, rivet)
 					end
 				end
 			else
@@ -119,8 +133,8 @@ function Livery.paint(b, spec, size: number, team, yield)
 				line(x0, c, x1 - 1, c + thick - 1, 40)
 				for x = x0 + 3, x1 - 3, max(5, floor(0.12 * pxZ)) do
 					if c > 3 and c < rows - 4 then
-						w8(height, (v0 + c - 3) * W + x, 158)
-						w8(height, (v0 + c + 3) * W + x, 158)
+						w8(height, (v0 + c - 3) * W + x, rivet)
+						w8(height, (v0 + c + 3) * W + x, rivet)
 					end
 				end
 			end
@@ -192,10 +206,10 @@ function Livery.paint(b, spec, size: number, team, yield)
 							if h < 100 then
 								k *= if h < 60 then 0.6 else 0.74
 								rough2 += 0.15
-							elseif h > 150 then
-								k *= 0.88
-							elseif fine > 0.5 and wear > 0.6 and not isUnder and noise(z * 3, a * 3, 2.2) > 0.28 then
-								k *= 1.3
+							elseif h > 138 then
+								k *= 0.93
+							elseif size >= 1024 and fine > 0.56 and wear > 0.6 and not isUnder and noise(z * 3, a * 3, 2.2) > 0.28 then
+								k *= 1.16
 								metal = 0.7
 								rough2 = 0.4
 							end

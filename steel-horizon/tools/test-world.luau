@@ -32,11 +32,11 @@ for _, id in (if #process.args > 0 then process.args else Maps.ORDER) do
 		if z.kind ~= "bridge" and h < w.sea + 3 then bad(id, "zone under water", z.id, h) end
 	end
 	local trees, lo, hi = 0, 1e9, -1e9
-	for cx = -14, 13 do for cz = -14, 13, 4 do trees += #w:scatter(cx, cz) end end
+	for cx = -10, 9 do for cz = -10, 9, 4 do trees += #w:scatter(cx, cz) end end
 	local n = 512
 	local buf = buffer.create(n * n * 4)
 	for i = 0, n - 1 do for j = 0, n - 1 do
-		local h = w:height((i + 0.5) / n * 7168 - 3584, (j + 0.5) / n * 7168 - 3584)
+		local h = w:height((i + 0.5) / n * 5120 - 2560, (j + 0.5) / n * 5120 - 2560)
 		lo, hi = math.min(lo, h), math.max(hi, h)
 		buffer.writef32(buf, (j * n + i) * 4, h)
 	end end

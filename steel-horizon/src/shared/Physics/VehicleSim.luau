@@ -10,6 +10,7 @@ local Rig = require(script.Parent.Rig)
 local Flight = require(script.Parent.FlightModel)
 local Rotor = require(script.Parent.RotorModel)
 local Ground = require(script.Parent.GroundModel)
+local Boat = require(script.Parent.BoatModel)
 
 local Sim = {}
 Sim.__index = Sim
@@ -24,7 +25,7 @@ function Sim.new(model, seaLevel: number, lite: boolean?)
 	local rig = Rig.get(id, d)
 	local wheels = {}
 	local corner = {}
-	if lite and not d.air and #rig.wheels > 4 then
+	if lite and not d.air and not d.boat and #rig.wheels > 4 then
 		for i, w in rig.wheels do
 			for _, k in { if w.side < 0 then "LF" else "RF", if w.side < 0 then "LB" else "RB" } do
 				local c = corner[k]
@@ -99,6 +100,14 @@ function Sim:step(dt: number)
 	local d, u = self.d, self.u
 	local cf = root.CFrame
 	local vel, w = root.AssemblyLinearVelocity, root.AssemblyAngularVelocity
+	-- Terrain water adds its own lift and drag on top of ours. Afloat, small changes since the
+	-- last step are the water's and are dropped; a big one is a collision and stays.
+	if self.afloat and self.setVel then
+		local other = vel - self.setVel
+		if math.max(math.abs(other.X), math.abs(other.Z), math.abs(other.Y)) < 5 + 280 * dt then
+			vel, w = self.setVel, self.setSpin
+		end
+	end
 	local lv, lw = cf:VectorToObjectSpace(vel), cf:VectorToObjectSpace(w)
 	local up = cf:VectorToObjectSpace(Vector3.yAxis)
 	local dead = self.model:GetAttribute("Dead")
@@ -146,6 +155,30 @@ function Sim:step(dt: number)
 			ang += gw
 			info.compress = gi.compress
 		end
+	elseif d.boat then
+		grav = GND
+		local t = workspace:GetServerTimeNow() % 3600
+		local swell = if self.wet then 1.5 else 0.7
+		local depth = self.depth or {}
+		self.depth = depth
+		for i, p in self.rig.floats do
+			local w2 = cf:PointToWorldSpace(p)
+			depth[i] = self.sea + Boat.wave(w2.X, w2.Z, t, swell) - w2.Y
+		end
+		if dead then -- she goes down by the head or the stern, never level
+			self.flood = math.min(1, (self.flood or 0) + dt * 0.11)
+			self.list = self.list or (if cf.X % 2 < 1 then 1 else -1)
+		end
+		u.flood = self.flood or 0
+		acc, ang, info = Boat.step(d, self.rig, { vel = lv, omega = lw, up = up, depth = depth, gravity = Config.GRAVITY }, u, dt)
+		if dead then
+			ang += Vector3.new(self.list * 0.9, 0, self.list * 0.7) * u.flood
+			acc -= lv * (0.7 * info.wet + 0.5 * u.flood)
+		end
+		self.onGround = false
+		if up.Y < 0.2 and not dead then -- a capsized hull rights itself
+			ang = Vector3.new(-lw.X * 2, 0, (if up.X > 0 then -9 else 9) - lw.Z * 3) -- in place of her buoyancy, which is just as happy upside down
+		end
 	else
 		grav = GND
 		local hits, touching = self:cast(cf)
@@ -156,12 +189,15 @@ function Sim:step(dt: number)
 		if depth > 0 and d.amphibious then
 			local f = math.clamp(depth / 3, 0, 1.4)
 			acc += cf:VectorToObjectSpace(Vector3.new(0, Config.GRAVITY * f - vel.Y * 3 * f, 0)) + Vector3.new(-lv.X * 1.2, 0, -u.throttle * 9 - lv.Z * 0.55) * f
-			ang += Vector3.new(up.Z * -9 - lw.X * 3, (-u.steer * 0.5 - lw.Y) * 2, up.X * 9 - lw.Z * 3) * f
+			ang += Vector3.new(up.Z * 9 - lw.X * 3, (-u.steer * 0.5 - lw.Y) * 2, up.X * -9 - lw.Z * 3) * f
 			info.swim = true
 		end
 		-- self-righting nudge so a rolled vehicle is an inconvenience, not a respawn
-		if up.Y < 0.35 and vel.Magnitude < 6 and not dead then
-			ang += Vector3.new(0, 0, (if up.X > 0 then 1 else -1) * 5)
+		self.righting = not dead and vel.Magnitude < (if self.righting then 20 else 9) and (up.Y < 0.5 or self.righting and info.contacts < (if up.Y > 0.85 then 3 else #self.wheels))
+		if self.righting then
+			local roll = if up.Y > 0.3 then up.X elseif up.X > 0 then 1 else -1
+			ang += Vector3.new(up.Z * 12 - lw.X * 4, 0, roll * -20 - lw.Z * 5)
+			acc += up * (Config.GRAVITY * 0.6) -- light enough to roll over its own edge
 		end
 	end
 	local nv = vel + (cf:VectorToWorldSpace(acc) + grav) * dt
@@ -174,6 +210,8 @@ function Sim:step(dt: number)
 	end
 	root.AssemblyLinearVelocity = nv
 	root.AssemblyAngularVelocity = cf:VectorToWorldSpace(nw)
+	self.afloat = info.swim or (info.wet or 0) > 0
+	self.setVel, self.setSpin = nv, cf:VectorToWorldSpace(nw)
 	info.speed = vel.Magnitude
 	info.vel = lv
 	info.omega = lw

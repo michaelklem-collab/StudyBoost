@@ -448,10 +448,39 @@ function S.bridge(len, y)
 		for s = -1, 1, 2 do
 			st.box("deco", s * 21, 3.4, z, 0.8, 4, step + 0.1, "Metal", { 98, 116, 112 }, i).box("deco", s * 19, -4, z, 2.4, 6, step + 0.1, "Metal", { 108, 96, 86 }, i)
 		end
-		if i < n and i % 2 == 0 then
+		if i < n and (i - n // 2) % 2 == 1 then -- the middle of the bridge is an open span for boats
 			st.box("solid", 0, -y / 2 - 2, z + step / 2, 38, y, 9, "Concrete", { 126, 124, 118 }, i)
 		end
 	end
+	return st
+end
+
+-- timber jetty: runs along z, the +z end stands on the bank
+function S.jetty(len, color)
+	local st = new("Jetty", 3)
+	local wood, dark = { 122, 104, 82 }, { 74, 62, 50 }
+	local n = math.floor(len / 14)
+	for i = 0, n - 1 do
+		local z = -len / 2 + (i + 0.5) * len / n
+		st.box("solid", 0, 3.2, z, 13, 0.8, len / n - 0.12, "WoodPlanks", { wood[1] - i % 3 * 5, wood[2] - i % 3 * 5, wood[3] - i % 3 * 4 })
+		if i % 2 == 0 then
+			for s = -1, 1, 2 do
+				st.cyl("solid", s * 5.6, -7, z, 0.75, 22, "Wood", dark)
+			end
+			st.box("deco", 0, 2.4, z, 13.4, 0.8, 0.9, "Wood", dark)
+		end
+	end
+	for s = -1, 1, 2 do
+		st.box("deco", s * 6.7, 3.4, 0, 0.5, 1.1, len, "Wood", dark)
+		for i = 0, 2 do
+			st.cyl("deco", s * 5.7, 4.6, -len / 2 + 6 + i * len * 0.3, 0.55, 2, "Metal", { 52, 54, 56 })
+		end
+		st.cyl("deco", s * 7.2, 1.4, -len / 2 + 14, 1.1, 3, "Fabric", { 30, 31, 32 })
+	end
+	st.cyl("deco", 5.2, 9.6, -len / 2 + 3, 0.28, 12, "Metal", { 60, 64, 66 }).box("lamp", 5.2, 15.8, -len / 2 + 3, 1.6, 0.8, 1.6, "Neon", { 255, 226, 176 })
+	st.box("deco", 5.2, 13.4, -len / 2 + 3.4, 0.2, 2.6, 4.4, "Fabric", color)
+	st.box("wall", -4, 5, len / 2 - 12, 4, 2.8, 5, "WoodPlanks", { 104, 110, 78 }).box("wall", -4.4, 4.6, len / 2 - 18, 3.2, 2, 3.4, "WoodPlanks", { 126, 104, 72 })
+	st.cyl("fuel", 4.6, 5.2, len / 2 - 14, 1.2, 3.2, "Metal", { 176, 60, 48 }).cyl("fuel", 4.6, 5.2, len / 2 - 17, 1.2, 3.2, "Metal", { 60, 92, 128 })
 	return st
 end
 

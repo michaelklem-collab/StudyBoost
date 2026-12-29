@@ -46,7 +46,7 @@ local Soldier = client.require("src/client/Soldier")
 local Action = E.game:GetService("ReplicatedStorage").Net.Action
 local ids = {}
 for id, d in Defs :: any do
-	if type(d) == "table" and d.class then
+	if type(d) == "table" and d.class and d.class ~= "infantry" and (d.boat == true) == (process.env.BOATS ~= nil) then
 		table.insert(ids, id)
 	end
 end

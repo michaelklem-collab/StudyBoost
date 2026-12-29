@@ -9,8 +9,8 @@ local Config = {
 	RHO_SCALE = 6500, -- altitude over which air density falls by 1/e
 	CEILING = 4200,
 	SOUND_SPEED = 420, -- studs/s, Mach 1
-	MAP_HALF = 3584, -- terrain half extent
-	AIR_LIMIT = 5600, -- beyond this pilots are turned back
+	MAP_HALF = 2560, -- terrain half extent
+	AIR_LIMIT = 4200, -- beyond this pilots are turned back
 	LOBBY = Vector3.new(0, 4000, 14000), -- centre of the briefing hall floor
 	REBALANCE = 30, -- seconds an unfair team split may last before someone is moved
 	-- Volk / Sokol are the internal keys; players only ever see RED and BLUE

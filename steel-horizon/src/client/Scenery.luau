@@ -309,6 +309,7 @@ function N.horizon()
 		p:Destroy()
 	end
 	table.clear(ringParts)
+	Factory.probe()
 	if not Factory.meshes then
 		return
 	end
@@ -342,14 +343,14 @@ function N.horizon()
 					x, z = -1, -f
 				end
 				x, z = x * H * r, z * H * r
-				local y = w:raw(x, z) - (if ri == 1 then 9 else 0)
+				local y = w:ground(x, z) - (if ri == 1 then 9 else 0)
 				local sea = w.sea - 1.5
 				y = math.max(y, sea)
 				local p = Vector3.new(x, y, z)
 				lo, hi = lo:Min(p), hi:Max(p)
 				table.insert(pos, p)
-				local hx = math.max(w:raw(x + 60, z), sea) - math.max(w:raw(x - 60, z), sea)
-				local hz = math.max(w:raw(x, z + 60), sea) - math.max(w:raw(x, z - 60), sea)
+				local hx = math.max((w:ground(x + 60, z)), sea) - math.max((w:ground(x - 60, z)), sea)
+				local hz = math.max((w:ground(x, z + 60)), sea) - math.max((w:ground(x, z - 60)), sea)
 				table.insert(nrm, Vector3.new(-hx, 120, -hz).Unit)
 				table.insert(uv, Vector2.new(x / 400, z / 400))
 			end

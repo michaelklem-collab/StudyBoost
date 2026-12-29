@@ -9,6 +9,7 @@ local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
 local WDefs = require(Shared.Defs.Weapons)
 local Sim = require(Shared.Physics.VehicleSim)
+local Ram = require(Shared.Physics.Ram)
 local Flight = require(Shared.Physics.FlightModel)
 local Vehicles = require(script.Parent.VehicleService)
 local Weapons = require(script.Parent.WeaponService)
@@ -18,7 +19,7 @@ local B = {}
 local clamp, abs, floor, min, max = math.clamp, math.abs, math.floor, math.min, math.max
 
 local NAMES = { "Berkut", "Granit", "Sever", "Yastreb", "Vympel", "Topaz", "Ural", "Baikal", "Kedr", "Amur", "Zarya", "Grom", "Sapsan", "Iskra", "Onega", "Tundra", "Kobalt", "Rubin", "Vektor", "Orion", "Kamen", "Burya", "Altai", "Lazur" }
-local MIX = { jet = 3, heli = 2, tank = 4, ifv = 3, apc = 1, car = 0, infantry = 0 }
+local MIX = { jet = 3, heli = 2, tank = 4, ifv = 3, apc = 1, boat = 2, car = 0, infantry = 0 }
 local bots = {} -- [rec] = brain
 local waiting = { Volk = 0, Sokol = 0 }
 local world, grid
@@ -252,7 +253,7 @@ local function flyJet(b, dt)
 		end)
 		b.threat = Weapons.threatsTo(rec)
 		if not b.patrol or (b.patrol - pos).Magnitude < 700 then
-			b.patrol = Vector3.new(math.random(-1900, 1900), world.sea + math.random(700, 1600), math.random(-1900, 1900))
+			b.patrol = Vector3.new(math.random(-1700, 1700), world.sea + math.random(700, 1600), math.random(-1700, 1700))
 		end
 	end
 	local aim
@@ -436,6 +437,62 @@ local function flyHeli(b, dt)
 	p.throttle, p.pitch, p.roll, p.rudder, p.yaw, p.elev, p.rpm, p.flags = 0.5 + u.collective * 0.5, u.pitch, u.roll, u.yaw, yaw, elev, sim.rpm, if (b.burst or 0) > 0 and t then 16 else 0
 end
 
+-- turret crews: shared by armour and boats
+local function gunnery(b, dt, t, power, steer)
+	local rec = b.rec
+	local d = rec.d
+	local cf, vel = rec.root.CFrame, rec.root.AssemblyLinearVelocity
+	local pos = cf.Position
+	local p = rec.pose
+	local wantYaw, wantElev, firing = 0, 0, false
+	if t and d.turret then
+		local muzzle = pos + cf.UpVector * (if d.boat then d.turretY * Config.STUDS_PER_M + 3 else 5)
+		local range = (t.root.Position - pos).Magnitude
+		local soft = t.d.class == "car" or t.d.class == "apc"
+		local slot, w
+		if d.class ~= "tank" and not soft and not t.d.air and range > 200 then
+			slot, w = slotOf(rec, isWire)
+			if slot and os.clock() - (b.fox or 0) < 12 then
+				slot = nil
+			end
+		end
+		if not slot then
+			slot, w = slotOf(rec, isGun)
+		end
+		if slot then
+			local ld = if w.kind == "gun" then lead(muzzle, vel * 0.5, t, w.speed, (w.gravity or 0.55) * 32) else t.root.Position - muzzle
+			local l = cf:VectorToObjectSpace(ld.Unit)
+			wantYaw, wantElev = math.atan2(-l.X, -l.Z), clamp(math.asin(l.Y), math.rad(d.elev[1]), math.rad(d.elev[2]))
+			local err = abs((wantYaw - (p.yaw or 0) + math.pi) % (2 * math.pi) - math.pi)
+			if err < 0.03 then
+				b.aimed = (b.aimed or 0) + dt
+			else
+				b.aimed = 0
+			end
+			if b.aimed > 0.5 + b.nerve * 0.5 and rec.cool[slot] < os.clock() and (w.rpm < 60 or os.clock() % 2.4 < 1) then
+				local e = 0.011 * (1.3 - b.skill * 0.5) * clamp(range / 600, 0.4, 1.5)
+				local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * e
+				Weapons.request(rec, nil, slot, muzzle + ld.Unit * 12, (ld.Unit + j).Unit)
+				firing = w.rpm > 60
+				if w.kind == "missile" then
+					b.fox = os.clock()
+				end
+			end
+			Weapons.aimMissiles(rec, muzzle, (t.root.Position - muzzle).Unit)
+		end
+		if rec.hp < d.hp * 0.5 then
+			Weapons.smokeScreen(rec)
+		end
+	end
+	if d.turret then
+		local cur = p.yaw or 0
+		local delta = (wantYaw - cur + math.pi) % (2 * math.pi) - math.pi
+		p.yaw = (cur + clamp(delta, -d.turret * dt, d.turret * dt) + math.pi) % (2 * math.pi) - math.pi
+		p.elev = (p.elev or 0) + clamp(wantElev - (p.elev or 0), -0.5 * dt, 0.5 * dt)
+	end
+	p.throttle, p.roll, p.pitch, p.flags, p.rpm = power, steer, 0, if firing then 16 else 0, clamp(0.25 + vel.Magnitude / d.vmax * 0.7, 0, 1)
+end
+
 -- armour ------------------------------------------------------------------------------------
 local function drive(b, dt)
 	local rec, sim = b.rec, b.sim
@@ -528,55 +585,79 @@ local function drive(b, dt)
 		throttle, steer, brake = -0.8, 0.8 * b.side, 0
 	end
 	u.throttle, u.steer, u.brake = throttle, steer, brake
-	-- gunnery
-	local p = rec.pose
-	local wantYaw, wantElev, firing = 0, 0, false
-	if t and d.turret then
-		local muzzle = pos + cf.UpVector * 5
-		local range = (t.root.Position - pos).Magnitude
-		local soft = t.d.class == "car" or t.d.class == "apc"
-		local slot, w
-		if d.class ~= "tank" and not soft and not t.d.air and range > 200 then
-			slot, w = slotOf(rec, isWire)
-			if slot and os.clock() - (b.fox or 0) < 12 then
-				slot = nil
+	gunnery(b, dt, t, abs(throttle), steer)
+end
+
+-- boats --------------------------------------------------------------------------------------
+-- Crews patrol the lane from their harbour to the middle and beyond, swing out to pass others
+-- and never leave deep water.
+local function sail(b, dt)
+	local rec, sim = b.rec, b.sim
+	local u = sim.u
+	local cf, vel = rec.root.CFrame, rec.root.AssemblyLinearVelocity
+	local pos = cf.Position
+	local river = world.def.river ~= nil
+	local home = if rec.team == "Volk" then 1 else -1
+	b.think -= dt
+	if b.think <= 0 then
+		b.think = 0.7
+		b.target = pickTarget(rec, 1300, function(o)
+			return o.d.class ~= "jet"
+		end)
+		b.sees = b.target ~= nil and visible(pos + Vector3.new(0, 10, 0), b.target, rec)
+	end
+	local t = if b.sees and b.target and not b.target.dead then b.target else nil
+	local s = if river then pos.X else pos.Z
+	if not b.leg or math.abs(s - b.leg) < 90 then
+		-- mostly forward to the fight, sometimes back towards home water
+		local far = world.reach[if rec.team == "Volk" then "Volk" else "Sokol"]
+		b.leg = if math.random() < 0.65 then home * math.random(-420, 160) else far * (0.25 + math.random() * 0.4)
+	end
+	local way = if b.leg > s then 1 else -1
+	local step = 60 + rec.root.Size.Z * 0.5 + vel.Magnitude * 0.6
+	local ax, az = world:lane(s + way * math.min(step, math.abs(b.leg - s) + 20))
+	-- keep right; under the bridge everybody takes the middle
+	local side = if river and world.span and math.abs(pos.X - world.span.x) < 260 then 0 else 26 * way
+	if river then
+		az += side
+	else
+		ax -= side
+	end
+	local l = cf:PointToObjectSpace(Vector3.new(ax, pos.Y, az))
+	local ang = math.atan2(l.X, -l.Z)
+	local steer = clamp(ang * 1.8, -1, 1)
+	local throttle = if abs(ang) > 1.2 then 0.35 else clamp(1.05 - abs(ang) * 0.6, 0.4, 0.8)
+	for _, o in Vehicles.list do -- give way
+		if o ~= rec and o.d.boat then
+			local q = cf:PointToObjectSpace(o.root.Position)
+			local gap = (rec.root.Size.Z + o.root.Size.Z) * 0.5 + 40
+			if q.Z < 0 and -q.Z < gap and abs(q.X) < (rec.root.Size.X + o.root.Size.X) * 0.5 + 10 then
+				steer = clamp(steer + (if q.X > 0 then -0.7 else 0.7), -1, 1)
+				throttle = min(throttle, 0.35)
 			end
-		end
-		if not slot then
-			slot, w = slotOf(rec, isGun)
-		end
-		if slot then
-			local ld = if w.kind == "gun" then lead(muzzle, vel * 0.5, t, w.speed, (w.gravity or 0.55) * 32) else t.root.Position - muzzle
-			local l = cf:VectorToObjectSpace(ld.Unit)
-			wantYaw, wantElev = math.atan2(-l.X, -l.Z), clamp(math.asin(l.Y), math.rad(d.elev[1]), math.rad(d.elev[2]))
-			local err = abs((wantYaw - (p.yaw or 0) + math.pi) % (2 * math.pi) - math.pi)
-			if err < 0.03 then
-				b.aimed = (b.aimed or 0) + dt
-			else
-				b.aimed = 0
-			end
-			if b.aimed > 0.5 + b.nerve * 0.5 and rec.cool[slot] < os.clock() and (w.rpm < 60 or os.clock() % 2.4 < 1) then
-				local e = 0.011 * (1.3 - b.skill * 0.5) * clamp(range / 600, 0.4, 1.5)
-				local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * e
-				Weapons.request(rec, nil, slot, muzzle + ld.Unit * 12, (ld.Unit + j).Unit)
-				firing = w.rpm > 60
-				if w.kind == "missile" then
-					b.fox = os.clock()
-				end
-			end
-			Weapons.aimMissiles(rec, muzzle, (t.root.Position - muzzle).Unit)
-		end
-		if rec.hp < d.hp * 0.5 then
-			Weapons.smokeScreen(rec)
 		end
 	end
-	if d.turret then
-		local cur = p.yaw or 0
-		local delta = (wantYaw - cur + math.pi) % (2 * math.pi) - math.pi
-		p.yaw = (cur + clamp(delta, -d.turret * dt, d.turret * dt) + math.pi) % (2 * math.pi) - math.pi
-		p.elev = (p.elev or 0) + clamp(wantElev - (p.elev or 0), -0.5 * dt, 0.5 * dt)
+	if t and (t.root.Position - pos).Magnitude < 520 then
+		throttle *= 0.45
 	end
-	p.throttle, p.roll, p.pitch, p.flags, p.rpm = abs(throttle), steer, 0, if firing then 16 else 0, clamp(0.25 + vel.Magnitude / d.vmax * 0.7, 0, 1)
+	if vel.Magnitude < 2.5 and not (b.reverse and b.reverse > 0) then
+		b.stuck = (b.stuck or 0) + dt
+	else
+		b.stuck = max(0, (b.stuck or 0) - dt)
+	end
+	if b.stuck > 4 then
+		b.stuck, b.reverse, b.fails = 0, 4, (b.fails or 0) + 1
+		if b.fails > 7 then
+			Vehicles.destroy(rec)
+			return
+		end
+	end
+	if b.reverse and b.reverse > 0 then
+		b.reverse -= dt
+		throttle, steer = -1, steer * 0.6
+	end
+	u.throttle, u.steer, u.brake = throttle, steer, 0
+	gunnery(b, dt, t, abs(throttle), steer)
 end
 
 function B.objective(rec): Vector3
@@ -594,7 +675,7 @@ function B.objective(rec): Vector3
 	if not best then
 		local other = if rec.team == "Volk" then "Sokol" else "Volk"
 		local f = Match.flags[other]
-		best = if f and math.random() < 0.6 then f.pos else Vector3.new(math.random(-1500, 1500), 0, math.random(-1200, 1200))
+		best = if f and math.random() < 0.6 then f.pos else Vector3.new(math.random(-1100, 1100), 0, math.random(-900, 900))
 	end
 	return best
 end
@@ -610,7 +691,7 @@ local function choose(side)
 	end
 	local class, need = nil, -1e9
 	for _, c in mode.classes do
-		if MIX[c] > 0 or (mode.free and c == "car") then
+		if (MIX[c] > 0 or (mode.free and c == "car")) and (c :: string ~= "boat" or world.docks) then
 			local n = MIX[c] - (have[c] or 0) * 1.6 + math.random() * 0.8
 			if n > need then
 				class, need = c, n
@@ -721,10 +802,22 @@ function B.step(frame)
 			flyJet(b, dt)
 		elseif class == "heli" then
 			flyHeli(b, dt)
+		elseif class == "boat" then
+			sail(b, dt)
 		elseif grid then
 			drive(b, dt)
 		end
 		if not rec.gone then
+			if not rec.d.air then
+				local through, keep, stopper, crack = Ram.sweep(rec.type, rec.d, rec.root.CFrame, rec.root.AssemblyLinearVelocity, dt)
+				if through and (#through > 0 or crack > 0.3) then
+					Vehicles.ram(rec, through, stopper, crack)
+					if #through > 0 then
+						rec.root.AssemblyLinearVelocity *= keep
+						b.sim.setVel = nil
+					end
+				end
+			end
 			b.sim:step(dt)
 		end
 	end

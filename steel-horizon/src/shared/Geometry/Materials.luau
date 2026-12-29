@@ -13,6 +13,7 @@ local M = {
 	missile = { 222, 224, 224, "SmoothPlastic", 0, 0.03 }, missileGrey = { 150, 156, 162, "SmoothPlastic", 0, 0.03 }, bandRed = { 170, 44, 38, "SmoothPlastic", 0, 0 },
 	bomb = { 96, 104, 92, "SmoothPlastic", 0, 0 }, podGrey = { 142, 148, 152, "Metal", 0, 0 }, rotorDisc = { 60, 62, 66, "SmoothPlastic", 0.86, 0 }, rotor = { 40, 42, 45, "SmoothPlastic", 0, 0 }, track = { 58, 54, 50, "CorrodedMetal", 0, 0 },
 	wood = { 118, 90, 60, "WoodPlanks", 0, 0 }, era = { 86, 92, 66, "SmoothPlastic", 0, 0 }, interior = { 176, 188, 176, "SmoothPlastic", 0, 0 }, bladeTip = { 212, 176, 60, "SmoothPlastic", 0, 0 },
+	deck = { 92, 97, 100, "DiamondPlate", 0, 0 }, hullRed = { 118, 44, 36, "SmoothPlastic", 0, 0 }, orange = { 226, 98, 34, "SmoothPlastic", 0, 0 },
 	-- foliage used by the client scatter
 	leaf = { 74, 98, 48, "Grass", 0, 0 }, needle = { 48, 74, 48, "Grass", 0, 0 }, needleSnow = { 196, 208, 214, "Snow", 0, 0 }, bark = { 92, 74, 58, "Wood", 0, 0 }, birch = { 208, 206, 198, "Wood", 0, 0 }, rock = { 118, 114, 106, "Slate", 0, 0 },
 }

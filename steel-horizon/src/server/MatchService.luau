@@ -255,8 +255,8 @@ function M.loss(side: string, weight: number)
 	publish()
 end
 
-local WEIGHT = { jet = 1, heli = 1, tank = 1, ifv = 0.8, apc = 0.6, car = 0.35, infantry = 0.35 }
-local POINTS = { jet = 150, heli = 140, tank = 130, ifv = 100, apc = 80, car = 40, infantry = 30 }
+local WEIGHT = { jet = 1, heli = 1, tank = 1, ifv = 0.8, apc = 0.6, boat = 0.8, car = 0.35, infantry = 0.35 }
+local POINTS = { jet = 150, heli = 140, tank = 130, ifv = 100, apc = 80, boat = 110, car = 40, infantry = 30 }
 
 Vehicles.onKilled = function(rec, killer, weapon)
 	local victim = rec.crew[1]
@@ -301,7 +301,7 @@ end
 -- spawning ---------------------------------------------------------------------
 function M.spots(side: string, class: string): { CFrame }
 	local sp = Builder.layout.spawns[side]
-	return if class == "jet" then sp.jet elseif class == "heli" then sp.heli elseif class == "infantry" then sp.infantry else sp.ground
+	return if class == "jet" then sp.jet elseif class == "heli" then sp.heli elseif class == "infantry" then sp.infantry elseif class == "boat" then sp.boat else sp.ground
 end
 
 function M.zoneSpot(z, side)
@@ -314,7 +314,7 @@ end
 
 function M.airSpot(side: string, i: number)
 	local home = if side == "Volk" then 1 else -1
-	local p = Vector3.new((i % 5 - 2) * 380 + math.random(-60, 60), 1150 + math.random(0, 260), home * 2500)
+	local p = Vector3.new((i % 5 - 2) * 380 + math.random(-60, 60), 1150 + math.random(0, 260), home * 2100)
 	return CFrame.new(p) * CFrame.Angles(0, if home == 1 then 0 else math.pi, 0)
 end
 
@@ -335,7 +335,7 @@ function M.spawnVehicle(id: string, side: string, opts)
 		end
 	end
 	local spots = M.spots(side, d.class)
-	local clearance = if d.class == "jet" then 60 elseif d.class == "heli" then 45 else 26
+	local clearance = if d.class == "jet" then 60 elseif d.class == "heli" then 45 elseif d.boat then 70 else 26
 	for _, cf in spots do
 		if not Vehicles.occupied(cf, clearance) then
 			return Vehicles.spawn(id, side, cf, opts)
@@ -356,12 +356,19 @@ function M.requestSpawn(player, id, point, air)
 	if not side then
 		return
 	end
-	local class = if id == "infantry" then "infantry" else Defs[id] and Defs[id].class
-	if not class or type(Defs[id]) == "function" or not table.find(M.mode.classes, class) then
+	if id == "infantry" then
+		id = Defs.KITS[1]
+	end
+	local class = type(Defs[id]) == "table" and Defs[id].class
+	if not class or not table.find(M.mode.classes, class) then
 		return
 	end
-	if class ~= "infantry" and not Profile.owns(player, id) then
+	if not Profile.owns(player, id) then
 		Net.Event:FireClient(player, "Toast", "Unlock the " .. Defs[id].name .. " first.")
+		return
+	end
+	if class == "boat" and not Builder.world.docks then
+		Net.Event:FireClient(player, "Toast", "There is no water for boats on this map.")
 		return
 	end
 	local zone
@@ -376,7 +383,7 @@ function M.requestSpawn(player, id, point, air)
 	if class == "infantry" then
 		local spots = M.spots(side, "infantry")
 		local cf = if zone then M.zoneSpot(zone, side) else spots[math.random(#spots)]
-		Infantry.spawn(player, cf)
+		Infantry.spawn(player, cf, { kit = id })
 		return
 	end
 	-- clean up this player's previous, empty vehicle
@@ -496,9 +503,10 @@ local function tickZones(dt)
 		local power = { Volk = 0, Sokol = 0 }
 		local here = {}
 		local c = z.cf.Position
-		local function count(pos, side, player)
+		local function count(pos, side, player, reach)
+			reach = z.radius * (reach or 1)
 			local dx, dz = pos.X - c.X, pos.Z - c.Z
-			if dx * dx + dz * dz < z.radius * z.radius and math.abs(pos.Y - c.Y) < 75 and not locked(z, side) then
+			if dx * dx + dz * dz < reach * reach and math.abs(pos.Y - c.Y) < 75 and not locked(z, side) then
 				power[side] += 1
 				if player then
 					table.insert(here, player)
@@ -507,7 +515,7 @@ local function tickZones(dt)
 		end
 		for _, rec in Vehicles.list do
 			if not rec.dead and rec.d.class ~= "jet" and (rec.crew[1] or rec.bot) then
-				count(rec.root.Position, rec.team, rec.crew[1])
+				count(rec.root.Position, rec.team, rec.crew[1], if rec.d.boat then 1.6 else 1) -- guns cover the shore
 			end
 		end
 		for _, p in Players:GetPlayers() do

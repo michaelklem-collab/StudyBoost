@@ -10,9 +10,11 @@ local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
 local Factory = require(script.Parent.Factory)
 local Settings = require(script.Parent.Settings)
+local Fx = require(script.Parent.Fx)
 local S = Config.STUDS_PER_M
 local V = {}
 V.list = {}
+V.sea = 0
 local rad, clamp, max, min, abs = math.rad, math.clamp, math.max, math.min, math.abs
 local ID = CFrame.identity
 
@@ -53,6 +55,7 @@ local ANIM = {
 	end,
 	gun = function(v) return angles(v.elev, 0, 0) * CFrame.new(0, 0, v.recoil * 0.42 * S) end,
 	steer = function(v, n) return CFrame.fromAxisAngle(n.axis, -v.steer * 2.2) end,
+	radar = function(v) return angles(0, if v.dead then 0.6 else os.clock() * 2.1 % (2 * math.pi), 0) end,
 	idler = function(v, _, s) return angles(-(if s > 0 then v.runR else v.runL) / S / 0.3, 0, 0) end,
 	sprocket = function(v, _, s) return angles(-(if s > 0 then v.runR else v.runL) / S / 0.32, 0, 0) end,
 }
@@ -111,6 +114,7 @@ function V.new(model)
 		end
 	end)
 	V.list[v] = true
+	v.sea = V.sea
 	return v
 end
 
@@ -181,7 +185,9 @@ function V:hide(name: string, on: boolean)
 	if self.items then
 		for _, it in self.items do
 			if it.name == name then
-				it.part.LocalTransparencyModifier = if on then 1 else 0
+				Factory.each(it.part, function(p)
+					p.LocalTransparencyModifier = if on then 1 else 0
+				end)
 			end
 		end
 	end
@@ -405,10 +411,11 @@ function V:frame(dt: number, cam: Vector3, look: Vector3)
 		if abs(blur - (self.blur or -1)) > 0.02 then
 			self.blur = blur
 			for _, it in self.items do
-				if it.mat == "rotorDisc" then
-					it.part.Transparency = 1 - (1 - it.base) * blur
-				elseif it.mat == "rotor" or it.mat == "bladeTip" then
-					it.part.Transparency = 0.45 * blur
+				local tr = if it.mat == "rotorDisc" then 1 - (1 - it.base) * blur elseif it.mat == "rotor" or it.mat == "bladeTip" then 0.45 * blur else nil
+				if tr then
+					Factory.each(it.part, function(p)
+						p.Transparency = tr
+					end)
 				end
 			end
 		end
@@ -421,10 +428,15 @@ function V:frame(dt: number, cam: Vector3, look: Vector3)
 			end
 		end
 	end
+	local solid = not Factory.meshes
 	for _, it in self.items do
 		if near or not it.small then
-			count += 1
-			bulkP[count], bulkC[count] = it.part, world[it.node] * it.offset
+			if solid then -- welded groups follow their root's CFrame
+				it.part.CFrame = world[it.node] * it.offset
+			else
+				count += 1
+				bulkP[count], bulkC[count] = it.part, world[it.node] * it.offset
+			end
 		end
 	end
 	if d.tracked and self.template.tracks then
@@ -479,6 +491,74 @@ function V.readPoses(b)
 	end
 end
 
+-- What can come off, by class. Damage picks from the list; repairs put it back.
+local LOOSE = {
+	jet = { "aileron", "flap", "slat", "elevon", "stab", "rudder", "canard", "airbrake" },
+	heli = { "tailRotor", "gearDoor", "gear" },
+	boat = { "radar" },
+	ground = { "wheel" },
+}
+-- throws one part off, preferably from the given side (-1 left, 1 right). Returns its node name.
+function V:shed(side: number?, vel: Vector3?): string?
+	if not self.items or not self.program or self.dist and self.dist > 900 then
+		return nil
+	end
+	self.lost = self.lost or {}
+	local kinds = LOOSE[self.d.class] or LOOSE.ground
+	local list = {}
+	for i, p in self.program do
+		if p.fn or p.wheel then
+			if table.find(kinds, p.base) and not self.lost[p.name] and (not side or p.side == side) and not (p.base == "wheel" and self.d.tracked and #self.rig.wheels < 6) then
+				table.insert(list, i)
+			end
+		end
+	end
+	if #list == 0 then
+		return nil
+	end
+	local at = list[math.random(#list)]
+	local p = self.program[at]
+	self.lost[p.name] = true
+	local out = {}
+	local cf = self.world[at]
+	for _, it in self.items do
+		if it.node == at and it.part.Parent then
+			local c = it.part:Clone()
+			c.CFrame = cf * it.offset
+			table.insert(out, c)
+		end
+	end
+	local out2 = (cf.Position - self.pos)
+	local push = (if out2.Magnitude > 0.1 then out2.Unit else Vector3.yAxis) * (10 + math.random() * 14) + Vector3.new(0, 14 + math.random() * 12, 0)
+	Fx.piece(out, cf, (vel or self.vel) * 0.75 + push, 9)
+	self:hide(p.name, true)
+	return p.name
+end
+
+-- keeps the missing parts in step with the state of the modules
+local MODS = { { "wingL", -1 }, { "wingR", 1 }, { "tail", nil }, { "trackL", -1 }, { "trackR", 1 }, { "rotor", nil } }
+function V:tear()
+	for _, m in MODS do
+		local v = self.model:GetAttribute(m[1]) or 1
+		self.torn = self.torn or {}
+		if v < 0.12 and not self.torn[m[1]] then
+			self.torn[m[1]] = true
+			self:shed(m[2])
+			if self.d.class == "jet" then
+				self:shed(m[2])
+			end
+		elseif v > 0.6 and self.torn[m[1]] then
+			self.torn[m[1]] = nil
+			if self.lost then
+				for name in self.lost do
+					self:hide(name, false)
+				end
+				table.clear(self.lost)
+			end
+		end
+	end
+end
+
 -- wreck look: scorch everything once
 function V:scorch()
 	if self.burnt or not self.items then
@@ -487,17 +567,21 @@ function V:scorch()
 	self.burnt = true
 	for _, it in self.items do
 		if it.mat == "glass" or it.mat == "burner" then
-			it.part.Transparency = 1
+			Factory.each(it.part, function(p)
+				p.Transparency = 1
+			end)
 		else
 			local sa = it.part:FindFirstChildOfClass("SurfaceAppearance")
 			if sa then
 				sa.Color = Color3.fromRGB(52, 46, 42)
 			end
-			it.part.Color = it.part.Color:Lerp(Color3.fromRGB(26, 23, 21), 0.85)
+			Factory.each(it.part, function(p)
+				p.Color = p.Color:Lerp(Color3.fromRGB(26, 23, 21), 0.85)
+			end)
 		end
 	end
 	-- blow the turret off
-	if self.d.class ~= "car" and self.d.turret and math.random() < 0.55 then
+	if self.d.class ~= "car" and not self.d.boat and self.d.turret and math.random() < 0.55 then
 		self.popped = os.clock()
 	end
 end

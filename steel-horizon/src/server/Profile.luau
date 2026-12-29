@@ -239,7 +239,7 @@ function P.buy(player, id)
 		return
 	end
 	local t = tostring(d.tier)
-	if (s.data.tokens[t] or 0) > 0 then
+	if d.class ~= "infantry" and (s.data.tokens[t] or 0) > 0 then
 		s.data.tokens[t] -= 1
 	else
 		local price = Shop.price(d)
@@ -269,7 +269,7 @@ function P.order(player, kind, id)
 		end
 		pcall(how, MarketplaceService, player, product)
 	end
-	if kind == "vehicle" and type(id) == "string" and type(Defs[id]) == "table" and Defs[id].tier and Defs[id].tier > 1 then
+	if kind == "vehicle" and type(id) == "string" and type(Defs[id]) == "table" and Defs[id].tier and Defs[id].tier > 1 and Defs[id].class ~= "infantry" then
 		if not P.owns(player, id) then
 			s.order = id
 			prompt(Shop.TIERS[Defs[id].tier].product, MarketplaceService.PromptProductPurchase)

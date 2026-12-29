@@ -127,7 +127,7 @@ end
 
 local function crew(M, eyes, o)
 	for i, e in eyes do
-		if M.detail > 0.6 then
+		if M.detail > 0.6 or M.simple then
 			Parts.seat(M, e)
 			Parts.panel(M, e, o.width or 0.7, o.screens or 2, i <= (o.huds or 1))
 			Parts.pilot(M, e, o.helmet or "fabric")

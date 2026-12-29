@@ -137,6 +137,7 @@ local function gunship(detail, o)
 	M:mat("gunmetal"):cyl(V(0, 1.7, mz), V(0, 2.15, mz), 0.13, 0.12, 12)
 	K.rotor(M, "rotor", V(0, 2.2, mz), o.radius, o.blades, 0.5, { swept = o.swept })
 	if o.radar then
+		M:mat("dark"):cyl(V(0, 2.2, mz), V(0, 2.7, mz), 0.1, 0.1, 12)
 		M:mat("radome"):lathe(V(0, 2.62, mz), V(0, 1, 0), { { 0, 0.1 }, { 0.06, 0.5 }, { 0.24, 0.56 }, { 0.38, 0.36 }, { 0.42, 0.02 } }, 20)
 	elseif o.mast then
 		M:mat("body"):cyl(V(0, 2.3, mz), V(0, 2.75, mz), 0.12, 0.12, 10):ball(V(0, 2.95, mz), 0.3, 0.26, 0.34, 14)

@@ -93,7 +93,7 @@ return {
 		},
 	},
 	["BTR-60"] = {
-		bounds = { z0 = -3.75, z1 = 3.82, y0 = 0.28326, y1 = 2.395, w = 1.49 },
+		bounds = { z0 = -3.75, z1 = 3.82, y0 = 0.23615, y1 = 2.395, w = 1.49 },
 		nodes = {
 			turret = { pivot = V(0, 1.96, -0.65), meshes = {} },
 			wheelL1 = { pivot = V(-1.2, 0.55, -2.5), meshes = {} },
@@ -107,7 +107,7 @@ return {
 		},
 	},
 	["BTR-80"] = {
-		bounds = { z0 = -3.9, z1 = 3.8, y0 = 0.28841, y1 = 2.6, w = 1.48 },
+		bounds = { z0 = -3.9, z1 = 3.8, y0 = 0.24045, y1 = 2.6, w = 1.48 },
 		nodes = {
 			turret = { pivot = V(0, 2.04, -0.7), meshes = {} },
 			wheelL1 = { pivot = V(-1.22, 0.56, -2.55), meshes = {} },
@@ -121,7 +121,7 @@ return {
 		},
 	},
 	["BTR-82A"] = {
-		bounds = { z0 = -3.9, z1 = 3.8, y0 = 0.28841, y1 = 2.69, w = 1.48 },
+		bounds = { z0 = -3.9, z1 = 3.8, y0 = 0.24045, y1 = 2.69, w = 1.48 },
 		nodes = {
 			turret = { pivot = V(0, 2.04, -0.7), meshes = {} },
 			wheelL1 = { pivot = V(-1.22, 0.56, -2.55), meshes = {} },
@@ -144,7 +144,7 @@ return {
 		},
 	},
 	["Boxer"] = {
-		bounds = { z0 = -3.9, z1 = 3.97, y0 = 0.30902, y1 = 3.05, w = 1.61 },
+		bounds = { z0 = -3.9, z1 = 3.97, y0 = 0.25762, y1 = 3.05, w = 1.61 },
 		nodes = {
 			turret = { pivot = V(0.25, 2.39, -0.5), meshes = {} },
 			wheelL1 = { pivot = V(-1.32, 0.6, -2.75), meshes = {} },
@@ -155,6 +155,12 @@ return {
 			wheelR2 = { pivot = V(1.32, 0.6, -1.35), meshes = {} },
 			wheelR3 = { pivot = V(1.32, 0.6, 0.95), meshes = {} },
 			wheelR4 = { pivot = V(1.32, 0.6, 2.35), meshes = {} },
+		},
+	},
+	["Buster"] = {
+		bounds = { z0 = -5.55, z1 = 5.05, y0 = 0.16, y1 = 2.21, w = 1.3 },
+		nodes = {
+			turret = { pivot = V(0, 0.82, -2.6), meshes = {} },
 		},
 	},
 	["Eurofighter"] = {
@@ -224,7 +230,7 @@ return {
 		},
 	},
 	["GAZ-66"] = {
-		bounds = { z0 = -2.895, z1 = 2.75, y0 = 0.29356, y1 = 2.5, w = 1.1372 },
+		bounds = { z0 = -2.895, z1 = 2.75, y0 = 0.24474, y1 = 2.5, w = 1.139 },
 		nodes = {
 			wheelL1 = { pivot = V(-0.95, 0.57, -1.75), meshes = {} },
 			wheelL2 = { pivot = V(-0.95, 0.57, 1.55), meshes = {} },
@@ -232,8 +238,14 @@ return {
 			wheelR2 = { pivot = V(0.95, 0.57, 1.55), meshes = {} },
 		},
 	},
+	["Grif"] = {
+		bounds = { z0 = -13.4, z1 = 11.9, y0 = 0.16, y1 = 6.31, w = 2.5 },
+		nodes = {
+			turret = { pivot = V(0, 1.78, -6.4), meshes = {} },
+		},
+	},
 	["HMMWV"] = {
-		bounds = { z0 = -2.375, z1 = 2.37, y0 = 0.23691, y1 = 2.41, w = 1.08 },
+		bounds = { z0 = -2.375, z1 = 2.37, y0 = 0.19751, y1 = 2.41, w = 1.08 },
 		nodes = {
 			turret = { pivot = V(0, 1.86, 0.49), meshes = {} },
 			wheelL1 = { pivot = V(-0.92, 0.46, -1.62), meshes = {} },
@@ -285,7 +297,7 @@ return {
 		},
 	},
 	["KamAZ-6350"] = {
-		bounds = { z0 = -4.04, z1 = 4.6, y0 = 0.31417, y1 = 3.11, w = 1.25 },
+		bounds = { z0 = -4.04, z1 = 4.6, y0 = 0.26191, y1 = 3.11, w = 1.25 },
 		nodes = {
 			wheelL1 = { pivot = V(-1.02, 0.61, -3.1), meshes = {} },
 			wheelL2 = { pivot = V(-1.02, 0.61, -1.35), meshes = {} },
@@ -412,7 +424,7 @@ return {
 		},
 	},
 	["Mengshi"] = {
-		bounds = { z0 = -2.475, z1 = 2.455, y0 = 0.25236, y1 = 2.57, w = 1.08 },
+		bounds = { z0 = -2.475, z1 = 2.455, y0 = 0.21039, y1 = 2.57, w = 1.08 },
 		nodes = {
 			turret = { pivot = V(0, 2.02, 0.7), meshes = {} },
 			wheelL1 = { pivot = V(-0.92, 0.49, -1.62), meshes = {} },
@@ -523,6 +535,18 @@ return {
 			gearR = { pivot = V(1.5, -0.3, 0.8), meshes = { rubber = { min = V(0.12, -1.7, -0.42), max = V(0.4, -0.86, 0.42) } } },
 		},
 	},
+	["MkVI"] = {
+		bounds = { z0 = -14.5, z1 = 12.9, y0 = 0.16, y1 = 7.06, w = 3.1 },
+		nodes = {
+			turret = { pivot = V(0, 1.98, -7.6), meshes = {} },
+		},
+	},
+	["PBR"] = {
+		bounds = { z0 = -5.45, z1 = 4.9, y0 = 0.16, y1 = 2.1999, w = 1.75 },
+		nodes = {
+			turret = { pivot = V(0, 0.95, -2.6), meshes = {} },
+		},
+	},
 	["Puma"] = {
 		bounds = { z0 = -3.75, z1 = 3.75, y0 = 0.156, y1 = 3.16, w = 1.91 },
 		nodes = {
@@ -541,8 +565,26 @@ return {
 			wheelR6 = { pivot = V(1.42, 0.42, 2.15), meshes = {} },
 		},
 	},
+	["Raptor"] = {
+		bounds = { z0 = -9.55, z1 = 8.45, y0 = 0.16, y1 = 4.205, w = 2.05 },
+		nodes = {
+			turret = { pivot = V(0, 3.005, -1), meshes = {} },
+		},
+	},
+	["S-100"] = {
+		bounds = { z0 = -19.35, z1 = 17.45, y0 = 0.16, y1 = 5.53, w = 2.55 },
+		nodes = {
+			turret = { pivot = V(0, 1.95, -9.2), meshes = {} },
+		},
+	},
+	["Shmel"] = {
+		bounds = { z0 = -14.55, z1 = 13.85, y0 = 0.16, y1 = 5.09, w = 2.2 },
+		nodes = {
+			turret = { pivot = V(0, 1.28, -8.1), meshes = {} },
+		},
+	},
 	["Stryker"] = {
-		bounds = { z0 = -3.5, z1 = 3.57, y0 = 0.27811, y1 = 2.79, w = 1.51 },
+		bounds = { z0 = -3.5, z1 = 3.57, y0 = 0.23186, y1 = 2.79, w = 1.51 },
 		nodes = {
 			turret = { pivot = V(0.2, 2.13, -0.35), meshes = {} },
 			wheelL1 = { pivot = V(-1.22, 0.54, -2.45), meshes = {} },
@@ -774,6 +816,18 @@ return {
 			gearR = { pivot = V(1.35, -0.3, 1.3), meshes = { rubber = { min = V(0.11, -2, -0.4), max = V(0.39, -1.2, 0.4) } } },
 		},
 	},
+	["Type062"] = {
+		bounds = { z0 = -21.3, z1 = 19.4, y0 = 0.16, y1 = 7.275, w = 2.7 },
+		nodes = {
+			turret = { pivot = V(0, 1.95, -10.4), meshes = {} },
+		},
+	},
+	["Type22"] = {
+		bounds = { z0 = -21.3, z1 = 21.3, y0 = 0.1, y1 = 9.93, w = 6.092 },
+		nodes = {
+			turret = { pivot = V(0, 2.82, -9.6), meshes = {} },
+		},
+	},
 	["Type59"] = {
 		bounds = { z0 = -6.13, z1 = 3.67372, y0 = 0.171, y1 = 2.22, w = 1.62 },
 		nodes = {
@@ -791,7 +845,7 @@ return {
 		},
 	},
 	["UAZ-469"] = {
-		bounds = { z0 = -2, z1 = 2.204, y0 = 0.20086, y1 = 1.888, w = 0.9 },
+		bounds = { z0 = -2, z1 = 2.205, y0 = 0.16745, y1 = 1.888, w = 0.9 },
 		nodes = {
 			turret = { pivot = V(0, 1.95, 0.55), meshes = {} },
 			wheelL1 = { pivot = V(-0.74, 0.39, -1.36), meshes = {} },
@@ -819,7 +873,7 @@ return {
 		},
 	},
 	["Ural-4320"] = {
-		bounds = { z0 = -3.6, z1 = 4.1, y0 = 0.30902, y1 = 2.62, w = 1.24 },
+		bounds = { z0 = -3.6, z1 = 4.1, y0 = 0.25762, y1 = 2.62, w = 1.24 },
 		nodes = {
 			wheelL1 = { pivot = V(-1, 0.6, -2.35), meshes = {} },
 			wheelL2 = { pivot = V(-1, 0.6, 1.1), meshes = {} },
@@ -830,7 +884,7 @@ return {
 		},
 	},
 	["Wolf"] = {
-		bounds = { z0 = -2.275, z1 = 2.25, y0 = 0.20086, y1 = 2.49, w = 0.86 },
+		bounds = { z0 = -2.275, z1 = 2.25, y0 = 0.16745, y1 = 2.49, w = 0.86 },
 		nodes = {
 			turret = { pivot = V(0, 1.94, 0.44), meshes = {} },
 			wheelL1 = { pivot = V(-0.7, 0.39, -1.38), meshes = {} },
@@ -876,7 +930,7 @@ return {
 		},
 	},
 	["ZBL-08"] = {
-		bounds = { z0 = -3.95, z1 = 4.02, y0 = 0.28841, y1 = 2.82, w = 1.59 },
+		bounds = { z0 = -3.95, z1 = 4.02, y0 = 0.24045, y1 = 2.82, w = 1.59 },
 		nodes = {
 			turret = { pivot = V(0, 2.08, -0.1), meshes = {} },
 			wheelL1 = { pivot = V(-1.3, 0.56, -2.8), meshes = {} },

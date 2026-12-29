@@ -2,6 +2,7 @@
 -- lune run tools/test-match [mode] [map] [vehicle] [seconds]
 local process = require("@lune/process")
 local E = require("./engine")
+E.noMesh = process.env.NOMESH ~= nil -- NOMESH=1: a published game without the Mesh API
 local Snap = require("./snapshot")
 local shots, dir = {}, process.env.SNAP_DIR -- SNAP="3,20" SNAP_DIR=out dumps the view at those seconds (0 = deploy screen)
 for t in string.gmatch(process.env.SNAP or "", "[%d.]+") do
@@ -63,6 +64,7 @@ E.game:GetService("ReplicatedStorage").Net.Event.OnClientEvent:Connect(function(
 	end
 end)
 local t0 = E.now
+local flipped = {}
 real = os.clock()
 local maxSpeed, maxAlt = 0, -1e9
 local Pilot = client.require("src/client/Pilot")
@@ -93,6 +95,12 @@ while E.now - t0 < secs do
 		E.key("X", false)
 	end
 	E.step(dt)
+	for _, rec in server.require("src/server/VehicleService").list do
+		if not rec.dead and not rec.d.air and rec.root.Parent and rec.root.CFrame.UpVector.Y < 0.2 and not rec.shoved then
+			flipped[rec.type .. " on its roof near " .. tostring(rec.root.Position // 1)] = true
+			rec.shoved = 0 -- once is enough
+		end
+	end
 	if shots[1] and t >= shots[1] then
 		snap(string.format("%s-%s-%g", map, ride, table.remove(shots, 1)))
 	end
@@ -109,6 +117,10 @@ for k, s in E.sent do
 	print(string.format("  %-9s %6d msgs  avg %4d B  max %5d B  %.1f KB/s", k, s.n, s.bytes // s.n, s.max, s.bytes / 1024 / E.now))
 end
 local n = 0
+for what in flipped do
+	n += 1
+	print("  x " .. what)
+end
 for m, c in E.errors do
 	n += 1
 	print("  x" .. c, m)

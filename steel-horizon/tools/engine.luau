@@ -237,7 +237,10 @@ local function index(o)
 		return
 	end
 	if o.Anchored == false then
-		dynamic[o] = true
+		local owner = rawget(o, "_par")
+		if not (owner and isPart(owner)) then -- pieces welded under a part only follow it
+			dynamic[o] = true
+		end
 		return
 	end
 	if o.CanQuery == false then
@@ -447,8 +450,13 @@ MT.__newindex = function(o, k, v)
 		if rawget(o, "_cells") or k ~= "CFrame" then
 			index(o)
 		end
-		if k == "CFrame" and rawget(o, "_welds") then
-			-- nothing: assemblies follow their root when queried
+		if k == "CFrame" then -- parts welded underneath follow
+			for _, c in o._ch do
+				local w = isPart(c) and c._ch[#c._ch]
+				if w and w._c == "Weld" and w._p.Part0 == o then
+					c._p.CFrame = v * w._p.C0
+				end
+			end
 		end
 	end
 	local s = o._ps[k]
@@ -570,7 +578,15 @@ function methods:Clone()
 		end
 		return n
 	end
-	return copy(self)
+	local top = copy(self)
+	for _, n in map do -- references inside the copied tree point at the copies
+		for k, v in n._p do
+			if type(v) == "table" and map[v] then
+				n._p[k] = map[v]
+			end
+		end
+	end
+	return top
 end
 function methods:Destroy()
 	if rawget(self, "_dead") then
@@ -594,6 +610,12 @@ function methods:AddTag(t)
 end
 function methods:PivotTo(cf)
 	local root = self._p.PrimaryPart or self
+	local delta = cf * root.CFrame:Inverse()
+	for _, c in self._ch do -- a welded assembly moves as one
+		if isPart(c) and c ~= root then
+			c.CFrame = delta * c.CFrame
+		end
+	end
 	root.CFrame = cf
 end
 function methods:SetNetworkOwner(p)
@@ -742,6 +764,7 @@ function methods:LoadCharacterAsync()
 	for _, n in { "HumanoidRootPart", "UpperTorso", "Head", "RightHand", "LeftHand", "RightFoot", "LeftFoot", "LeftUpperLeg", "RightUpperLeg" } do
 		local p = new("Part", n)
 		p.Size = Vector3.new(2, 2, 1)
+		p.CFrame = CFrame.new(0, if n == "Head" then 1.6 else 0, 0)
 		setParent(p, m)
 		if prev then
 			local j = new("Motor6D", if n == "Head" then "Neck" else n)
@@ -761,6 +784,9 @@ end
 -- asset service
 E.meshes, E.images, E.tRender, E.tSim = 0, 0, 0, 0
 function methods:CreateEditableMesh()
+	if E.noMesh then
+		error("EditableMesh is not enabled for this experience")
+	end
 	local em = { attr = {}, faces = 0, dead = false }
 	function em:BatchAdd(kind, list)
 		assert(#list > 0, "BatchAdd with an empty list")
@@ -875,7 +901,7 @@ function methods:Raycast(from, dir, params)
 	local best, hit, normal, mat = 1.0001, nil, nil, nil
 	local skip = params and params.FilterDescendantsInstances or {}
 	local function test(o)
-		if o.CanQuery == false or (params and params.CollisionGroup == "Projectile" and o.CollisionGroup == "Debris") then
+		if o.CanQuery == false or (params and params.CollisionGroup == "Projectile" and (o.CollisionGroup == "Debris" or o.CollisionGroup == "Grenade")) then
 			return
 		end
 		for _, s in skip do
@@ -958,6 +984,44 @@ function methods:GetPartBoundsInRadius(at, r, _)
 	end
 	for o in dynamic do
 		if (o.CFrame.Position - at).Magnitude < r + o.Size.Magnitude / 2 then
+			table.insert(out, o)
+		end
+	end
+	return out
+end
+-- oriented boxes, separating axes
+local function boxes(a, sa, b, sb): boolean
+	local d = b.Position - a.Position
+	local A, B = { a.RightVector, a.UpVector, a.LookVector }, { b.RightVector, b.UpVector, b.LookVector }
+	local ha, hb = { sa.X / 2, sa.Y / 2, sa.Z / 2 }, { sb.X / 2, sb.Y / 2, sb.Z / 2 }
+	local axes = { A[1], A[2], A[3], B[1], B[2], B[3] }
+	for i = 1, 3 do
+		for j = 1, 3 do
+			local c = A[i]:Cross(B[j])
+			if c.Magnitude > 1e-3 then
+				table.insert(axes, c.Unit)
+			end
+		end
+	end
+	for _, x in axes do
+		local r = 0
+		for i = 1, 3 do
+			r += math.abs(A[i]:Dot(x)) * ha[i] + math.abs(B[i]:Dot(x)) * hb[i]
+		end
+		if math.abs(d:Dot(x)) > r then
+			return false
+		end
+	end
+	return true
+end
+function methods:GetPartBoundsInBox(cf, size, params)
+	local out = {}
+	for _, o in self:GetPartBoundsInRadius(cf.Position, size.Magnitude / 2) do
+		local inside = false
+		for _, f in params.FilterDescendantsInstances do
+			inside = inside or under(o, f)
+		end
+		if inside and #out < params.MaxParts and boxes(cf, size, o.CFrame, o.Size) then
 			table.insert(out, o)
 		end
 	end
@@ -1277,6 +1341,25 @@ function E.step(dt)
 				end
 				local h = m:FindFirstChildOfClass("Humanoid")
 				h._floor = if p.Y <= g + 0.1 then Enum.Material.Grass else Enum.Material.Air
+			end
+			local wd = world()
+			if wd and m:GetAttribute("Type") and p.Y < 3000 then -- terrain is solid
+				local g = (wd:height(p.X, p.Z)) + 0.6
+				if p.Y < g + 14 then -- the lowest corner of each collision box rests on the ground
+					local now = CFrame.new(p) * rot
+					for _, c in m._ch do
+						if isPart(c) and c.CanCollide and c.Name ~= "Core" then
+							local k = now * cf:ToObjectSpace(c.CFrame)
+							local x, y, z, s = k.RightVector, k.UpVector, k.LookVector, c.Size / 2
+							local low = k.Position - x * s.X * math.sign(x.Y) - y * s.Y * math.sign(y.Y) - z * s.Z * math.sign(z.Y)
+							g = math.max(g, p.Y + (wd:height(low.X, low.Z)) - low.Y)
+						end
+					end
+				end
+				if p.Y < g then
+					p = Vector3.new(p.X, g, p.Z)
+					o._p.AssemblyLinearVelocity = Vector3.new(v.X * 0.9, math.max(v.Y, 0), v.Z * 0.9)
+				end
 			end
 			local new_ = CFrame.new(p) * rot
 			local delta = new_ * cf:Inverse()

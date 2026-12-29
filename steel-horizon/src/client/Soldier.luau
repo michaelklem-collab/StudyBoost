@@ -4,10 +4,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local WDefs = require(Shared.Defs.Weapons)
+local Kits = require(Shared.Defs.Kits)
 local Net = require(Shared.Net)
 local Controls = require(script.Parent.Controls)
 local Camera = require(script.Parent.CameraRig)
 local Factory = require(script.Parent.Factory)
+local Armoury = require(script.Parent.Armoury)
 local Fx = require(script.Parent.Fx)
 local Audio = require(script.Parent.Audio)
 local Hud = require(script.Parent.Hud)
@@ -15,44 +17,19 @@ local View = require(script.Parent.View)
 local Settings = require(script.Parent.Settings)
 local I = {}
 local me = Players.LocalPlayer
-local ARMS = { "AK74", "RPG7" }
+local kit = Kits[Kits.DEFAULT] -- what I carry; the server decides
 local yaw, pitch = 0, 0
 local slot = 1
 local cool, kick, sway, ads = 0, 0, Vector3.zero, 0
 local reloadT = 0
 local held, heldParts = nil, {}
 local current = nil
-local state = { weapon = WDefs.AK74, mag = 30, reserve = 0, health = 100, bloom = 0 } :: any
+local throwAt, trigger, throwing, drawT = -10, false, "Frag", 0
+local state = { weapon = WDefs[kit.arms[1]], mag = 30, reserve = 0, health = 100, bloom = 0, lock = 0, frags = 0, smokes = 0, arms = {} } :: any
 local rgb = Color3.fromRGB
 
 -- kit meshes, metres, -Z forward ---------------------------------------------------------
 local RECIPE = {
-	AK74 = function(M, _, V)
-		M:mat("gunmetal"):box(V(0, 0, 0), V(0.034, 0.062, 0.26)):box(V(0, 0.036, 0.01), V(0.03, 0.022, 0.22))
-		M:cyl(V(0, 0.012, -0.12), V(0, 0.012, -0.52), 0.009, 0.008, 10):cyl(V(0, 0.04, -0.12), V(0, 0.04, -0.34), 0.0085, 0.0085, 8):cyl(V(0, 0.012, -0.5), V(0, 0.012, -0.58), 0.013, 0.013, 10)
-		M:box(V(0, 0.046, -0.47), V(0.008, 0.05, 0.02)):box(V(0, 0.058, -0.12), V(0.016, 0.02, 0.06))
-		M:mat("dark"):box(V(0, 0.012, -0.24), V(0.044, 0.046, 0.2), { 0.8, 0.94 }):box(V(0, 0.044, -0.24), V(0.034, 0.024, 0.17))
-		for i = 0, 3 do -- curved magazine
-			M:at(V(0, -0.055 - i * 0.038, -0.06 - i * i * 0.006), { 8 + i * 9, 0, 0 }, function()
-				M:box(V(0, 0, 0), V(0.024, 0.044, 0.062))
-			end)
-		end
-		M:at(V(0, -0.066, 0.095), { -22, 0, 0 }, function()
-			M:box(V(0, 0, 0), V(0.028, 0.1, 0.042))
-		end)
-		M:box(V(0, -0.008, 0.24), V(0.03, 0.05, 0.22)):box(V(0, -0.035, 0.34), V(0.032, 0.12, 0.03))
-		M:mat("fabric"):cyl(V(0.05, -0.1, 0.12), V(0.22, -0.32, 0.5), 0.045, 0.06, 9):cyl(V(-0.03, -0.045, -0.22), V(-0.26, -0.3, 0.36), 0.045, 0.06, 9)
-		M:mat("dark"):ball(V(0.03, -0.075, 0.1), 0.045, 0.05, 0.055, 9):ball(V(-0.01, -0.03, -0.24), 0.045, 0.045, 0.06, 9)
-	end,
-	RPG7 = function(M, _, V)
-		M:mat("gunmetal"):cyl(V(0, 0, 0.45), V(0, 0, -0.36), 0.024, 0.024, 12, "both"):lathe(V(0, 0, 0.42), V(0, 0, 1), { { 0, 0.026 }, { 0.05, 0.05 }, { 0.12, 0.058 } }, 12)
-		M:mat("wood"):cyl(V(0, 0, 0.22), V(0, 0, -0.06), 0.036, 0.036, 12)
-		M:mat("dark"):box(V(0, -0.075, -0.14), V(0.026, 0.1, 0.036)):box(V(0, -0.075, 0.03), V(0.026, 0.1, 0.036)):box(V(-0.05, 0.05, -0.06), V(0.03, 0.09, 0.09))
-		M:mat("fabric"):cyl(V(0.04, -0.12, 0.05), V(0.22, -0.34, 0.46), 0.045, 0.06, 9):cyl(V(-0.02, -0.1, -0.14), V(-0.26, -0.32, 0.34), 0.045, 0.06, 9)
-		M:mat("dark"):ball(V(0.02, -0.09, 0.03), 0.045, 0.05, 0.05, 9):ball(V(0, -0.09, -0.14), 0.045, 0.05, 0.05, 9)
-		M:node("round", V(0, 0, 0))
-		M:mat("bomb"):lathe(V(0, 0, -0.72), V(0, 0, 1), { { 0, 0.006 }, { 0.03, 0.014 }, { 0.16, 0.046 }, { 0.24, 0.046 }, { 0.33, 0.022 }, { 0.4, 0.02 } }, 12)
-	end,
 	helmet = function(M, _, V)
 		M:mat("canvas"):lathe(V(0, 0.02, 0), V(0, 1, 0), { { 0, 0.236 }, { 0.05, 0.232 }, { 0.13, 0.2 }, { 0.19, 0.13 }, { 0.215, 0.02 } }, 16)
 		M:mat("dark"):box(V(0, 0.09, -0.225), V(0.07, 0.06, 0.03)):cyl(V(-0.235, 0.0, 0.01), V(-0.18, 0.0, 0.01), 0.055, 0.06, 10):cyl(V(0.18, 0.0, 0.01), V(0.235, 0.0, 0.01), 0.06, 0.055, 10)
@@ -89,13 +66,17 @@ local RECIPE = {
 		end
 	end,
 }
-RECIPE.rifle = function(M, _, V)
-	M:mat("gunmetal"):box(V(0, 0, 0), V(0.04, 0.07, 0.3)):cyl(V(0, 0.012, -0.12), V(0, 0.012, -0.58), 0.011, 0.01, 7)
-	M:mat("dark"):box(V(0, 0.012, -0.24), V(0.046, 0.05, 0.2)):box(V(0, -0.1, -0.07), V(0.026, 0.15, 0.06)):box(V(0, -0.02, 0.27), V(0.032, 0.09, 0.24)):box(V(0, -0.07, 0.1), V(0.03, 0.1, 0.045))
+-- a weapon as others see it, without the arms that belong to the first-person view
+function I.model(id: string)
+	return Factory.prop("tp_" .. id, function(M, P, V)
+		M.bare = true
+		Armoury.RECIPE[id](M, P, V)
+	end)
 end
 
 local function attach(prop, to, off: CFrame, parent)
-	for _, q in Factory.clone(prop, parent) do
+	local made = Factory.clone(prop, parent)
+	for _, q in made do
 		q.part.Anchored = false
 		q.part.Massless = true
 		q.part.CFrame = to.CFrame * off * q.offset
@@ -106,9 +87,10 @@ local function attach(prop, to, off: CFrame, parent)
 			q.part.LocalTransparencyModifier = 1
 		end
 	end
+	return made
 end
 
-local function kit(char)
+local function equip(char)
 	local head, torso, hand = char:WaitForChild("Head", 6), char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"), char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 	if not (head and torso) or char:GetAttribute("Kitted") then
 		return
@@ -117,7 +99,21 @@ local function kit(char)
 	attach(Factory.prop("helmet", RECIPE.helmet), head, CFrame.new(0, 0.12, 0), char)
 	attach(Factory.prop("vest", RECIPE.vest), torso, CFrame.new(), char)
 	if hand then
-		attach(Factory.prop("rifle", RECIPE.rifle), hand, CFrame.new(0, -0.2, -0.5) * CFrame.Angles(math.rad(-90), 0, 0), char)
+		local shown, parts = nil, {}
+		local function swap()
+			local id = char:GetAttribute("Held") or "AK74"
+			if id == shown or not Armoury.RECIPE[id] or not char.Parent then
+				return
+			end
+			shown = id
+			for _, q in parts do
+				q.part:Destroy()
+			end
+			local tube = WDefs[id].hold == "tube"
+			parts = attach(I.model(id), hand, CFrame.new(0, -0.2, if tube then -0.9 else -0.5) * CFrame.Angles(math.rad(-90), 0, 0), char)
+		end
+		char:GetAttributeChangedSignal("Held"):Connect(swap)
+		swap()
 	end
 end
 
@@ -137,10 +133,10 @@ end
 local function watch(p)
 	local function added(char)
 		if char:GetAttribute("Side") then
-			task.spawn(kit, char)
+			task.spawn(equip, char)
 		end
 		char:GetAttributeChangedSignal("Side"):Connect(function()
-			kit(char)
+			equip(char)
 		end)
 		char:GetAttributeChangedSignal("Chute"):Connect(function()
 			chute(char)
@@ -171,7 +167,7 @@ local function hold(id: string?)
 	heldParts = {}
 	held = id
 	if id then
-		heldParts = Factory.clone(Factory.prop("fp_" .. id, RECIPE[id]), workspace.CurrentCamera)
+		heldParts = Factory.clone(Factory.prop("fp_" .. id, Armoury.RECIPE[id]), workspace.CurrentCamera)
 		for _, p in heldParts do
 			p.part.CastShadow = false
 		end
@@ -184,9 +180,14 @@ function I.active(): boolean
 	return hum ~= nil and hum.Health > 0 and not me:GetAttribute("Lobby") and me:GetAttribute("Vehicle") == nil and char.PrimaryPart ~= nil
 end
 
+local function weapon()
+	return WDefs[kit.arms[slot] or kit.arms[1]]
+end
+
 local function reload()
-	if I.active() and reloadT <= 0 and state.mag < WDefs[ARMS[slot]].mag and state.reserve > 0 then
-		reloadT = WDefs[ARMS[slot]].reload
+	local w = weapon()
+	if I.active() and reloadT <= 0 and state.mag < w.mag and state.reserve > 0 then
+		reloadT = w.reload
 		Net.Action:FireServer("Reload", slot)
 		Audio.ui("click", 0.6, 0.7)
 	end
@@ -196,18 +197,55 @@ Controls.on("Reload", function(d)
 		reload()
 	end
 end)
-for i = 1, 2 do
+local function draw(i: number)
+	if kit.arms[i] and i ~= slot then
+		slot, reloadT, state.lock, state.target = i, 0, 0, nil
+		drawT, cool = 1, 0 -- the launcher's slow cycle must not hold up the pistol
+		Net.Action:FireServer("Hold", i)
+		Audio.ui("click", 0.4, 1.3)
+	end
+end
+for i = 1, 3 do
 	Controls.on("Weapon" .. i, function(d)
 		if d and I.active() and Controls.enabled then
-			slot = i
-			reloadT = 0
+			draw(i)
 		end
 	end)
 end
 Controls.on("NextWeapon", function(d)
 	if d and I.active() then
-		slot = 3 - slot
-		reloadT = 0
+		draw(slot % #kit.arms + 1)
+	end
+end)
+-- G throws a fragmentation grenade, H a smoke grenade, whatever is in the hands
+local function throw(kind: string)
+	local left = me:GetAttribute(if kind == "Frag" then "Frags" else "Smokes") or 0
+	if not I.active() or not Controls.enabled or state.chute or os.clock() - throwAt < 0.95 then
+		return
+	end
+	if left <= 0 then
+		Hud.toast(if kind == "Frag" then "No grenades left." else "No smoke left.")
+		return
+	end
+	throwAt, reloadT = os.clock(), 0
+	throwing = kind
+	Audio.ui("click", 0.7, 1.6) -- the pin
+	task.delay(0.28, function()
+		local cam = workspace.CurrentCamera.CFrame
+		if I.active() then
+			Net.Action:FireServer("Throw", kind, cam.Position, cam.LookVector)
+			Audio.at("flyby", cam.Position, 0.25, 2.2, 120)
+		end
+	end)
+end
+Controls.on("Gear", function(d)
+	if d then
+		throw("Frag")
+	end
+end)
+Controls.on("Flaps", function(d)
+	if d then
+		throw("Smoke")
 	end
 end)
 Controls.on("Enter", function(d)
@@ -217,18 +255,53 @@ Controls.on("Enter", function(d)
 end)
 
 local function shoot(w, cam: CFrame)
-	Net.Fire:FireServer(slot, cam.Position, cam.LookVector)
-	local sp = w.spread * (if ads > 0.6 then 0.4 else 1)
-	local dir = (cam.LookVector + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * sp * 2).Unit
 	local muzzle = cam * CFrame.new(0.35 * (1 - ads), -0.3 * (1 - ads) - 0.1, -2.6)
-	Fx.tracer(w, cam.Position, dir * w.speed, { me.Character }, muzzle.Position)
-	Fx.burst("muzzle", Fx.facing(muzzle.Position, cam.LookVector), 0.4, 0.5)
+	if w.kind == "missile" then
+		Net.Action:FireServer("Launch", slot, cam.Position, cam.LookVector, state.target and state.target.id)
+		state.lock = 0
+	else
+		Net.Fire:FireServer(slot, cam.Position, cam.LookVector)
+		local sp = w.spread * (if ads > 0.6 or w.pellets then 1 else 1.4)
+		for _ = 1, w.pellets or 1 do
+			local dir = (cam.LookVector + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * sp * 2).Unit
+			Fx.tracer(w, cam.Position, dir * w.speed, { me.Character }, muzzle.Position)
+		end
+	end
+	local tube = w.hold == "tube"
+	Fx.burst("muzzle", Fx.facing(muzzle.Position, cam.LookVector), if tube then 0.9 else 0.4, 0.5)
+	if tube then -- backblast
+		Fx.burst("muzzle", Fx.facing(cam.Position - cam.LookVector * 4, -cam.LookVector), 1.4, 1)
+	end
 	Fx.flash(muzzle.Position, 14, rgb(255, 200, 120), 0.05, 6)
-	Audio.gun(w.sound, cam.Position, if slot == 1 then 0.8 else 1.2, if slot == 1 then 1 else 0.8)
-	kick = math.min(kick + (if slot == 1 then 0.32 else 1.4), 1.8)
-	state.bloom = math.min(state.bloom + 0.12, 1)
-	pitch += (if slot == 1 then 0.0062 else 0.04) * (if ads > 0.6 then 0.65 else 1)
-	yaw += (math.random() - 0.5) * 0.006
+	Audio.gun(w.sound, cam.Position, if tube then 1.2 elseif w.kick > 2 then 1 else 0.8, w.pitch or 0.8)
+	kick = math.min(kick + 0.32 * w.kick, 1.8)
+	state.bloom = math.min(state.bloom + 0.12 * w.kick, 1)
+	pitch += 0.0062 * math.min(w.kick, 5) * (if ads > 0.6 then 0.65 else 1)
+	yaw += (math.random() - 0.5) * 0.006 * math.min(w.kick, 3)
+end
+
+-- shoulder missiles: hold the sight on an enemy aircraft until the tone is steady
+local function seek(w, cam: CFrame, dt: number)
+	local best, bestDot = nil, math.cos(math.rad(w.cone or 1))
+	if w.kind == "missile" and ads > 0.6 and reloadT <= 0 and state.mag > 0 then
+		for v in View.list do
+			if v.id ~= 0 and v.d.air and not v.dead and v.team ~= me:GetAttribute("Side") then
+				local to = v.pos - cam.Position
+				local dot = cam.LookVector:Dot(to.Unit)
+				if to.Magnitude < w.range * 0.95 and dot > bestDot then
+					best, bestDot = v, dot
+				end
+			end
+		end
+	end
+	if best and best == state.target then
+		state.lock = math.min(1, state.lock + dt / w.lock)
+	else
+		state.lock = 0
+	end
+	state.target = best
+	Audio.tone("rwr_search", best ~= nil and state.lock < 1, 0.3, 1.4)
+	Audio.tone("rwr_lock", state.lock >= 1, 0.4, 1.5)
 end
 
 function I.render(dt: number)
@@ -243,22 +316,28 @@ function I.render(dt: number)
 		current = char
 		local l = root.CFrame.LookVector
 		yaw, pitch = math.atan2(-l.X, -l.Z), 0
-		slot, reloadT, kick = 1, 0, 0
+		slot, reloadT, kick, drawT, cool = 1, 0, 0, 1, 0
 		Camera.cut()
 	end
 	local d = Controls.take()
 	if Settings.get("invertY") then
 		d = Vector2.new(d.X, -d.Y)
 	end
-	local w = WDefs[ARMS[slot]]
-	ads += ((if Controls.zoom and reloadT <= 0 then 1 else 0) - ads) * math.min(1, dt * 12)
-	d *= 1 - ads * 0.45
+	local mine = Kits[me:GetAttribute("Kit") or Kits.DEFAULT] or Kits[Kits.DEFAULT]
+	if mine ~= kit then
+		kit, slot = mine, 1
+	end
+	local w = weapon()
+	local busy = os.clock() - throwAt < 0.75
+	ads += ((if Controls.zoom and reloadT <= 0 and not busy then 1 else 0) - ads) * math.min(1, dt * (if w.heavy then 7 else 12))
+	d *= 1 - ads * (1 - math.clamp(w.zoom / 72, 0.12, 0.6))
 	yaw -= d.X
 	pitch = math.clamp(pitch - d.Y, -1.45, 1.45)
 	hum.AutoRotate = false
 	root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
 	local sprint = Controls.lift > 0.5 and hum.MoveDirection.Magnitude > 0.1 and ads < 0.2
-	hum.WalkSpeed = if sprint then 25 elseif ads > 0.5 then 10 else 17
+	local load_ = if w.heavy then 0.84 else 1
+	hum.WalkSpeed = (if sprint then 25 elseif ads > 0.5 then 10 else 17) * load_
 	for _, p in char:GetChildren() do
 		if p:IsA("BasePart") then
 			p.LocalTransparencyModifier = 1
@@ -277,39 +356,60 @@ function I.render(dt: number)
 	local t = os.clock() * (if sprint then 12 else 9)
 	local k = if grounded then math.clamp(speed / 17, 0, 1.4) else 0
 	local bob = Vector3.new(math.sin(t * 0.5) * 0.05, math.abs(math.cos(t * 0.5)) * 0.07, 0) * k * (1 - ads * 0.8)
-	Camera.foot(root.Position + Vector3.new(0, 2.15, 0), yaw, pitch, dt, ads > 0.5, bob, if slot == 1 then 40 else 50)
+	Camera.foot(root.Position + Vector3.new(0, 2.15, 0), yaw, pitch, dt, ads > 0.5, bob, w.zoom)
 	local cam = workspace.CurrentCamera.CFrame
 	reloadT = math.max(0, reloadT - dt)
 	state.weapon, state.zoom, state.health = w, ads > 0.6, hum.Health
 	state.mag, state.reserve = me:GetAttribute("Mag" .. slot) or 0, me:GetAttribute("Reserve" .. slot) or 0
 	state.reloading = reloadT > 0
+	state.frags, state.smokes = me:GetAttribute("Frags") or 0, me:GetAttribute("Smokes") or 0
+	state.arms, state.slot = kit.arms, slot
+	state.scoped = w.scope == true and ads > 0.86
+	seek(w, cam, dt)
+	drawT = math.max(0, drawT - dt * 3.2)
 	state.bloom = math.max(0, state.bloom - dt * 2.2)
 	kick = math.max(0, kick - dt * (3 + kick * 6))
 	cool -= dt
-	if Controls.fire and cool <= 0 and reloadT <= 0 and not state.chute then
-		if state.mag > 0 and not (slot == 2 and state.shotAt and os.clock() - state.shotAt < 0.4) then
-			cool = 60 / w.rpm
-			state.shotAt = os.clock()
-			shoot(w, cam)
-			if slot == 2 then
-				task.delay(0.35, reload)
+	local pull = Controls.fire and (not w.semi or not trigger)
+	trigger = Controls.fire
+	if pull and cool <= 0 and reloadT <= 0 and drawT < 0.3 and not busy and not state.chute then
+		if state.mag > 0 and not (w.mag == 1 and state.shotAt and os.clock() - state.shotAt < 0.4) then
+			if w.kind == "missile" and state.lock < 1 then
+				Hud.toast("Aim at an enemy aircraft and wait for the lock.")
+				cool = 1
+			else
+				cool = 60 / w.rpm
+				state.shotAt = os.clock()
+				shoot(w, cam)
+				if w.mag == 1 then
+					task.delay(0.35, reload)
+				end
 			end
 		elseif state.mag <= 0 then
 			cool = 0.3
 			reload()
 		end
 	end
-	-- weapon in hand
-	hold(if state.chute then nil else ARMS[slot])
+	-- weapon in hand; a thrown grenade borrows the hands for a moment
+	local tossing = os.clock() - throwAt < 0.3
+	hold(if state.chute then nil elseif tossing then throwing else kit.arms[slot])
 	sway = sway:Lerp(Vector3.new(math.clamp(d.X * 6, -0.12, 0.12), math.clamp(d.Y * 6, -0.1, 0.1), 0), math.min(1, dt * 9))
 	local dip = if reloadT > 0 then math.sin(math.clamp(1 - reloadT / w.reload, 0, 1) * math.pi) else 0
-	local hip = if slot == 1 then Vector3.new(0.62, -0.66, -1.95) else Vector3.new(0.55, -0.42, -1.6)
-	local eye = if slot == 1 then Vector3.new(0, -0.222, -1.35) else Vector3.new(0.18, -0.14, -0.9)
-	local run = if sprint then 1 else 0
+	dip = math.max(dip, drawT, if busy and not tossing then 1 - (os.clock() - throwAt - 0.3) / 0.45 else 0)
+	local tube, pistol = w.hold == "tube", w.hold == "pistol"
+	local hip = if tube then Vector3.new(0.55, -0.42, -1.6) elseif pistol then Vector3.new(0.42, -0.46, -1.75) else Vector3.new(0.62, -0.66, -1.95)
+	local sight = (Armoury.SIGHT[kit.arms[slot]] or 0.074) * 3
+	local eye = if tube then Vector3.new((Armoury.SIDE[kit.arms[slot]] or 0) * 3, -sight, -1.1) elseif pistol then Vector3.new(0, -sight - 0.01, -1.6) else Vector3.new(0, -sight, -1.35)
+	local run = if sprint and not tossing then 1 else 0
 	local pos = hip:Lerp(eye, ads) + Vector3.new(-sway.X, sway.Y - dip * 0.5, kick * 0.13) + bob * 0.5
 	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4)
+	if tossing then
+		local a = (os.clock() - throwAt) / 0.3
+		off = CFrame.new(0.5 - a * 0.2, -0.75 + a * 0.95, -1.5 + math.sin(a * math.pi) * 0.7) * CFrame.Angles(-a * 1.2, 0, 0.3)
+	end
 	for _, p in heldParts do
 		p.part.CFrame = cam * off * p.offset
+		p.part.LocalTransparencyModifier = if state.scoped or (p.node == "round" and state.mag <= 0) then 1 else 0
 	end
 	-- nearest ride
 	state.near, state.prompt = nil, nil
@@ -330,6 +430,10 @@ function I.render(dt: number)
 end
 
 function I.stop()
+	if current then
+		Audio.tone("rwr_search", false)
+		Audio.tone("rwr_lock", false)
+	end
 	hold(nil)
 	current = nil
 	Hud.soldier = nil
@@ -350,7 +454,9 @@ function I.update(dt: number)
 			local cf = CFrame.new(root.Position) * CFrame.Angles(math.clamp(v.Z * 0.004, -0.3, 0.3) + math.sin(c.t * 1.3) * 0.05, 0, math.clamp(-v.X * 0.004, -0.3, 0.3) + math.cos(c.t * 1.1) * 0.05)
 			for _, p in c.parts do
 				p.base = p.base or p.part.Size
-				p.part.Size = Vector3.new(p.base.X * open, p.base.Y, p.base.Z * open)
+				if Factory.meshes then
+					p.part.Size = Vector3.new(p.base.X * open, p.base.Y, p.base.Z * open)
+				end
 				p.part.CFrame = cf * CFrame.new(p.offset.X * open, p.offset.Y, p.offset.Z * open)
 			end
 		end

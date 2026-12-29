@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs every check that works without Roblox Studio. Needs lune and rojo on PATH
 # (https://github.com/lune-org/lune, https://github.com/rojo-rbx/rojo).
-# Up to four jobs at a time; about two minutes on four cores.
+# Up to four jobs at a time; a minute or two on four cores.
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d)
 job() { # name, command...
@@ -19,12 +19,17 @@ t="lune run tools"
 	echo "job lobby $t/test-lobby"
 	for m in Countryside Siberia City Mountains Airbase Desert Coast; do echo "job world-$m $t/test-world $m"; done
 	for r in "1 9" "10 18" "19 27" "28 36" "37 45" "46 54" "55 62" "63 70"; do echo "job fleet-${r/ /-} $t/test-fleet $r"; done
+	echo "job fleet-boats env BOATS=1 $t/test-fleet 1 99 Coast"
+	echo "job foot $t/test-foot"
+	echo "job crash $t/test-crash"
 	echo "job match-conquest $t/test-match Conquest Countryside Su-35S 25"
 	echo "job match-teambattle $t/test-match TeamBattle Siberia Mi-28 20"
 	echo "job match-combinedarms $t/test-match CombinedArms Coast ZBD-04A 20"
 	echo "job match-airsuperiority $t/test-match AirSuperiority Mountains F-15C 40"
 	echo "job match-tankbattle $t/test-match TankBattle Desert M1A2 20"
 	echo "job match-ctf $t/test-match CTF City infantry 20"
+	echo "job match-nomesh env NOMESH=1 $t/test-match Conquest Countryside M1A2 20"
+	echo "job match-boats $t/test-match Conquest Countryside MkVI 20"
 	echo "job match-freeroam env TOUCH=1 $t/test-match FreeRoam Airbase Ka-52 20"
 } | xargs -d '\n' -P "${JOBS:-4}" -I{} bash -c '{}'
 if [ -e "$out/failed" ]; then echo "CHECKS FAILED, logs in $out"; exit 1; fi

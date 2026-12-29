@@ -126,7 +126,8 @@ local MANUAL = {
 	{ "JETS", { { "Mouse", "Point where you want to fly" }, { "W A S D", "Override pitch and roll" }, { "Q  E", "Rudder" }, { "Shift  Ctrl", "Throttle; past the gate lights the afterburner" }, { "LMB", "Cannon" }, { "Space", "Launch or drop selected store" }, { "1-5  Z", "Select store" }, { "G  H  B", "Landing gear, flaps, airbrake and wheel brakes" }, { "T", "Hold a laser point (guided bombs, Kh-29)" }, { "F", "Flares" }, { "N", "Turn the G limiter off. Post-stall is yours to manage" } } },
 	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
-	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2", "AK-74M, RPG-7" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "BOATS", { { "W A S D", "Drive and steer; a boat only turns well while it is moving" }, { "Mouse", "Guns follow" }, { "LMB", "Fire" }, { "1-4", "Guns, missiles, torpedoes" }, { "Space", "Slow down" }, { "Harbour", "Stop at your own jetties for repairs and ammunition" } } },
+	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
 	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
 	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }
@@ -267,8 +268,8 @@ function M.unlocked(id: string)
 end
 
 -- deploy ------------------------------------------------------------------------------------
-local CLASS = { { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "UTILITY" }, { "infantry", "INFANTRY" } }
-local ORDER = { infantry = { "infantry" } } :: { [string]: { string } }
+local CLASS = { { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "UTILITY" }, { "boat", "BOATS" }, { "infantry", "INFANTRY" } }
+local ORDER = { infantry = Defs.KITS } :: { [string]: { string } }
 for _, id in Defs.ORDER do
 	local c = Defs[id].class
 	ORDER[c] = ORDER[c] or {}
@@ -277,7 +278,7 @@ end
 local nation = nil :: string? -- hangar filter
 local pick = { class = "jet", id = "F-5E", point = "HOME" }
 local function first(class): string
-	return if class == "infantry" then "infantry" else Wallet.best(class)
+	return Wallet.best(class)
 end
 local deploy = make("Frame", { Name = "Deploy", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = stage })
 do -- scrims keep type legible over any weather
@@ -341,6 +342,7 @@ local hostLink = link("HOST", M.host, 5)
 local STATS = {
 	jet = { { "Speed", "vmax", 860 }, { "Turn", "gmax", 9.5 }, { "Roll", "roll", 3.8 }, { "Climb", "wet", 31 }, { "Structure", "hp", 900 } },
 	heli = { { "Speed", "vmax", 130 }, { "Lift", "lift", 2.2 }, { "Climb", "climb", 36 }, { "Yaw", "yaw", 1.8 }, { "Structure", "hp", 1000 } },
+	boat = { { "Speed", "vmax", 100 }, { "Handling", "turn", 1.25 }, { "Turret", "turret", 2.6 }, { "Structure", "hp", 1300 } },
 	ground = { { "Speed", "vmax", 100 }, { "Power", "power", 36 }, { "Turret", "turret", 1.4 }, { "Structure", "hp", 1300 } },
 }
 local rows = {}
@@ -350,16 +352,23 @@ local function describe()
 			c:Destroy()
 		end
 	end
-	if pick.id == "infantry" then
-		cName.Text, cRole.Text = "Rifleman", "Motor rifle infantry"
-		cArms.Text = "AK-74M   30 / 150\nRPG-7V2   1 / 4\nCan take sectors, carry standards and board any friendly vehicle."
-		cArms.TextWrapped = true
+	local d = Defs[pick.id]
+	cArms.TextWrapped = d.class == "infantry"
+	if d.class == "infantry" then
+		cName.Text = d.name
+		cRole.Text = Shop.NATION_NAME[d.nation] .. "   Tier " .. Shop.TIERS[d.tier].name .. "   " .. d.role
+		local t = {}
+		for _, id in d.arms do
+			local w = WDefs[id]
+			table.insert(t, w.name .. '   <font color="#969A90">' .. w.mag .. " / " .. w.reserve .. "</font>")
+		end
+		table.insert(t, d.frags .. " grenades, " .. d.smokes .. " smoke")
+		cArms.Text = table.concat(t, "\n") .. '\n<font color="#969A90">' .. d.text .. "</font>"
 		return
 	end
-	local d = Defs[pick.id]
 	cName.Text = d.name
 	cRole.Text = Shop.NATION_NAME[d.nation] .. "   Tier " .. Shop.TIERS[d.tier].name .. "   " .. (d.role or "Armour") .. (if d.seats and d.seats > 1 and not compact then "   crew " .. d.seats else "")
-	for _, s in STATS[if d.air then d.class else "ground"] do
+	for _, s in STATS[if d.air or d.boat then d.class else "ground"] do
 		local v = d[s[2]]
 		if type(v) == "number" then
 			local r = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, if compact then 14 else 15), Parent = cStats })
@@ -388,20 +397,17 @@ local function fillList()
 	table.clear(rows)
 	for i, id in ORDER[pick.class] do
 		local d = Defs[id]
-		local soldier = id == "infantry"
-		if not soldier and nation and d.nation ~= nation then
+		if nation and d.nation ~= nation then
 			continue
 		end
-		local mineToo = soldier or Wallet.owns(id)
+		local mineToo = Wallet.owns(id)
 		local b = button({ Text = "", BackgroundColor3 = PANEL, BackgroundTransparency = 0.55, LayoutOrder = i, Size = UDim2.new(1, -8, 0, if compact then 40 else 50), Parent = list }, function()
 			M.choose(id)
 		end)
-		text({ Text = if soldier then "Rifleman" else d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
-		local tag = if soldier then "FREE" else d.nation .. "  " .. Shop.TIERS[d.tier].name
+		text({ Text = d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
+		local tag = d.nation .. "  " .. Shop.TIERS[d.tier].name
 		text({ Text = tag, TextSize = if compact then 12 else 14, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -12, 0.5, 4), Parent = b })
-		if not soldier then
-			text({ Text = if d.tier == 1 then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
-		end
+		text({ Text = if d.tier == 1 then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
 		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
 		rows[id] = { b = b, mark = mark }
 	end
@@ -409,9 +415,13 @@ end
 
 local tabButtons, flagButtons = {}, {}
 local refresh
+local function water(): boolean -- does this map have harbours?
+	local m = Maps[match:GetAttribute("Map") or ""]
+	return type(m) == "table" and (m.river or m.coast) ~= nil
+end
 function refresh()
 	local allowed = mode().classes
-	if not table.find(allowed, pick.class) then
+	if not table.find(allowed, pick.class) or (pick.class == "boat" and not water()) then
 		pick.class = allowed[1]
 		pick.id = first(pick.class)
 	end
@@ -427,7 +437,6 @@ function refresh()
 		end
 		b.BackgroundColor3 = if nation == key then AMBER else PANEL
 		b.TextColor3 = if nation == key then INK else BONE
-		b.Visible = pick.class ~= "infantry"
 	end
 	for i, c in CLASS do
 		local b = tabButtons[c[1]]
@@ -440,7 +449,7 @@ function refresh()
 			make("Frame", { Name = "Rule", BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 3), Parent = b })
 			tabButtons[c[1]] = b
 		end
-		b.Visible = table.find(allowed, c[1]) ~= nil
+		b.Visible = table.find(allowed, c[1]) ~= nil and (c[1] ~= "boat" or water())
 		b.TextColor3 = if c[1] == pick.class then BONE else Color3.fromRGB(186, 188, 176)
 		b.Rule.Visible = c[1] == pick.class
 	end
@@ -450,7 +459,7 @@ function refresh()
 		r.b.BackgroundTransparency = if id == pick.id then 0.1 else 0.55
 	end
 	describe()
-	Showroom.show(if pick.id == "infantry" then nil else pick.id)
+	Showroom.show(pick.id)
 end
 
 function M.choose(id: string)
@@ -620,7 +629,7 @@ function M.update(dt: number, state: string)
 	elseif not readyAt then
 		readyAt = now
 	end
-	local wait = state ~= "lobby" and building or (state == "menu" and not Showroom.ready() and pick.id ~= "infantry" and now - (readyAt or now) < 12 and loadShown)
+	local wait = state ~= "lobby" and building or (state == "menu" and not Showroom.ready() and now - (readyAt or now) < 12 and loadShown)
 	Factory.boost = wait
 	if wait then
 		loadShown = true
@@ -658,7 +667,7 @@ function M.update(dt: number, state: string)
 			end
 			refresh()
 		else
-			Showroom.show(if pick.id == "infantry" then nil else pick.id)
+			Showroom.show(pick.id)
 		end
 		if deployOn then
 			local m = Maps[match:GetAttribute("Map")]
@@ -683,8 +692,9 @@ function M.update(dt: number, state: string)
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER
 			go.TextColor3 = if t > 0 then DIM else INK
 			local locked = not Wallet.owns(pick.id)
-			pay.Visible = locked
-			go.Size = UDim2.new(if locked then 0.64 else 1, 0, 0, if compact then 54 else 76)
+			local robux = locked and pick.class ~= "infantry" -- soldiers are credits only
+			pay.Visible = robux
+			go.Size = UDim2.new(if robux then 0.64 else 1, 0, 0, if compact then 54 else 76)
 			go.TextSize = if locked then (if compact then 17 else 23) else if compact then 26 else 34
 			if locked then
 				local d = Defs[pick.id]

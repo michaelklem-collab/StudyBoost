@@ -18,15 +18,15 @@ function W.set(p)
 end
 function W.owns(id: string): boolean
 	local d = Defs[id]
-	return id == "infantry" or (d ~= nil and d.tier <= 1) or W.arsenal or owned[id] == true
+	return (d ~= nil and d.tier <= 1) or W.arsenal or owned[id] == true
 end
 function W.token(d): boolean
-	return (tokens[tostring(d.tier)] or 0) > 0
+	return d.class ~= "infantry" and (tokens[tostring(d.tier)] or 0) > 0
 end
 -- the strongest machine of a class this player can take out right now
 function W.best(class: string): string
 	local best, first
-	for _, id in Defs.ORDER do
+	for _, id in if class == "infantry" then Defs.KITS else Defs.ORDER do
 		if Defs[id].class == class then
 			first = first or id
 			if W.owns(id) and (not best or Defs[id].tier > Defs[best].tier) then

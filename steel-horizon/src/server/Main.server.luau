@@ -11,12 +11,15 @@ local Net = require(Shared.Net)
 Players.CharacterAutoLoads = false
 workspace.Gravity = Config.GRAVITY
 
-for _, g in { "Vehicle", "World", "Projectile", "Character", "Debris" } do
+for _, g in { "Vehicle", "World", "Projectile", "Character", "Debris", "Grenade" } do
 	pcall(PhysicsService.RegisterCollisionGroup, PhysicsService, g)
 end
 PhysicsService:CollisionGroupSetCollidable("Debris", "Vehicle", false)
 PhysicsService:CollisionGroupSetCollidable("Debris", "Character", false)
 PhysicsService:CollisionGroupSetCollidable("Debris", "Projectile", false)
+PhysicsService:CollisionGroupSetCollidable("Debris", "Grenade", false)
+PhysicsService:CollisionGroupSetCollidable("Grenade", "Projectile", false)
+PhysicsService:CollisionGroupSetCollidable("Grenade", "Character", false)
 
 local Services = script.Parent
 local Destruction = require(Services.Destruction)
@@ -103,7 +106,13 @@ function handlers.Sync(player)
 	Net.Event:FireClient(player, "Felled", Destruction.snapshot())
 	Profile.push(player)
 end
-for _, op in { "Launch", "Flares", "Guide", "Reload" } do
+handlers.Ram = function(player, parts, crackPart, crack)
+	local rec = Vehicles.byPlayer[player]
+	if rec and rec.crew[1] == player then
+		Vehicles.ram(rec, parts, crackPart, crack)
+	end
+end
+for _, op in { "Launch", "Flares", "Guide", "Reload", "Throw", "Hold" } do
 	handlers[op] = function(player, ...)
 		Weapons.action(player, op, ...)
 	end

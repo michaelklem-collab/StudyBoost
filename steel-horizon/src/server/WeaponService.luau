@@ -6,9 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Weapons = require(Shared.Defs.Weapons)
+local Kits = require(Shared.Defs.Kits)
 local Net = require(Shared.Net)
 local Vehicles = require(script.Parent.VehicleService)
 local Destruction = require(script.Parent.Destruction)
+local Builder = require(script.Parent.MapBuilder)
 local W = {}
 
 local bullets, missiles, decoys = {}, {}, {}
@@ -31,8 +33,14 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 		if rec ~= ignore and not rec.dead then
 			local h = rec.root.Position
 			local dist = (h - pos).Magnitude - (if rec.d.air then 8 else 5)
+			if rec.d.boat and dist > 0 then -- long hulls: measure to the nearest plank, not the middle
+				local l = rec.root.CFrame:PointToObjectSpace(pos)
+				local s = rec.root.Size / 2
+				dist = math.max(0, (l - Vector3.new(math.clamp(l.X, -s.X, s.X), math.clamp(l.Y, -s.Y, s.Y), math.clamp(l.Z, -s.Z, s.Z))).Magnitude - 2)
+			end
 			if dist < radius then
 				local f = 1 - math.clamp(dist / radius, 0, 1)
+				Vehicles.shove(rec, pos, power * f)
 				Vehicles.damage(rec, power * f, { pos = pos, dir = (h - pos).Unit, blast = true, killer = killer, weapon = weapon })
 			end
 		end
@@ -132,6 +140,12 @@ function W.launch(rec, player, w, origin, dir, inherit, target, point)
 		id = missileId, pos = origin, dir = dir, vel = inherit + (if w.mount == "drop" then Vector3.new(0, -8, 0) else dir * w.speed), w = w, t = 0, target = target, point = point,
 		killer = killerOf(rec, player), filter = filterFor(rec, player), rec = rec, player = player, from = origin,
 	}
+	if w.torpedo then -- leaves along the tube, then turns on to the ordered course
+		m.course = Vector3.new(dir.X, 0, dir.Z).Unit
+		local bow = rec.root.CFrame.LookVector
+		m.dir = Vector3.new(bow.X, 0, bow.Z).Unit
+		m.vel = m.dir * w.speed
+	end
 	missiles[missileId] = m
 	Net.Event:FireAllClients("Missile", missileId, Weapons.INDEX[w.id], origin, m.vel, if rec then rec.id else 0, if target then target.id else 0)
 	return m
@@ -143,10 +157,12 @@ end
 
 -- can this seeker see the target? shared by lock validation and terminal guidance
 function W.sees(rec, w, target): boolean
+	return W.seesFrom(rec.root.CFrame, w, target)
+end
+function W.seesFrom(cf: CFrame, w, target): boolean
 	if not target or target.dead or not target.root.Parent then
 		return false
 	end
-	local cf = rec.root.CFrame
 	local to = target.root.Position - cf.Position
 	local dist = to.Magnitude
 	local range = w.range or 3000
@@ -222,7 +238,7 @@ function W.request(rec, player, slot, origin, dir, targetId, point)
 		return
 	end
 	local cf, vel = rec.root.CFrame, rec.root.AssemblyLinearVelocity
-	if not ((origin - cf.Position).Magnitude <= 34 + vel.Magnitude * 0.4) then
+	if not ((origin - cf.Position).Magnitude <= 34 + (if rec.d.boat then rec.root.Size.Z * 0.5 else 0) + vel.Magnitude * 0.4) then
 		return
 	end
 	if w.mount ~= "turret" and w.kind ~= "missile" and w.mount ~= "drop" and cf.LookVector:Dot(dir) < 0.94 then
@@ -339,10 +355,22 @@ local function stepMissiles(dt)
 		local w = m.w
 		m.t += dt
 		local dist, goal
-		if m.t > 0.25 and w.kind == "missile" then
+		if m.t > 0.25 and w.kind == "missile" and not w.torpedo then
 			dist, goal = guide(m, dt)
 		end
-		if w.kind == "bomb" or (w.bomb and w.accel == 0) then
+		if w.torpedo then
+			local depth = Builder.world.sea - 0.8
+			if m.pos.Y > depth + 0.5 then -- still dropping into the water
+				m.vel = Vector3.new(m.vel.X, m.vel.Y - 60 * dt, m.vel.Z)
+			else
+				local ang = math.acos(math.clamp(m.dir:Dot(m.course), -1, 1))
+				if ang > 1e-3 then
+					m.dir = m.dir:Lerp(m.course, math.min(1, w.turn * dt / ang)).Unit
+				end
+				local speed = math.min(w.vmax, Vector3.new(m.vel.X, 0, m.vel.Z).Magnitude + w.accel * dt)
+				m.vel = m.dir * speed + Vector3.new(0, math.clamp((depth - m.pos.Y) * 4, -6, 6), 0)
+			end
+		elseif w.kind == "bomb" or (w.bomb and w.accel == 0) then
 			m.vel += Vector3.new(0, -42 * dt, 0)
 			if w.bomb and m.point and m.t > 0.4 then -- glide kit steers the fall
 				local tgo = math.max((m.pos - m.point).Magnitude / math.max(m.vel.Magnitude, 80), 0.2)
@@ -372,7 +400,9 @@ local function stepMissiles(dt)
 		end
 		local step = m.vel * dt
 		rp.FilterDescendantsInstances = m.filter
+		rp.IgnoreWater = w.torpedo == true
 		local hit = workspace:Raycast(m.pos, step, rp)
+		rp.IgnoreWater = false
 		if hit then
 			local rec = Vehicles.fromPart(hit.Instance)
 			if rec and rec.aps > 0 and rec.team ~= m.killer.team and w.kind == "missile" and not w.bomb then
@@ -475,18 +505,26 @@ function W.threatsTo(rec)
 	return best
 end
 
-local ARMS = { "AK74", "RPG7" }
-function W.arm(player)
-	infantry[player] = { mag = { 30, 1 }, reserve = { 210, 6 }, cool = { 0, 0 }, ready = { 0, 0 } }
-	player:SetAttribute("Mag1", 30)
-	player:SetAttribute("Mag2", 1)
-	player:SetAttribute("Reserve1", 210)
-	player:SetAttribute("Reserve2", 6)
+-- soldiers ------------------------------------------------------------------------------------
+-- kit: what this player carries (Defs/Kits); every count lives here and is only shown to the client
+function W.arm(player, kitId: string?)
+	local kit = Kits[kitId or player:GetAttribute("Kit") or Kits.DEFAULT] or Kits[Kits.DEFAULT]
+	local s = { kit = kit, mag = {}, reserve = {}, cool = {}, ready = {}, frags = kit.frags, smokes = kit.smokes, threw = 0 }
+	for i = 1, 3 do
+		local w = Weapons[kit.arms[i] or ""]
+		s.mag[i], s.reserve[i], s.cool[i], s.ready[i] = if w then w.mag else 0, if w then w.reserve else 0, 0, 0
+		player:SetAttribute("Mag" .. i, s.mag[i])
+		player:SetAttribute("Reserve" .. i, s.reserve[i])
+	end
+	player:SetAttribute("Frags", s.frags)
+	player:SetAttribute("Smokes", s.smokes)
+	player:SetAttribute("Kit", kit.id)
+	infantry[player] = s
 end
 
 function W.reload(player, slot)
 	local s = infantry[player]
-	local w = s and Weapons[ARMS[slot] or ""]
+	local w = s and Weapons[s.kit.arms[slot] or ""]
 	if not w or s.reserve[slot] <= 0 or s.mag[slot] >= w.mag or s.ready[slot] > os.clock() then
 		return
 	end
@@ -502,26 +540,111 @@ function W.reload(player, slot)
 	end)
 end
 
-function W.infantryFire(player, slot, origin, dir)
+-- the soldier behind a request, if the request could really come from where he stands
+local function soldier(player, origin, dir)
 	local s = infantry[player]
-	local w = Weapons[ARMS[slot] or ""]
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not (s and w and head and hum) or not player:GetAttribute("Side") or hum.Health <= 0 or typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not (dir.Magnitude > 0.5 and dir.Magnitude < 1.5) then
+	if not (s and head and hum) or Vehicles.byPlayer[player] or not player:GetAttribute("Side") or hum.Health <= 0 or typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not (dir.Magnitude > 0.5 and dir.Magnitude < 1.5) or not ((origin - head.Position).Magnitude <= 14) then
+		return nil
+	end
+	return s, char, head
+end
+
+function W.infantryFire(player, slot, origin, dir, targetId)
+	local s = soldier(player, origin, dir)
+	local w = s and Weapons[s.kit.arms[slot] or ""]
+	if not s or not w then
 		return
 	end
 	local now = os.clock()
 	local gap = 60 / w.rpm
-	if s.mag[slot] <= 0 or now < s.ready[slot] or now < s.cool[slot] - gap * 0.4 or not ((origin - head.Position).Magnitude <= 14) then
+	if s.mag[slot] <= 0 or now < s.ready[slot] or now < s.cool[slot] - gap * 0.4 then
 		return
+	end
+	dir = dir.Unit
+	local target
+	if w.kind == "missile" then -- needs a real lock on an enemy aircraft
+		target = type(targetId) == "number" and Vehicles.list[targetId]
+		if not target or target.team == player:GetAttribute("Side") or not W.seesFrom(CFrame.lookAt(origin, origin + dir), w, target) then
+			return
+		end
 	end
 	s.cool[slot] = math.max(now, s.cool[slot]) + gap
 	s.mag[slot] -= 1
 	player:SetAttribute("Mag" .. slot, s.mag[slot])
-	W.shoot(nil, player, w, origin, dir.Unit, Vector3.zero)
+	if target then
+		if target.crew[1] then
+			Net.Event:FireClient(target.crew[1], "Launch", 0, w.seeker)
+		end
+		target.threat = now
+		W.launch(nil, player, w, origin + dir * 3, dir, Vector3.zero, target, nil)
+	else
+		for _ = 1, w.pellets or 1 do
+			W.shoot(nil, player, w, origin, dir, Vector3.zero)
+		end
+	end
 	if s.mag[slot] == 0 then
 		W.reload(player, slot)
+	end
+end
+
+-- grenades are real bodies: thrown, bounced and rolled by the physics engine until the fuse ends
+local thrown = 0
+function W.throw(player, kind, origin, dir)
+	local w = if kind == "Frag" or kind == "Smoke" then Weapons[kind] else nil
+	local s, char, head = soldier(player, origin, dir)
+	local now = os.clock()
+	local count = if kind == "Frag" then "frags" else "smokes"
+	if not w or not s or s[count] <= 0 or now - s.threw < 0.8 or thrown >= 40 then
+		return
+	end
+	s.threw = now
+	s[count] -= 1
+	player:SetAttribute(if kind == "Frag" then "Frags" else "Smokes", s[count])
+	dir = dir.Unit
+	-- never through a wall the thrower is leaning on
+	local from = head.Position
+	rp.FilterDescendantsInstances = { char }
+	local wall = workspace:Raycast(from, dir * 3.4, rp)
+	local p = Instance.new("Part")
+	p.Name = "Grenade"
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.one * 0.55
+	p.Color = if kind == "Frag" then Color3.fromRGB(62, 74, 48) else Color3.fromRGB(150, 156, 158)
+	p.Material = Enum.Material.Metal
+	p.CustomPhysicalProperties = PhysicalProperties.new(4, 0.6, 0.34, 1, 1)
+	p.CollisionGroup = "Grenade"
+	p.CFrame = CFrame.new(if wall then from + dir * math.max(wall.Distance - 0.6, 0) else from + dir * 3)
+	p.AssemblyLinearVelocity = dir * w.speed + Vector3.new(0, 14, 0) + (char.PrimaryPart :: BasePart).AssemblyLinearVelocity * 0.7
+	p.AssemblyAngularVelocity = Vector3.new(math.random(-14, 14), math.random(-14, 14), math.random(-14, 14))
+	p.Parent = workspace
+	pcall(p.SetNetworkOwner, p, nil)
+	thrown += 1
+	local killer = killerOf(nil, player)
+	task.delay(w.fuse, function()
+		thrown -= 1
+		if not p.Parent then
+			return
+		end
+		local pos = p.Position
+		if kind == "Frag" then
+			p:Destroy()
+			explode(pos + Vector3.new(0, 0.5, 0), w, killer, Vector3.yAxis)
+		else
+			Net.Event:FireAllClients("SmokeCloud", pos)
+			task.delay(16, p.Destroy, p)
+		end
+	end)
+end
+
+-- which weapon is in his hands, so that everybody else sees it too
+function W.holding(player, slot)
+	local s = infantry[player]
+	local char = player.Character
+	if s and char and type(slot) == "number" and s.kit.arms[slot] then
+		char:SetAttribute("Held", s.kit.arms[slot])
 	end
 end
 
@@ -546,6 +669,15 @@ function W.action(player, op, ...)
 		local slot = ...
 		if type(slot) == "number" then
 			W.reload(player, slot)
+		end
+	elseif op == "Throw" then
+		W.throw(player, ...)
+	elseif op == "Hold" then
+		W.holding(player, (...))
+	elseif op == "Launch" and not rec then
+		local slot, origin, dir, target = ...
+		if type(slot) == "number" then
+			W.infantryFire(player, slot, origin, dir, target)
 		end
 	elseif rec and rec.crew[1] == player then
 		if op == "Launch" then

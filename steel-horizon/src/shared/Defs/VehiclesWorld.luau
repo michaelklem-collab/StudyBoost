@@ -95,4 +95,32 @@ return function(D, mk)
 	D["Mengshi"] = wheeled({ class = "car", name = "Mengshi", nick = "EQ2050", mass = 85, hp = 230, vmax = 98, reverse = 22, power = 34, steer = 32, turret = 2.4, elev = { -15, 45 }, armour = { 3, 3, 2, 1 }, turretY = 2.02, seats = 4, role = "Scout car",
 		weapons = { { "KPVT", 350 } } })
 	D["GAZ-66"] = wheeled({ class = "car", name = "GAZ-66", nick = "4x4 truck", mass = 90, hp = 250, vmax = 78, reverse = 16, power = 25, steer = 32, armour = { 2, 2, 2, 1 }, seats = 12, role = "Supply truck", supply = true, weapons = {} })
+	-- ------------------------------------------------------------------ boats
+	-- draft in metres, turn = rad/s at full rudder, plane = how much the bow climbs at speed
+	local function boat(t)
+		t.class, t.boat = "boat", true
+		t.seats = t.seats or 4
+		t.reverse = t.reverse or 16
+		t.elev = t.elev or { -10, 70 }
+		t.steer = 0
+		return t
+	end
+	D["PBR"] = boat({ name = "PBR Mk II", nick = "river patrol", mass = 90, hp = 360, vmax = 74, power = 26, turn = 0.95, draft = 0.55, plane = 1, turret = 2.0, armour = { 5, 5, 4, 2 }, turretY = 1.3, role = "Patrol boat",
+		weapons = { { "Twin50", 1200 }, { "M240", 2000 } } })
+	D["Grif"] = boat({ name = "Project 1400 Grif", nick = "Zhuk class", mass = 390, hp = 520, vmax = 68, power = 21, turn = 0.6, draft = 0.95, plane = 0.8, turret = 1.5, armour = { 8, 7, 6, 3 }, turretY = 2.2, seats = 6, role = "Patrol boat",
+		weapons = { { "Utes", 1600 } } })
+	D["Buster"] = boat({ name = "Buster RHIB", nick = "boarding craft", mass = 60, hp = 320, vmax = 92, power = 34, turn = 1.2, draft = 0.5, plane = 1.2, turret = 2.6, armour = { 3, 3, 3, 1 }, turretY = 1.4, seats = 8, role = "Fast raider",
+		weapons = { { "M2HB", 900 }, { "Milan", 4 } } })
+	D["Type062"] = boat({ name = "Type 062", nick = "Shanghai II", mass = 1300, hp = 880, vmax = 62, power = 16, turn = 0.42, draft = 1.4, plane = 0.4, turret = 1.0, armour = { 12, 10, 8, 5 }, turretY = 2.6, seats = 8, role = "Gunboat",
+		weapons = { { "Type65", 700 }, { "Type86", 2500 } } })
+	D["Shmel"] = boat({ name = "Project 1204 Shmel", nick = "river monitor", mass = 740, hp = 980, vmax = 56, power = 17, turn = 0.55, draft = 0.75, plane = 0.35, turret = 0.7, elev = { -5, 31 }, armour = { 24, 18, 14, 8 }, turretY = 1.9, seats = 6, role = "Armoured gunboat",
+		weapons = { { "D56T", 40 }, { "PKT", 2500 }, { "BM14", 34 } } })
+	D["MkVI"] = boat({ name = "Mark VI", nick = "patrol boat", mass = 720, hp = 860, vmax = 78, power = 23, turn = 0.62, draft = 1.1, plane = 0.7, turret = 1.6, armour = { 14, 12, 9, 6 }, turretY = 2.7, seats = 8, role = "Patrol boat",
+		weapons = { { "M242", 520 }, { "Griffin", 4 }, { "M2HB", 1200 } } })
+	D["S-100"] = boat({ name = "S-100", nick = "Schnellboot", mass = 1000, hp = 980, vmax = 84, power = 21, turn = 0.5, draft = 1.3, plane = 0.45, turret = 1.2, armour = { 14, 12, 8, 5 }, turretY = 2.6, seats = 8, role = "Fast attack craft",
+		weapons = { { "SK37", 600 }, { "Rh202", 1500 }, { "G7a", 4 } } })
+	D["Raptor"] = boat({ name = "Project 03160 Raptor", nick = "assault boat", mass = 230, hp = 760, vmax = 96, power = 32, turn = 0.95, draft = 0.8, plane = 0.9, turret = 2.0, armour = { 20, 18, 12, 6 }, turretY = 3.0, seats = 10, role = "Assault boat",
+		weapons = { { "A272", 420 }, { "Kornet", 4 }, { "PKT", 2500 } } })
+	D["Type22"] = boat({ name = "Type 22", nick = "Houbei", mass = 2200, hp = 1250, vmax = 86, power = 22, turn = 0.45, draft = 1.2, plane = 0.25, turret = 2.2, armour = { 16, 14, 10, 8 }, turretY = 3.4, seats = 8, stealth = 0.4, role = "Missile boat",
+		weapons = { { "AK630", 2600 }, { "YJ83", 8 } } })
 end

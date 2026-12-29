@@ -74,7 +74,7 @@ end
 
 function M.chaseGround(view, yaw: number, pitch: number, dist: number, dt: number, zoom: boolean)
 	local rot = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
-	local base = view.pos + Vector3.new(0, 8.5, 0)
+	local base = view.pos + Vector3.new(0, if view.d.boat then 5 + view.d.turretY * 3.4 else 8.5, 0)
 	pos = if pos then pos:Lerp(base, damp(22, dt)) else base
 	if (pos - base).Magnitude > 30 then
 		pos = base

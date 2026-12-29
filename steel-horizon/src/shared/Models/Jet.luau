@@ -30,7 +30,7 @@ return function(d, detail: number?)
 	local c = d.canopy
 	Parts.canopy(M, c.st, c.frames)
 	for i, eye in c.eyes do
-		if hi then
+		if hi or M.simple then
 			Parts.seat(M, eye)
 			Parts.panel(M, eye, c.panel or 0.86, c.screens or 3, i <= (c.huds or 1))
 			Parts.pilot(M, eye, "white")
@@ -120,7 +120,7 @@ return function(d, detail: number?)
 	if d.mouth then -- nose intake with a shock cone or a splitter
 		local m = d.mouth
 		M:mat("steel"):lathe(V(0, m.cy, -0.06), V(0, 0, 1), { { 0.05, m.r * 0.9 }, { 0, m.r * 0.95 }, { 0.03, m.r }, { 0.14, m.r * 1.01 } }, 26)
-		M:mat("black"):cyl(V(0, m.cy, -0.03), V(0, m.cy, 0.02), m.r * 0.9, m.r * 0.9, 26)
+		M:mat("black"):cyl(V(0, m.cy, if M.simple then -0.09 else -0.03), V(0, m.cy, 0.02), m.r * 0.9, m.r * 0.9, 26)
 		if m.cone then
 			M:mat(d.radomeMat or "radome"):lathe(V(0, m.cy, -m.cone), V(0, 0, 1), { { 0, 0.01 }, { m.cone * 0.55, m.r * 0.36 }, { m.cone, m.r * 0.6 } }, 18)
 		else

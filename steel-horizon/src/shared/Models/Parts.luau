@@ -4,13 +4,40 @@ local Mesh = require(script.Parent.Parent.Geometry.Mesh)
 local V = Mesh.V
 local P = {}
 
-function P.tyre(M, c, r, w, hub, segs)
+function P.tyre(M, c, r, w, hub, segs, tread)
 	local hw = w / 2
 	M:mat("rubber"):lathe(c - V(hw, 0, 0), V(1, 0, 0), {
 		{ 0, r * 0.62 }, { 0.02 * w, r * 0.86 }, { w * 0.16, r * 0.97 }, { w * 0.35, r }, { w * 0.65, r }, { w * 0.84, r * 0.97 }, { w * 0.98, r * 0.86 }, { w, r * 0.62 },
-	}, segs or 18, "both")
-	M:mat(hub or "metal"):cyl(c - V(hw * 1.04, 0, 0), c + V(hw * 1.04, 0, 0), r * 0.56, r * 0.56, 12)
-	M:mat("dark"):cyl(c - V(hw * 1.12, 0, 0), c + V(hw * 1.12, 0, 0), r * 0.2, r * 0.2, 8)
+	}, segs or 24, if M.simple then "both" else "none")
+	if tread and M.detail > 0.6 and not M.simple then
+		-- interlocking tread: low lugs that wrap over the shoulder and sit in the rubber
+		local n = 22
+		for i = 0, n - 1 do
+			for _, s in { -1, 1 } do
+				M:at(c, { (i + (if s > 0 then 0.5 else 0)) / n * 360, 0, 0 }, function()
+					M:at(V(s * w * 0.2, r * 0.995, 0), { 0, s * 16, 0 }, function()
+						M:box(V(0, 0, 0), V(w * 0.42, r * 0.045, r * 0.13), { 0.94, 0.8 })
+					end)
+					M:at(V(s * w * 0.43, r * 0.945, 0), { 0, 0, -s * 52 }, function()
+						M:box(V(0, 0, 0), V(w * 0.16, r * 0.04, r * 0.12), { 0.9, 0.8 })
+					end)
+				end)
+			end
+		end
+	end
+	-- dished rim with a hub and wheel nuts
+	M:mat(hub or "metal"):lathe(c - V(hw * 1.02, 0, 0), V(1, 0, 0), { { 0, r * 0.5 }, { 0, r * 0.6 }, { w * 1.02, r * 0.6 }, { w * 1.02, r * 0.5 } }, 20, "none")
+	local dish = hw * (if M.simple then 1.02 else 0.78)
+	M:cyl(c - V(dish, 0, 0), c + V(dish, 0, 0), r * 0.6, r * 0.56, 20)
+	M:cyl(c - V(hw * 1.05, 0, 0), c + V(hw * 1.05, 0, 0), r * 0.24, r * 0.24, 14)
+	M:mat("dark"):cyl(c - V(hw * 1.12, 0, 0), c + V(hw * 1.12, 0, 0), r * 0.12, r * 0.12, 10)
+	if M.detail > 0.6 and not M.simple then
+		for k = 0, 5 do
+			local a = k / 6 * math.pi * 2
+			local o = V(0, math.sin(a) * r * 0.38, math.cos(a) * r * 0.38)
+			M:cyl(c + o - V(hw * 0.86, 0, 0), c + o + V(hw * 0.86, 0, 0), r * 0.045, r * 0.045, 6)
+		end
+	end
 end
 
 -- One retracting leg. foldAxis/foldAngle describe the retraction rotation.
@@ -66,9 +93,37 @@ end
 -- Instrument panel in front of an eye point; screens is the MFD count.
 function P.panel(M, eye, width, screens, hud)
 	local z = eye.z - 0.72
+	-- never wider than the glass around it, at that height and that far forward
+	local function room(at, y)
+		local best
+		for _, st in M.glazing or {} do
+			for i = 1, #st - 1 do
+				local a, b = st[i], st[i + 1]
+				if at >= a[1] and at <= b[1] then
+					local t = (at - a[1]) / (b[1] - a[1])
+					local base, hw, h = a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t
+					local up = math.clamp((y - base) / math.max(h, 0.01), 0, 1)
+					best = math.max(best or 0, hw * math.sqrt(1 - up * up) - 0.05)
+				end
+			end
+		end
+		return best
+	end
+	local full = width
+	local wide = room(z, eye.y - 0.24)
+	if wide then
+		width = math.min(width, math.max(0.3, (wide - math.abs(eye.x)) * 2))
+	end
 	M:mat("cockpit")
 	M:box(V(eye.x, eye.y - 0.44, z), V(width, 0.42, 0.06))
-	M:box(V(eye.x, eye.y - 0.21, z - 0.12), V(width, 0.05, 0.34)) -- coaming
+	local lip = 0.29 -- the coaming tapers with the nose and stops short of the windscreen
+	local nose = room(z - lip, eye.y - 0.2)
+	while M.glazing and not (nose and nose > math.abs(eye.x) + 0.12) and lip > 0.09 do
+		lip -= 0.04
+		nose = room(z - lip, eye.y - 0.2)
+	end
+	local tip = math.min(width / 2, if nose then math.max(0.1, nose - math.abs(eye.x)) else width * 0.36)
+	M:prism({ { eye.x - tip, z - lip }, { eye.x + tip, z - lip }, { eye.x + width / 2, z + 0.05 }, { eye.x - width / 2, z + 0.05 } }, "y", eye.y - 0.235, eye.y - 0.185)
 	M:mat("dark")
 	local sw = width / screens
 	for i = 1, screens do
@@ -83,6 +138,7 @@ function P.panel(M, eye, width, screens, hud)
 	M:mark("panel", V(eye.x, eye.y - 0.42, z + 0.062), V(0, 0, 1))
 	M.attach.panel.size = { width, 0.36 }
 	M:mat("cockpit")
+	width = math.min(full, width + 0.1)
 	for _, s in { -1, 1 } do -- side consoles with switch rows
 		M:mat("cockpit"):box(V(eye.x + s * width * 0.46, eye.y - 0.58, eye.z - 0.2), V(0.16, 0.2, 0.9))
 		M:mat("lampAmber")
@@ -172,6 +228,8 @@ end
 -- expo < 1 gives flat-panel glazing, 0.9 a blown bubble.
 function P.canopy(M, stations, frames, expo, rails)
 	expo = expo or 0.9
+	M.glazing = M.glazing or {}
+	table.insert(M.glazing, stations)
 	local n = M:segs(16)
 	local glass = {}
 	for _, s in Mesh.stations(stations, 0.35 / M.detail) do

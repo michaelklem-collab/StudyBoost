@@ -45,7 +45,8 @@ function W.new(id: string)
 			z.gap = gap
 		else
 			z.y0 = level(z.y or max(self:raw(z.x, z.z), def.sea + 14))
-			self:pad(z.x, z.z, z.size * 0.92, z.size * 0.92, z.y0, z.size * 0.9)
+			local f = if z.kind == "city" then 0.64 else 0.92
+			self:pad(z.x, z.z, z.size * f, z.size * f, z.y0, z.size * (if z.kind == "city" then 0.5 else 0.9))
 		end
 	end
 	-- road network: each base to its near zones, a ring through the zones, C to all
@@ -83,12 +84,85 @@ function W.new(id: string)
 		self:road({ p(by.A, 0), { (by.A.x + by.B.x) / 2, (by.A.z + by.B.z) / 2 - 120 }, p(by.B, -85) })
 		self:road({ p(by.D, 85), { (by.D.x + by.E.x) / 2, (by.D.z + by.E.z) / 2 + 160 }, p(by.E, 60) })
 	end
+	self:harbours()
 	self:wayside()
 	self.lots, self.built = {}, {}
 	if def.urban then
 		self:avenues()
 	end
 	return self
+end
+
+-- Boats sail a lane: along the river, or parallel to the shore. Volk's end is the positive one.
+function W:shore(z: number): number
+	local c = self.def.coast
+	return c.x + noise(z * 0.0009, self.def.seed * 13.7, 1.7) * c.wobble
+end
+
+function W:lane(s: number): (number, number)
+	if self.def.river then
+		-- the bridge is passed under its middle span, whatever the river does
+		local b = self.span
+		local z = self:river(s)
+		return s, z + (b.z - z) * (1 - smooth((abs(s - b.x) - 60) / 190))
+	end
+	return self:shore(s) + 330, s
+end
+
+-- where each side's boats lie: {x, z, yaw} berths plus {x, z, yaw} jetties, or nil on dry maps
+function W:harbours()
+	local d = self.def
+	if not (d.river or d.coast) then
+		return
+	end
+	for _, z in d.zones do
+		if z.kind == "bridge" then
+			self.span = { x = z.x, z = z.z }
+		end
+	end
+	self.docks, self.reach = {}, {}
+	for _, team in { "Volk", "Sokol" } do
+		local s = if team == "Volk" then 1 else -1
+		local dock = { team = team, berths = {}, jetties = {} }
+		if d.river then
+			-- open water ends where a road embankment crosses, or near the edge of the map
+			local last = 500
+			while last < Config.MAP_HALF - 420 do
+				local x = last * s
+				local z = self:river(x)
+				if self:height(x, z) > self.sea - 7 or self:height(x, z + 45) > self.sea - 7 or self:height(x, z - 45) > self.sea - 7 then
+					break
+				end
+				last += 20
+			end
+			self.reach[team] = (last - 90) * s
+			for i = 0, 3 do
+				local x = (last - 170 - i * 150) * s
+				local z = self:river(x)
+				local x2 = x - s * 40
+				local tx, tz = x2 - x, self:river(x2) - z
+				local m = sqrt(tx * tx + tz * tz)
+				tx, tz = tx / m, tz / m
+				local side = if self:river(x) < (if s == 1 then d.bases[1].z else d.bases[2].z) then 1 else -1
+				-- normal pointing at the home bank
+				local nx, nz = -tz, tx
+				if nz * side < 0 then
+					nx, nz = -nx, -nz
+				end
+				table.insert(dock.berths, { x + nx * 42, z + nz * 42, math.deg(math.atan2(-tx, -tz)) })
+				table.insert(dock.jetties, { x + nx * 118 - tx * 75, z + nz * 118 - tz * 75, math.deg(math.atan2(nx, nz)) })
+			end
+		else
+			self.reach[team] = 1900 * s
+			for i = 0, 3 do
+				local z = (1300 - i * 150) * s
+				table.insert(dock.berths, { self:shore(z) + 235, z, if s == 1 then 0 else 180 })
+				table.insert(dock.jetties, { self:shore(z - 75 * s) + 135, z - 75 * s, -90 })
+			end
+		end
+		dock.x, dock.z = (dock.berths[2][1] + dock.berths[3][1]) / 2, (dock.berths[2][2] + dock.berths[3][2]) / 2
+		self.docks[team] = dock
+	end
 end
 
 -- farms, fuel stations and camps strung along the roads, on small levelled plots
@@ -106,7 +180,7 @@ function W:wayside()
 			local x, z = a[1] - dz / m * 125 * s, a[2] + dx / m * 125 * s
 			local clear = true
 			for _, zn in d.zones do
-				local reach = (if zn.kind == "runway" then 1800 else zn.size) + 170
+				local reach = (if zn.kind == "runway" then 1420 else zn.size) + 170
 				if abs(zn.x - x) < reach and abs(zn.z - z) < (if zn.kind == "runway" then 420 else reach) then
 					clear = false
 				end
@@ -190,6 +264,12 @@ function W:pad(x, z, hx, hz, y, blend)
 	table.insert(self.pads, { x, z, hx, hz, y, blend })
 end
 
+-- centre line of the river at x
+function W:river(x: number): number
+	local r, s = self.def.river, self.def.seed * 13.7
+	return r.z + (sin(x * r.freq + s) - sin(s)) * r.amp * smooth(abs(x) / 900) + noise(x * 0.0012, s, 0.5) * 60 * smooth(abs(x) / 900)
+end
+
 -- terrain before pads and roads
 function W:raw(x: number, z: number): number
 	local d = self.def
@@ -201,7 +281,7 @@ function W:raw(x: number, z: number): number
 		local b = 1 - abs(noise(x * f * 2.1, z * f * 2.1 + s, 4.1)) * 2
 		n = max(a, -0.2) ^ 1 * 0.62 + b * 0.24 * clamp(a + 0.3, 0, 1)
 		-- open central valley so armour can move
-		local vx = abs(x + noise(z * 0.0006, s, 2) * 900) / 2600
+		local vx = abs(x + noise(z * 0.0008, s, 2) * 700) / 2000
 		local mask = smooth((vx - 0.16) / d.valley) * 0.9 + 0.1
 		n = (n - 0.12) * mask
 		n += noise(x * f * 5, z * f * 5, s) * 0.05 * mask
@@ -215,15 +295,14 @@ function W:raw(x: number, z: number): number
 	end
 	if d.river then
 		local r = d.river
-		local cz = r.z + sin(x * r.freq + s) * r.amp * smooth(abs(x) / 1300) + noise(x * 0.0012, s, 0.5) * 60 * smooth(abs(x) / 900)
-		local dist = abs(z - cz)
+		local dist = abs(z - self:river(x))
 		local bank = smooth((dist - r.width) / 260)
 		local bed = d.sea - r.depth * (1 - smooth(dist / r.width)) * 0.6 - 4
 		h = bed + (max(h, d.sea + 10) - bed) * bank
 	end
 	if d.lake then
-		local dist = sqrt((x - 900) ^ 2 + (z + 200) ^ 2) + noise(x * 0.002, z * 0.002, s) * 220
-		h -= (1 - smooth((dist - 380) / 420)) * (h - d.sea + 26)
+		local dist = sqrt((x - d.lake.x) ^ 2 + (z - d.lake.z) ^ 2) + noise(x * 0.002, z * 0.002, s) * 180
+		h -= (1 - smooth((dist - d.lake.r) / 320)) * (h - d.sea + 26)
 	end
 	if d.coast then
 		local c = d.coast
@@ -263,6 +342,13 @@ function W:ground(x: number, z: number)
 				h += (p[5] - h) * t
 				onPad = max(onPad, t)
 			end
+		end
+	end
+	local r = self.def.river
+	if r then -- no plateau may dam the channel: boats need it from end to end
+		local over = abs(z - self:river(x)) - r.width
+		if over < 40 then
+			h = min(h, self.sea - 12 + max(over + 20, 0) * 1.1 - 14 * smooth(-over / r.width * 1.6))
 		end
 	end
 	return h, onPad

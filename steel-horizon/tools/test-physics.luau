@@ -9,6 +9,7 @@ local Ground = L.require("src/shared/Physics/GroundModel")
 local Rig = L.require("src/shared/Physics/Rig")
 local D = L.require("src/shared/Defs/Vehicles")
 local G = Config.AIR_GRAVITY
+local HZ = tonumber(process.env.HZ or "60") -- ground step rate; also run at 30 for slow devices
 local fails = 0
 local function check(id, what, v, lo, hi)
 	local ok = v == v and v >= lo and v <= hi
@@ -43,8 +44,28 @@ function Jet:step(dt, ground)
 	self.info = info
 	return info
 end
+local Boat = L.require("src/shared/Physics/BoatModel")
+local function sail(d, r, b, u, seconds, swell, hz)
+	local dt = 1 / (hz or HZ or 60)
+	local info
+	for _ = 1, seconds / dt do
+		b.t += dt
+		local lv, lw = b.cf:VectorToObjectSpace(b.vel), b.w
+		local depth = {}
+		for i, p in r.floats do
+			local w = b.cf:PointToWorldSpace(p)
+			depth[i] = Boat.wave(w.X, w.Z, b.t, swell or 0.7) - w.Y
+		end
+		local acc, aa, inf = Boat.step(d, r, { vel = lv, omega = lw, up = b.cf:VectorToObjectSpace(V3.yAxis), depth = depth, gravity = Config.GRAVITY }, u, dt)
+		info = inf
+		b.vel += (b.cf:VectorToWorldSpace(acc) - V3.new(0, Config.GRAVITY, 0)) * dt
+		b.w += aa * dt
+		b.cf = spin(b.cf, b.w, dt) + b.vel * dt
+		b.lean = math.max(b.lean, math.abs(b.cf.RightVector.Y))
+	end
+	return info
+end
 local DT = 1 / 60
-local HZ = tonumber(process.env.HZ or "60") -- ground step rate; also run at 30 for slow devices
 local rows = {}
 local only = {}
 for _, a in process.args do only[a] = true end
@@ -130,6 +151,43 @@ for _, id in D.ORDER do
 		check(id, "fuzz speed", j.vel.Magnitude, 0, 1400)
 		check(id, "fuzz spin", j.w.Magnitude, 0, 12)
 		table.insert(rows, string.format("%-9s vmax %4d km/h  t/o run %3d studs  turn %4.1f deg/s  %.1f g  a %.0f", id, vmax * 3, run or -1, math.deg(best), gmax, amax))
+	elseif d.boat then
+		local r = Rig.get(id, d)
+		local b = { cf = CF.new(0, r.rideHeight + 3, 0), vel = V3.zero, w = V3.zero, t = 0, lean = 0 }
+		sail(d, r, b, { throttle = 0, steer = 0, brake = 0 }, 6)
+		check(id, "floats at its waterline", b.cf.Y - r.rideHeight, -1.4, 1.4)
+		check(id, "floats upright", b.cf.UpVector.Y, 0.985, 1)
+		local t10 = 0
+		for i = 1, 60 do
+			sail(d, r, b, { throttle = 1, steer = 0, brake = 0 }, 0.5)
+			if t10 == 0 and b.vel.Magnitude > d.vmax * 0.8 then
+				t10 = i / 2
+			end
+		end
+		check(id, "top speed ratio", -b.vel.Z / d.vmax, 0.9, 1.05)
+		check(id, "seconds to 80% speed", t10, 1, 9)
+		check(id, "bow up, not over", b.cf.LookVector.Y, 0, 0.2)
+		check(id, "stays on the water", b.cf.Y - r.rideHeight, -1.5, r.draft * 0.8)
+		b.lean = 0
+		sail(d, r, b, { throttle = 1, steer = 1, brake = 0 }, 5)
+		local yaw = -b.w.Y
+		check(id, "steers right", yaw, d.turn * 0.3, d.turn * 1.1)
+		check(id, "banks without rolling over", b.lean, 0.01, 0.45)
+		local rad = b.vel.Magnitude / yaw
+		check(id, "turning circle radius", rad, 20, 330)
+		sail(d, r, b, { throttle = 1, steer = 0, brake = 0 }, 10)
+		local v0, p0 = b.vel.Magnitude, b.cf.Position
+		sail(d, r, b, { throttle = 0, steer = 0, brake = 1 }, 8)
+		check(id, "stops", b.vel.Magnitude, 0, 6)
+		local stop = (b.cf.Position - p0).Magnitude
+		check(id, "stopping distance", stop, 10, 330)
+		sail(d, r, b, { throttle = -1, steer = 0, brake = 0 }, 8)
+		check(id, "goes astern", -b.vel:Dot(b.cf.LookVector) / d.reverse, 0.7, 1.1)
+		b.lean = 0
+		sail(d, r, b, { throttle = 1, steer = 0.4, brake = 0 }, 20, 1.5)
+		check(id, "survives a storm swell", b.cf.UpVector.Y, 0.9, 1)
+		_ = v0
+		table.insert(rows, string.format("%-10s vmax %3d  80%% in %.1fs  yaw %.2f rad/s  circle %d studs  stop %d studs", id, d.vmax, t10, yaw, rad, stop))
 	elseif d.class == "heli" then
 		local cf, vel, w, rpm = CF.new(0, 200, 0), V3.zero, V3.zero, 1
 		local function run(u, sec, fn)

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Schemes = require(Shared.Models.Schemes)
 local match = ReplicatedStorage:WaitForChild("Match")
 local C = script.Parent
 local Menu = require(C:WaitForChild("Menu"))
@@ -81,6 +82,7 @@ local function theatre()
 		Fx.clear()
 		Scenery.load(id)
 		Pilot.world = Scenery.world
+		View.sea = Scenery.world.sea
 		Showroom.load(Scenery.world)
 		TacMap.load(Scenery.world)
 	end
@@ -108,9 +110,47 @@ function on.Destroyed(id, pos, class)
 	Fx.explosion(pos, if class == "car" then 16 elseif class == "jet" or class == "heli" then 24 else 26, "vehicle")
 	Audio.explosion(pos, 26)
 	if v then
+		for _ = 1, math.random(1, 3) do
+			v:shed()
+		end
 		v:scorch()
 	end
 end
+local function paint(v): Color3
+	local s = Schemes[v.type]
+	local c = s and s.base
+	return if c then Color3.fromRGB(c[1], c[2], c[3]) else Color3.fromRGB(96, 100, 96)
+end
+function on.Crash(id, pos, dv)
+	local v = View.byId(id)
+	if not v then
+		return
+	end
+	Fx.crash(pos, dv, paint(v), v.vel)
+	local side = if v.cf:PointToObjectSpace(pos).X > 0 then 1 else -1
+	if dv > 34 and math.random() < 0.75 then
+		v:shed(if math.random() < 0.7 then side else nil)
+	end
+	if dv > 60 then
+		v:shed()
+	end
+	if v.own then
+		Fx.shake(nil, math.min(dv / 70, 1))
+	end
+end
+function on.Ram(id, n)
+	local v = View.byId(id)
+	if v then
+		local size = v.template.bounds and -v.template.bounds.z0 * 3 or 10
+		local nose = v.cf:PointToWorldSpace(Vector3.new(0, 1, -size))
+		Fx.burst("concrete", Fx.facing(nose, v.cf.LookVector), 1, 2 + n * 2)
+		Audio.at("explosion", nose, 0.35 + math.min(n, 3) * 0.15, 1.5, 900)
+		if v.own then
+			Fx.shake(nil, math.min(0.25 + n * 0.2, 0.8))
+		end
+	end
+end
+on.Shove = Pilot.shove
 function on.Explosion(pos, radius, kind)
 	Fx.explosion(pos, radius, kind)
 	Audio.explosion(pos, radius)
@@ -129,6 +169,9 @@ function on.Flares(id)
 		Fx.flares(v.cf, v.vel)
 		Audio.at("rifle", v.pos, 0.6, 0.6, 700)
 	end
+end
+function on.SmokeCloud(pos)
+	Fx.smokeCloud(pos)
 end
 function on.SmokeScreen(id)
 	local v = View.byId(id)

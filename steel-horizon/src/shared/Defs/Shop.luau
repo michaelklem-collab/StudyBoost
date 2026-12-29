@@ -64,10 +64,13 @@ Shop.LIST = {
 	-- light vehicles
 	{ "UAZ-469", "SOV", 1 }, { "HMMWV", "USA", 1 }, { "Wolf", "GER", 1 }, { "GAZ-66", "SOV", 1 }, { "Ural-4320", "SOV", 1 },
 	{ "Mengshi", "PRC", 2 }, { "KamAZ-6350", "RUS", 2 },
+	-- boats
+	{ "PBR", "USA", 1 }, { "Grif", "SOV", 1 }, { "Buster", "GER", 2 }, { "Type062", "PRC", 2 },
+	{ "Shmel", "SOV", 3 }, { "MkVI", "USA", 3 }, { "S-100", "GER", 4 }, { "Raptor", "RUS", 4 }, { "Type22", "PRC", 5 },
 } :: { { any } }
 
 -- light classes cost less than jets and tanks of the same tier
-local SHARE: { [string]: number } = { jet = 1, tank = 1, heli = 0.9, ifv = 0.6, apc = 0.5, car = 0.25 }
+local SHARE: { [string]: number } = { jet = 1, tank = 1, heli = 0.9, ifv = 0.6, apc = 0.5, car = 0.25, infantry = 0.2, boat = 0.7 }
 
 function Shop.price(d): number
 	return math.floor(Shop.TIERS[d.tier].price * (SHARE[d.class] or 1) / 50 + 0.5) * 50

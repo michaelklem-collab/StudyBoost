@@ -4,6 +4,7 @@ local R = {}
 local cache = {}
 local Models = script.Parent
 local JetDefs = require(Models.JetDefs)
+local Mesh = require(script.Parent.Parent.Geometry.Mesh)
 
 local function build(id: string, detail: number)
 	if JetDefs[id] then
@@ -25,12 +26,16 @@ local function build(id: string, detail: number)
 	if R2[id] then
 		return R2[id](detail)
 	end
+	local B = require(Models.Boats)
+	if B[id] then
+		return B[id](detail)
+	end
 	error("no model for " .. id)
 end
 
 function R.get(id: string, detail: number?)
 	local level = detail or 1
-	local key = `{id}@{level}`
+	local key = `{id}@{level}@{Mesh.simple}`
 	local m = cache[key]
 	if not m then
 		m = build(id, level):finish()

@@ -133,6 +133,7 @@ function Builder.structure(s, parent)
 		elseif p.shape == "Ball" then
 			part.Shape = Enum.PartType.Ball
 		end
+		part.Name = p.kind -- clients read it to know what gives way when it is rammed
 		part.Anchored = true
 		part.Size = p.size
 		part.CFrame = s.cf * p.cf

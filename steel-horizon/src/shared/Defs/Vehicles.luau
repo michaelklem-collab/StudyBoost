@@ -3,6 +3,7 @@
 -- Aircraft: vc = corner speed (full lift = gmax), vmax = level top speed on burner,
 -- dry/wet = thrust accelerations. Armour values are mm of effective protection.
 local Shop = require(script.Parent.Shop)
+local Kits = require(script.Parent.Kits)
 local D = {}
 
 local function jet(t)
@@ -106,4 +107,9 @@ for _, row in Shop.LIST do
 	d.air = d.class == "jet" or d.class == "heli"
 	table.insert(D.ORDER, d.id)
 end
+-- soldier kits live in the same table, so unlocking and prices work the same way
+for _, id in Kits.ORDER do
+	D[id] = Kits[id]
+end
+D.KITS = Kits.ORDER
 return D
