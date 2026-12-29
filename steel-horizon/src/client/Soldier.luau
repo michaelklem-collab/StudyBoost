@@ -9,6 +9,7 @@ local WDefs = require(Shared.Defs.Weapons) :: any
 local Kits = require(Shared.Defs.Kits)
 local Build = require(Shared.Defs.Build)
 local Net = require(Shared.Net)
+local Rig = require(Shared.Physics.Rig)
 local Controls = require(script.Parent.Controls)
 local Camera = require(script.Parent.CameraRig)
 local Factory = require(script.Parent.Factory)
@@ -19,6 +20,7 @@ local Hud = require(script.Parent.Hud)
 local View = require(script.Parent.View)
 local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
+local Wallet = require(script.Parent.Wallet)
 local I = {}
 local me = Players.LocalPlayer
 local kit = Kits[Kits.DEFAULT] -- what I carry; the server decides
@@ -649,18 +651,32 @@ function I.render(dt: number)
 	end
 	-- nearest ride
 	state.near, state.prompt = nil, nil
-	local best = 30
+	local best = 1
 	for v in View.list do
 		if v.id ~= 0 and v.team == me:GetAttribute("Side") and not v.dead and v.vel.Magnitude < 20 then
-			local dist = (v.pos - root.Position).Magnitude
+			local dist = (v.pos - root.Position).Magnitude / Rig.reach(v.type, v.d)
 			if dist < best then
 				best = dist
 				state.near = v
 			end
 		end
 	end
-	if state.near then
-		state.prompt = string.format("[%s]  BOARD %s", Controls.LABEL.Enter, state.near.d.name)
+	local ride = state.near
+	state.ride = false -- may I get in?
+	if ride then
+		local key = "[" .. (if Settings.touch then "BOARD" else Controls.LABEL.Enter) .. "]  "
+		local waits, driver = ride.model:GetAttribute("For"), ride.model:GetAttribute("Pilot") or 0
+		if waits and waits ~= me.UserId then
+			state.prompt = "THIS " .. ride.d.name .. " IS TAKEN"
+		elseif driver ~= 0 then
+			state.ride = ride.d.seats > 1
+			state.prompt = if ride.d.seats > 1 then key .. "RIDE ALONG IN THE " .. ride.d.name else nil
+		elseif Wallet.owns(ride.type) then
+			state.ride = true
+			state.prompt = key .. (if ride.d.class == "jet" or ride.d.class == "heli" then "FLY THE " else "DRIVE THE ") .. ride.d.name
+		else
+			state.prompt = ride.d.name .. ":  UNLOCK IT ON THE DEPLOY SCREEN FIRST"
+		end
 	end
 	Hud.soldier = state
 end

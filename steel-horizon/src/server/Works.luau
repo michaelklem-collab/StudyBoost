@@ -92,7 +92,7 @@ function K.build(player, id, origin, dir, turns)
 	for _, list in Builder.layout.spawns do
 		for class, spots in list do
 			for _, at in spots do
-				if (at.Position - pos).Magnitude < (if class == "infantry" then 14 else 48) then
+				if (at.Position - pos).Magnitude < (if class == "infantry" or class == "deck" then 14 else 48) then
 					toast(player, "Not so close to the spawn points.")
 					return
 				end

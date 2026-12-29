@@ -785,8 +785,29 @@ E.render = {}
 function methods:BindToRenderStep(_, _, f)
 	table.insert(E.render, f)
 end
-function methods:BindActionAtPriority() end
-function methods:UnbindAction() end
+-- a bound action that sinks its input makes Roblox report the key as already processed
+local SINKS = { CharacterForward = "W", CharacterBackward = "S", CharacterLeft = "A", CharacterRight = "D", CharacterJump = "Space" }
+E.sunk = { RobloxCamera = {} }
+for _, k in { "W", "A", "S", "D", "Space", "Left", "Right", "I", "O" } do -- the game must cope with every one of them being taken
+	E.sunk.RobloxCamera[k] = function() end
+end
+function methods:BindActionAtPriority(name, fn, _, _, ...)
+	local keys = {}
+	for _, a in { ... } do
+		local key = SINKS[tostring(a.Name)] or a.Name
+		keys[key] = fn
+	end
+	E.sunk[name] = keys
+end
+function methods:BindAction(name, fn, touch, ...)
+	self:BindActionAtPriority(name, fn, touch, 2000, ...)
+end
+function methods:UnbindAction(name)
+	E.sunk[name] = nil
+end
+function methods:GetFocusedTextBox()
+	return E.typing
+end
 function methods:RemoveDefaultLoadingScreen() end
 function methods:SetCoreGuiEnabled() end
 function methods:RequestStreamAroundAsync() end
@@ -1418,7 +1439,14 @@ end
 function E.key(code, down: boolean, kind)
 	local i = { KeyCode = Enum.KeyCode[code or "Unknown"], UserInputType = Enum.UserInputType[kind or "Keyboard"], Position = Vector3.zero, Delta = Vector3.zero }
 	if down then
-		uis.InputBegan:Fire(i, false)
+		local processed = E.typing ~= nil
+		for _, keys in E.sunk do
+			local fn = code and keys[code]
+			if fn and fn() ~= Enum.ContextActionResult.Pass then
+				processed = true
+			end
+		end
+		uis.InputBegan:Fire(i, processed)
 	else
 		uis.InputEnded:Fire(i, false)
 	end

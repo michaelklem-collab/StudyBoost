@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
+local Rig = require(Shared.Physics.Rig)
 
 Players.CharacterAutoLoads = false
 workspace.Gravity = Config.GRAVITY
@@ -60,6 +61,7 @@ function handlers.Exit(player)
 		Vehicles.down(rec, Vehicles.culprit(rec), "Bail-out") -- leaving a shot-up aircraft gives it to the enemy
 	end
 	Vehicles.leave(player)
+	player.ReplicationFocus = rec.root -- until the soldier stands there
 	Infantry.bail(player, rec, Builder.world)
 end
 -- one key: put out the fire, else start or stop field repairs
@@ -83,16 +85,18 @@ function handlers.Enter(player, id)
 	local char = player.Character
 	local root = char and char.PrimaryPart
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if rec and root and hum and hum.Health > 0 and (root.Position - rec.root.Position).Magnitude < 34 and rec.root.AssemblyLinearVelocity.Magnitude < 25 then
-		if Vehicles.enter(player, rec) then
-			player:SetAttribute("Alive", true)
-		end
+	if rec and root and hum and hum.Health > 0 and (root.Position - rec.root.Position).Magnitude < Rig.reach(rec.type, rec.d) + 4 and rec.root.AssemblyLinearVelocity.Magnitude < 25 then
+		Match.board(player, rec)
 	end
 end
 function handlers.Seat(player)
 	-- slide into the driver's seat if it is free
 	local rec = Vehicles.byPlayer[player]
 	if rec and not rec.crew[1] and not rec.bot and not rec.dead then
+		if not Profile.owns(player, rec.type) then
+			Net.Event:FireClient(player, "Toast", "Unlock the " .. rec.d.name .. " to drive it yourself.")
+			return
+		end
 		Vehicles.leave(player)
 		Vehicles.enter(player, rec)
 	end
@@ -104,7 +108,7 @@ function handlers.Redeploy(player)
 	local rec = Vehicles.byPlayer[player]
 	if rec then
 		Vehicles.leave(player)
-		if not rec.crew[1] then
+		if next(rec.crew) == nil and not rec.bot then -- nobody else is still aboard
 			Vehicles.destroy(rec)
 		end
 	end

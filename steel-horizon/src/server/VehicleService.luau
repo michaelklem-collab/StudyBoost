@@ -135,11 +135,12 @@ function V.setCrew(rec, player: Player?, seat: number)
 	end
 end
 
-function V.enter(player: Player, rec): boolean
+-- from: first seat to try; 2 for somebody who may ride along but not drive
+function V.enter(player: Player, rec, from: number?): boolean
 	if rec.dead or V.byPlayer[player] or rec.team ~= player:GetAttribute("Side") then
 		return false
 	end
-	for seat = 1, rec.d.seats do
+	for seat = from or 1, rec.d.seats do
 		if not rec.crew[seat] and not (seat == 1 and rec.bot) then
 			local char = player.Character
 			player.Character = nil
@@ -166,13 +167,18 @@ function V.leave(player: Player)
 	player:SetAttribute("Seat", nil)
 	for s, p in rec.crew do
 		if p == player then
-			rec.crew[s] = nil
 			if s == 1 and not rec.dead and rec.model.Parent then
-				V.setCrew(rec, nil, 1)
-				rec.model:SetAttribute("Pilot", 0)
-				rec.emptySince = os.clock()
+				V.setCrew(rec, nil, 1) -- the server looks after it from here on
+				local at = rec.root.Position
+				local ground = if V.world then math.max(V.world:height(at.X, at.Z), V.world.sea) else -1e9
+				rec.model:SetAttribute("Airborne", rec.d.air == true and at.Y - ground > 30) -- wheels up or down for whoever flies it next
 			end
+			rec.crew[s] = nil
 		end
+	end
+	if next(rec.crew) == nil and not rec.bot then
+		rec.emptySince = os.clock()
+		rec.leftAt = rec.emptySince
 	end
 	return rec
 end
@@ -542,7 +548,7 @@ function V.tick(dt: number, world, bases)
 				rec.lastVel, rec.lastPos = vel, pos
 				continue
 			end
-			if rec.emptySince and now - rec.emptySince > (if d.air then 25 else 120) then
+			if rec.emptySince and now - rec.emptySince > (if d.air and speed > 6 then 25 else 120) then
 				V.destroy(rec)
 				continue
 			end

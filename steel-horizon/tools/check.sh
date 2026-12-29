@@ -25,6 +25,7 @@ t="lune run tools"
 	echo "job fleet-boats env BOATS=1 $t/test-fleet 1 99 Coast"
 	echo "job layout $t/test-layout"
 	echo "job foot $t/test-foot"
+	for b in "Countryside ground" "Coast ground" "Desert air" "Coast menu"; do echo "job base-${b/ /-} $t/test-base $b"; done
 	echo "job crash $t/test-crash"
 	echo "job damage $t/test-damage"
 	echo "job damage-nomesh env NOMESH=1 $t/test-damage"

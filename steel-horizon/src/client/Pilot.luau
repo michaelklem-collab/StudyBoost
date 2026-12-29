@@ -58,9 +58,11 @@ local function ammo(i): number
 	return (view.model:GetAttribute("Ammo" .. i) :: any) or 0
 end
 
+local since = 0 -- when I got in
 function P.start(v, seat: number, world)
 	view, d = v, v.d
 	P.view, P.world = v, world
+	since = os.clock()
 	P.driver = seat == 1
 	Factory.sharpen(v.template)
 	v.own = P.driver
@@ -82,6 +84,8 @@ function P.start(v, seat: number, world)
 		autoGear = v.model:GetAttribute("Airborne") ~= true
 		if d.class == "heli" then
 			sim.u.gear = 1
+		elseif d.class == "jet" and autoGear then
+			sim.u.flaps = 1 -- set for take-off; they come in together with the wheels
 		end
 		if v.model:GetAttribute("Airborne") then
 			sim.u.throttle = 0.95
@@ -95,7 +99,21 @@ function P.start(v, seat: number, world)
 	else
 		sim = nil
 	end
-	Controls.capture(true)
+end
+
+function P.aboard(): number
+	return os.clock() - since
+end
+-- Standing about, or driving: the key that got you in lets you out again. In the air E is
+-- the rudder, and leaving takes the key for bailing out.
+function P.canStep(): boolean
+	if not view or view.dead or os.clock() - since < 0.7 then
+		return false
+	end
+	if not P.driver or not d.air then
+		return true
+	end
+	return sim ~= nil and view.vel.Magnitude < 12 and view.pos.Y - P.world:height(view.pos.X, view.pos.Z) < 30 and (d.class == "heli" or sim.u.throttle < 0.2)
 end
 
 function P.stop()
@@ -115,7 +133,6 @@ function P.stop()
 	Audio.tone("rwr_search", false)
 	Audio.tone("stall", false)
 	Sky.greyout, Sky.redout = 0, 0
-	Controls.capture(false)
 end
 
 -- discrete actions ----------------------------------------------------------------
@@ -249,6 +266,13 @@ function P.pre(dt: number)
 		end
 		if abs(Controls.rudder) > 0.05 then
 			y = Controls.rudder
+		end
+		local low = sim.onGround or (speed < d.vc * 0.7 and cf.Y - P.world:height(cf.X, cf.Z) < 16)
+		if low and instructor and sim.lean then -- no tail strikes on take-off and landing
+			local lean = sim.lean + max(0, cf.Y - P.world:height(cf.X, cf.Z) - sim.rig.rideHeight - 1.5) * 0.03
+			if cf.LookVector.Y > lean * 0.5 then
+				p = min(p, (lean - cf.LookVector.Y) * 9 - om.X * 1.5)
+			end
 		end
 		u.pitch, u.roll, u.yaw = p, r, y
 		-- a new pilot should not have to remember the wheels on the way up

@@ -30,6 +30,7 @@ first at:
 
 - how long the loading screen takes, and frame rate on a phone at the Low preset
 - landing-gear and suspension contact on real terrain
+- take-off runs, and whether parked vehicles stand still
 - how boats sit in real Roblox water, and what happens when vehicles really touch: walls, bridges,
   jetties and each other
 - how strong the colours, outlines and round clouds look under real Roblox lighting, and whether the comic fonts fit everywhere
@@ -50,6 +51,20 @@ You can only join a team that does not already have more players, so joining nev
 difference bigger than one. If people leave and the gap reaches two, the newest player on the
 bigger team is moved: while they are waiting to deploy, or after 30 seconds if everyone is
 fighting. Bots top up the smaller team in the meantime.
+
+## The base
+
+One vehicle of every class stands ready on each base: tank, fighting vehicle, transport and jeep behind the main gate,
+the helicopter on its pad behind them, the jet on the edge of the runway, the boat at the end of a jetty.
+They are the free ones, so anybody on the team can take them. On foot, green arrows show where they are.
+Walk up, press **E**, and drive. Press **E** again to get out (in the air it is **X**, with a parachute): you are a
+soldier with your own guns again, and can climb back in later.
+
+A vehicle chosen on the deploy screen is brought to the same place and you start beside it. It waits 45 seconds for you.
+A vehicle you left counts as yours while you fight close to it, for up to three minutes. When one is destroyed,
+driven off or given up, the next is brought out after ten seconds (`RESTOCK`, `RESERVED` and `LEFT_FOR` in `src/shared/Config.luau`;
+the code is `M.stock`, `M.park` and `M.board` in `src/server/MatchService.luau`). Of jets, helicopters, tanks and boats a team can still
+have only one in the battle.
 
 ## Unlocks
 
@@ -167,11 +182,11 @@ The full list is in the game under Field Manual. Phones get a stick, a throttle 
 | Steer | Mouse, or W A S D and Q E | Mouse, W A S D | W A S D, mouse aims | W A S D |
 | Power | Shift / Ctrl | Shift / Ctrl (collective) | | Shift to sprint |
 | Fire | LMB gun, Space store | LMB gun, Space store | LMB | LMB, RMB to aim |
-| Other | G gear, H flaps, B brakes, F flares, N limiter off, T laser | F flares, I engines | V sight, R put out a fire or repair | 1 2 3 weapons, 4 hammer, R reload, G grenade, H smoke, E board |
+| Other | G gear, H flaps, B brakes, F flares, N limiter off, T laser | F flares, I engines | V sight, R put out a fire or repair | 1 2 3 weapons, 4 hammer, R reload, G grenade, H smoke, E get in |
 
 In aircraft R fires the extinguisher.
 
-Always: V view, C look around, X get out or eject, M map, Tab scores, P pause.
+Always: V view, C look around, E get out, X get out or eject in flight, M map, Tab scores, P pause.
 
 ## Boats
 

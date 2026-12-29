@@ -34,11 +34,13 @@ local stickInput, lever, looks = nil, nil, {}
 local function scale(): number
 	return stage.UIScale.Scale
 end
-base.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.Touch then
-		stickInput = i
-	end
-end)
+for _, b in { base, knob } do -- a thumb lands on the knob as often as beside it
+	b.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch then
+			stickInput = i
+		end
+	end)
+end
 
 -- throttle / collective lever ---------------------------------------------------------
 local rail = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 246, 1, -42), Size = UDim2.fromOffset(44, 200), Parent = stage })

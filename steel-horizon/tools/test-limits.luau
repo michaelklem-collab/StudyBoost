@@ -33,6 +33,17 @@ end
 local function op(p, ...)
 	Action.OnServerEvent:Fire(p, ...)
 end
+-- chosen on the deploy screen, then climbed into where it stands
+local function deploy(p, id)
+	op(p, "Spawn", id)
+	run(0.3)
+	for _, rec in Vehicles.list do
+		if rec.forPlayer == p and rec.type == id then
+			op(p, "Enter", rec.id)
+		end
+	end
+	run(0.2)
+end
 while match:GetAttribute("Phase") ~= "Live" do
 	E.step(1 / 30)
 	assert(E.now < 400 and next(E.errors) == nil, "the map never loaded: " .. tostring(next(E.errors)))
@@ -80,10 +91,10 @@ t2:SetAttribute("Side", "Volk")
 t3:SetAttribute("Side", "Sokol")
 for _, case in { { "T-14", "M1A2" }, { "Su-57", "F-16C" }, { "Ka-52", "UH-1" }, { "MkVI", "PBR" } } do
 	local class = Defs[case[1]].class
-	op(t1, "Spawn", case[1])
+	deploy(t1, case[1])
 	run(0.6)
-	op(t2, "Spawn", case[2])
-	op(t3, "Spawn", case[2])
+	deploy(t2, case[2])
+	deploy(t3, case[2])
 	run(0.6)
 	local r1, r2, r3 = Vehicles.byPlayer[t1], Vehicles.byPlayer[t2], Vehicles.byPlayer[t3]
 	check(class .. ": the first gets it, the second does not, the other team has its own", r1 ~= nil and r2 == nil and r3 ~= nil, `{r1} {r2} {r3}`)
@@ -93,7 +104,7 @@ for _, case in { { "T-14", "M1A2" }, { "Su-57", "F-16C" }, { "Ka-52", "UH-1" }, 
 		Vehicles.kill(r1, nil, "Test")
 	end
 	run(8)
-	op(t2, "Spawn", case[2])
+	deploy(t2, case[2])
 	run(0.6)
 	check(class .. ": destroyed, so the next one may", Vehicles.byPlayer[t2] ~= nil)
 	for _, p in { t1, t2, t3 } do
@@ -101,8 +112,8 @@ for _, case in { { "T-14", "M1A2" }, { "Su-57", "F-16C" }, { "Ka-52", "UH-1" }, 
 	end
 	run(8)
 end
-op(t1, "Spawn", "BMP-1")
-op(t2, "Spawn", "BTR-60")
+deploy(t1, "BMP-1")
+deploy(t2, "BTR-60")
 run(0.6)
 check("other vehicles are not limited", Vehicles.byPlayer[t1] ~= nil and Vehicles.byPlayer[t2] ~= nil)
 op(t1, "Redeploy")
@@ -111,7 +122,7 @@ run(4)
 -- a bot holds the tank: it goes when a person wants it
 local dummy = Vehicles.spawn("T-55A", "Volk", env.CFrame.new(900, 60, 900), { bot = "Dummy" })
 dummy.root.Anchored = true
-op(t1, "Spawn", "T-14")
+deploy(t1, "T-14")
 run(0.8)
 check("a bot gives its tank up for a player", Vehicles.byPlayer[t1] ~= nil and #Match.holders("Volk", "tank") == 1, #Match.holders("Volk", "tank"))
 for _, p in { vip, fake, boss, t1, t2, t3 } do

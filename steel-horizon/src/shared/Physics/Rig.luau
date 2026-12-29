@@ -158,6 +158,12 @@ function Rig.get(id, d)
 	return if d.air then Rig.air(id, d) elseif d.boat then Rig.boat(id, d) else Rig.ground(id, d)
 end
 
+-- how far from its middle a soldier can still climb in
+function Rig.reach(id, d): number
+	local hull = Rig.get(id, d).hull[1][2]
+	return (if d.boat then 24 else 15) + math.max(hull.X, hull.Z) * 0.5
+end
+
 -- the box whose moment of inertia matches the real machine; it gives collisions their weight
 function Rig.core(id, d)
 	local r = Rig.get(id, d)

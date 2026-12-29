@@ -237,7 +237,7 @@ local function crowd(w, out, house)
 end
 
 function L.build(w)
-	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} } }, zones = {} }
+	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {}, deck = {}, bay = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {}, deck = {}, bay = {} } }, zones = {} }
 	local def = w.def
 	local snow = def.biome == "snow"
 	local R = rng(def.seed)
@@ -281,6 +281,11 @@ function L.build(w)
 			local x, z = at(dx, dz)
 			table.insert(sp[kind], CFrame.new(x, Y + 0.5, z) * CFrame.Angles(0, rad(yaw + face), 0))
 		end
+		-- where one machine of each class stands ready for whoever walks up to it
+		local function bay(class, dx, dz, yaw)
+			local x, z = at(dx, dz)
+			sp.bay[class] = CFrame.new(x, Y + 0.5, z) * CFrame.Angles(0, rad(yaw + face), 0)
+		end
 		place(shape("runway", 1800, 110), 0, 0, 0)
 		place(shape("slab", 1500, 60, nil, "Asphalt"), 0, 150, 0) -- taxiway
 		for _, x in { -700, 0, 700 } do
@@ -291,8 +296,11 @@ function L.build(w)
 			spawnAt("jet", -640 + i * 122, 262, 0)
 		end
 		-- runway-threshold spawns face along the strip
-		table.insert(sp.jet, 1, CFrame.new(X - 830, Y + 0.5, Z - 18) * CFrame.Angles(0, rad(-90), 0))
+		table.insert(sp.jet, 1, CFrame.new(X - 830, Y + 0.5, Z + 18) * CFrame.Angles(0, rad(-90), 0))
 		table.insert(sp.jet, 2, CFrame.new(X - 700, Y + 0.5, Z + 18) * CFrame.Angles(0, rad(-90), 0))
+		bay("jet", -400, -32, -90) -- on the edge of the runway, ready to roll
+		place(shape("helipad"), -200, -165, 0)
+		bay("heli", -200, -165, 0)
 		for i = 0, 3 do
 			place(shape("hangar", false, i, tint), -590 + i * 170, 400, 180)
 		end
@@ -306,9 +314,17 @@ function L.build(w)
 		for s2 = -1, 1, 2 do
 			place(shape("slab", 250, 150, { 116, 114, 108 }), s2 * 185, -345, 0)
 			place(shape("shed", 5, tint), s2 * 190, -300, 0)
-			for i = 0, 4 do
-				spawnAt("ground", s2 * (110 + i * 40), -302, 0)
-				spawnAt("ground", s2 * (110 + i * 40), -372, 0)
+			if s2 == 1 then
+				for i = 0, 4 do
+					spawnAt("ground", 110 + i * 40, -372, 0)
+				end
+				for i = 0, 4 do
+					spawnAt("ground", 110 + i * 40, -302, 0)
+				end
+			else
+				for i, class in { "tank", "ifv", "apc", "car" } do
+					bay(class, -70 - i * 40, -372, 0)
+				end
 			end
 			for i = 0, 2 do
 				place(shape("banner", tint), s2 * 34, -330 - i * 60, 0)
@@ -327,8 +343,8 @@ function L.build(w)
 		place(shape("barracks", snow, tint), 480, -330, 180)
 		place(shape("barracks", snow, tint), 480, -400, 180)
 		place(shape("barracks", snow, tint), 640, 392, 90)
-		for i = 0, 5 do
-			spawnAt("infantry", -470 + i * 9, -396, 0)
+		for i = 0, 5 do -- soldiers step out in front of the parked vehicles, looking at them
+			spawnAt("infantry", -125 - i * 22, -418, 180)
 		end
 		for i = 0, 2 do
 			place(shape("fuelTank", 15, 20), 860 + i * 42, -260, 0)
@@ -769,6 +785,9 @@ function L.build(w)
 		for _, b in dock.berths do
 			table.insert(out.spawns[team].boat, CFrame.new(b[1], w.sea, b[2]) * CFrame.Angles(0, rad(b[3]), 0))
 		end
+		local m, k = dock.moor, dock.deck -- one lies at the end of a jetty, where you can step aboard
+		out.spawns[team].bay.boat = CFrame.new(m[1], w.sea, m[2]) * CFrame.Angles(0, rad(m[3]), 0)
+		table.insert(out.spawns[team].deck, CFrame.lookAt(Vector3.new(k[1], w.sea + 3.6, k[2]), Vector3.new(m[1], w.sea + 3.6, m[2])))
 		for _, j in dock.jetties do
 			put(shape("jetty", 92, if team == "Volk" then { 196, 46, 40 } else { 40, 96, 196 }), j[1], j[2], j[3], w.sea)
 		end

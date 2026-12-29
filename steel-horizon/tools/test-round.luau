@@ -35,12 +35,21 @@ local function until_(what, limit, f)
 	end
 	print(string.format("ok    %s (%.1f s)", what, E.now - t0))
 end
+-- the vehicle stands on the base; press E as soon as it is there
+local function climb(id)
+	for _, x in Vehicles.list do
+		if x.forPlayer == me and x.type == id and me.Character then
+			Action:FireServer("Enter", x.id)
+		end
+	end
+end
 until_("battle loads", 60, function()
 	return match:GetAttribute("Phase") == "Live" and match:GetAttribute("Map") == "Countryside"
 end)
 Match.admin(me, "Bots", 0)
 Action:FireServer("Spawn", "T-90M")
 until_("deploys in a tank", 5, function()
+	climb("T-90M")
 	return Pilot.view and Pilot.view.type == "T-90M"
 end)
 -- a tampered client: none of these may fire
@@ -80,6 +89,7 @@ print(string.format("      respawn delay %.1f s", wait))
 local again = E.now
 until_("can deploy again", 20, function()
 	Action:FireServer("Spawn", "BTR-82A")
+	climb("BTR-82A")
 	return Pilot.view and Pilot.view.type == "BTR-82A"
 end)
 if E.now - again < wait - 0.5 then
@@ -114,6 +124,7 @@ local classes = server.require("src/shared/Defs/Modes")[match:GetAttribute("Mode
 local ride = if table.find(classes, "tank") then "T-14" elseif table.find(classes, "jet") then "MiG-29" else "BMP-2"
 Action:FireServer("Spawn", ride)
 until_("deploys in the new battle", 6, function()
+	climb(ride)
 	return Pilot.view and Pilot.view.type == ride
 end)
 local n = 0

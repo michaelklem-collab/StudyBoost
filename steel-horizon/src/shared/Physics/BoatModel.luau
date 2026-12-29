@@ -44,7 +44,8 @@ function Bm.step(d, rig, s, u, dt: number)
 	wetStern = min(wetStern, 1)
 	local eng = u.damage and u.damage.engine or 1
 	local thr = clamp(u.throttle, -1, 1)
-	local top = if thr >= 0 then d.vmax else d.reverse
+	-- the water resists the way she moves, not the way the propellers turn: full astern at speed slows her, it is no wall
+	local top = if thr < 0 and fwd < 0 then d.reverse else d.vmax
 	local ratio = clamp(fwd / d.vmax, -1, 1.4)
 	local push = d.power * thr * (0.25 + 0.75 * eng) * (if eng <= 0.02 then 0 else 1) * wetStern
 	local drag = d.power * abs(fwd / top) * (fwd / top)

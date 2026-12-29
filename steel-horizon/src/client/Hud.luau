@@ -15,6 +15,7 @@ local Controls = require(script.Parent.Controls)
 local Settings = require(script.Parent.Settings)
 local Fx = require(script.Parent.Fx)
 local Audio = require(script.Parent.Audio)
+local Wallet = require(script.Parent.Wallet)
 local H = {}
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -325,6 +326,50 @@ local function contacts(W, HH, own, from: Vector3, air: boolean)
 		end
 	end
 end
+
+-- on foot: what stands on the base with an empty driver's seat, and how far it is
+local CALLED = { jet = "JET", heli = "HELICOPTER", tank = "TANK", ifv = "FIGHTING VEHICLE", apc = "TRANSPORT", car = "JEEP", boat = "BOAT" }
+local function rides(W, HH, from: Vector3)
+	local side = me:GetAttribute("Side")
+	for v in View.list do
+		if v.id == 0 or v.team ~= side or v.dead or v.down or (v.model:GetAttribute("Pilot") or 0) ~= 0 then
+			continue
+		end
+		local waits = v.model:GetAttribute("For")
+		local dist = (v.pos - from).Magnitude
+		if dist < 34 or dist > 1500 or (waits and waits ~= me.UserId) then
+			continue
+		end
+		local p, front = proj(v.pos + Vector3.new(0, 15, 0))
+		if front and p.X > 0 and p.X < W and p.Y > 0 and p.Y < HH then
+			local mine = Wallet.owns(v.type)
+			local c = if waits then AMBER elseif mine then GREEN else DIM
+			local text = if mine then BONE else DIM
+			local a = clamp(dist / 5000, 0, 0.3)
+			G:line(p.X - 9, p.Y - 7, p.X, p.Y + 4, 4, c, a)
+			G:line(p.X + 9, p.Y - 7, p.X, p.Y + 4, 4, c, a)
+			G:text(p.X, p.Y - 20, CALLED[v.d.class] or v.d.name, 16, text, 0.5, Canvas.BOLD, a)
+			G:text(p.X, p.Y - 37, if not mine then "LOCKED" elseif dist < 260 or waits then v.d.name else string.format("%d m", dist / 3), 13, text, 0.5, Canvas.BOLD, a + 0.1)
+		end
+	end
+end
+
+-- how to get going and how to get out, while it matters
+local function ropes(W, HH, h)
+	local v = h.view
+	if Settings.touch or v.dead then
+		return
+	end
+	local new = Pilot.aboard() < 14
+	local step = Pilot.canStep()
+	if not new and (not step or v.vel.Magnitude > 5) then
+		return
+	end
+	local how = if v.d.class == "jet" then "SHIFT  full throttle    MOUSE  steer" elseif v.d.class == "heli" then "SHIFT  climb    W A S D  fly    MOUSE  turn" else "W A S D  drive    SPACE  brake"
+	local leave = if step then Controls.LABEL.Enter .. "  get out" else Controls.LABEL.Exit .. "  bail out"
+	G:text(W / 2, HH - 134, how .. "    " .. leave, 14, BONE, 0.5, Canvas.BOLD, 0.1)
+end
+
 H.ray = RaycastParams.new()
 H.ray.FilterType = Enum.RaycastFilterType.Exclude
 H.ray.CollisionGroup = "Projectile"
@@ -1078,7 +1123,9 @@ local function infantry(W, HH, s)
 	G:rect(cx - 90, HH - 40, 180, 5, INK, 0.45)
 	G:rect(cx - 90, HH - 40, 180 * clamp(s.health / 100, 0, 1), 5, if s.health < 35 then RED else BONE)
 	if s.prompt then
-		G:text(cx, cy + 86, s.prompt, 15, BONE, 0.5, Canvas.BOLD)
+		local wide = #s.prompt * 5.4 + 20
+		G:rect(cx - wide, cy + 72, wide * 2, 32, INK, 0.3)
+		G:text(cx, cy + 88, s.prompt, 19, if s.ride then AMBER else BONE, 0.5, Canvas.BOLD)
 	end
 	local cam = workspace.CurrentCamera.CFrame
 	compass(W, 112, heading(cam.LookVector), BONE)
@@ -1210,18 +1257,20 @@ function H.update(dt: number, mode: string)
 				else
 					ground(W, HH, h)
 				end
+				ropes(W, HH, h)
 			elseif v.dead then
 				local how = HOW[v.how or "Hull"] or HOW.Hull
 				G:rect(W / 2 - 190, HH * 0.3 - 26, 380, 66, INK, 0.45)
 				G:text(W / 2, HH * 0.3 - 6, how[if v.d.air then 1 elseif v.d.boat then 3 else 2] or how[1], 22, RED, 0.5, Canvas.BOLD)
 				G:text(W / 2, HH * 0.3 + 22, "[" .. (if Settings.touch then "EXIT" else Controls.LABEL.Exit) .. "]  CONTINUE", 13, BONE, 0.5)
 			else
-				G:text(W / 2, HH - 40, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Exit, Controls.LABEL.Seat), 14, BONE, 0.5)
+				G:text(W / 2, HH - 40, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Enter, Controls.LABEL.Seat), 14, BONE, 0.5)
 				modules(W / 2, HH - 130, v, BONE)
 			end
 		elseif mode == "foot" and H.soldier then
 			objectives(W, HH, cam)
 			contacts(W, HH, nil, cam, false)
+			rides(W, HH, cam)
 			infantry(W, HH, H.soldier)
 		end
 		overlay(W, HH)

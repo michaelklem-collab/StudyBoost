@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net)
+local Rig = require(Shared.Physics.Rig)
 local Weapons = require(script.Parent.WeaponService)
 local I = {}
 I.onDied = nil -- (player, humanoid)
@@ -60,14 +61,16 @@ function I.dress(char, team: string)
 	char:SetAttribute("Side", team) -- clients add helmet, vest and rifle meshes
 end
 
--- opts: velocity, chute
+-- opts: velocity, chute, kit, near = the place is around the player already
 function I.spawn(player: Player, cf: CFrame, opts)
 	opts = opts or {}
-	player.ReplicationFocus = nil
-	pcall(function()
-		player:RequestStreamAroundAsync(cf.Position, 4)
-	end)
+	if not opts.near then
+		pcall(function()
+			player:RequestStreamAroundAsync(cf.Position, 4)
+		end)
+	end
 	player:LoadCharacterAsync()
+	player.ReplicationFocus = nil
 	local char = player.Character
 	local hum = char and char:WaitForChild("Humanoid", 5)
 	local root = char and char:WaitForChild("HumanoidRootPart", 5)
@@ -85,6 +88,12 @@ function I.spawn(player: Player, cf: CFrame, opts)
 	if opts.velocity then
 		root.AssemblyLinearVelocity = opts.velocity
 	end
+	-- Roblox itself puts a new character somewhere in the middle of the map; if its move came last, move again
+	task.delay(0.35, function()
+		if player.Character == char and root.Parent and hum.Health > 0 and (root.Position - cf.Position).Magnitude > 250 then
+			char:PivotTo(cf + Vector3.new(0, 3.4, 0))
+		end
+	end)
 	if opts.chute then
 		char:SetAttribute("Chute", true)
 		task.spawn(function()
@@ -125,22 +134,51 @@ function I.remove(player: Player)
 	end
 end
 
+-- A free place to stand beside a machine: left, right, behind, in front, and if it is
+-- boxed in completely, on top of it. Solid ground is preferred to water.
+function I.beside(rec): Vector3
+	local root, hull = rec.root, Rig.get(rec.type, rec.d).hull[1][2]
+	local cf = root.CFrame
+	local right = Vector3.new(cf.RightVector.X, 0, cf.RightVector.Z)
+	right = if right.Magnitude > 0.1 then right.Unit else Vector3.xAxis
+	local ahead = Vector3.yAxis:Cross(right)
+	local rays = RaycastParams.new()
+	rays.FilterType, rays.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { rec.model }
+	rays.CollisionGroup, rays.IgnoreWater = "Character", true
+	local room = OverlapParams.new()
+	room.CollisionGroup = "Character"
+	room.RespectCanCollide = true
+	local wet
+	for _, more in { 0, 6, 14 } do
+		local x, z = hull.X / 2 + 4 + more, hull.Z / 2 + 5 + more
+		for _, off in { -right * x, right * x, -right * x - ahead * z * 0.6, right * x - ahead * z * 0.6, -ahead * z, ahead * z } do
+			local p = root.Position + off
+			-- nothing between the hatch and there
+			local hit = workspace:Raycast(p + Vector3.new(0, 7, 0), Vector3.new(0, -26, 0), rays)
+			local blocked = workspace:Raycast(root.Position + Vector3.new(0, 3, 0), off, rays) ~= nil
+			local at = if hit then hit.Position else Vector3.new(p.X, root.Position.Y - 1, p.Z)
+			if not blocked and #workspace:GetPartBoundsInBox(CFrame.new(at + Vector3.new(0, 4, 0)), Vector3.new(3, 5, 3), room) == 0 then
+				if hit then
+					return at
+				end
+				wet = wet or at
+			end
+		end
+	end
+	return wet or root.Position + Vector3.new(0, hull.Y / 2 + 3, 0)
+end
+
 -- step out beside a vehicle, or punch out of an aircraft in flight
 function I.bail(player: Player, rec, world)
 	local root = rec.root
 	local pos, vel = root.Position, root.AssemblyLinearVelocity
 	local ground = math.max(world:height(pos.X, pos.Z), world.sea)
-	local side = root.CFrame.RightVector
 	if rec.d.air and pos.Y - ground > 34 then
 		Net.Event:FireAllClients("Eject", rec.id, player.UserId)
 		local up = root.CFrame.UpVector
-		return I.spawn(player, CFrame.new(pos + up * 16 + Vector3.new(0, 6, 0)), { chute = true, velocity = vel * 0.4 + up * 70 + Vector3.new(0, 25, 0) })
+		return I.spawn(player, CFrame.new(pos + up * 16 + Vector3.new(0, 6, 0)), { near = true, chute = true, velocity = vel * 0.4 + up * 70 + Vector3.new(0, 25, 0) })
 	end
-	local flat = Vector3.new(side.X, 0, side.Z)
-	flat = if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis
-	local out = pos - flat * (rec.d.air and 14 or 11)
-	out = Vector3.new(out.X, math.max(world:height(out.X, out.Z), pos.Y - 4), out.Z)
-	return I.spawn(player, CFrame.new(out), { velocity = vel * 0.3 })
+	return I.spawn(player, CFrame.new(I.beside(rec)) * CFrame.Angles(0, math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), 0), { near = true, velocity = vel * 0.3 })
 end
 
 Players.PlayerRemoving:Connect(function(p)

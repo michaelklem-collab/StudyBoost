@@ -877,7 +877,18 @@ function B.step(frame)
 	end
 	-- unowned wrecks and abandoned aircraft still need physics
 	for _, rec in Vehicles.list do
-		if not bots[rec] and not rec.gone and (rec.wreckSim or (not rec.crew[1] and rec.root.AssemblyLinearVelocity.Magnitude > 0.5) or (not rec.crew[1] and os.clock() - rec.born < 4)) then
+		if bots[rec] or rec.gone or not rec.root.Parent then
+			continue
+		end
+		local root, empty = rec.root, not rec.crew[1]
+		local moving = root.AssemblyLinearVelocity.Magnitude > 0.5 or root.AssemblyAngularVelocity.Magnitude > 0.08
+		local settling = os.clock() - math.max(rec.born, rec.leftAt or 0) < 4 or not (rec.d.boat or (rec.drift and rec.drift.onGround))
+		if empty and not rec.wreckSim and not moving and not settling then
+			-- at rest. Nothing weighs on it, so the least push left over would turn it for ever
+			if root.AssemblyLinearVelocity ~= Vector3.zero or root.AssemblyAngularVelocity ~= Vector3.zero then
+				root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+			end
+		elseif rec.wreckSim or empty then
 			rec.drift = rec.drift or Sim.new(rec.model, world.sea)
 			local u = rec.drift.u
 			u.throttle, u.collective, u.engineOn, u.brake, u.gear = 0, -0.2, false, 1, if rec.model:GetAttribute("Airborne") then 0 else 1

@@ -123,7 +123,7 @@ function W:harbours()
 	self.docks, self.reach = {}, {}
 	for _, team in { "Volk", "Sokol" } do
 		local s = if team == "Volk" then 1 else -1
-		local dock = { team = team, berths = {}, jetties = {} }
+		local dock = { team = team, berths = {}, jetties = {} } :: any
 		if d.river then
 			-- open water ends where a road embankment crosses, or near the edge of the map
 			local last = 500
@@ -151,6 +151,12 @@ function W:harbours()
 				end
 				table.insert(dock.berths, { x + nx * 42, z + nz * 42, math.deg(math.atan2(-tx, -tz)) })
 				table.insert(dock.jetties, { x + nx * 118 - tx * 75, z + nz * 118 - tz * 75, math.deg(math.atan2(nx, nz)) })
+				local function off(n) -- on the line of this jetty, n studs from the middle of the river
+					return x + nx * n - tx * 75, z + nz * n - tz * 75
+				end
+				local mx, mz = off(60)
+				local dx, dz = off(80)
+				dock.moor, dock.deck = { mx, mz, dock.berths[#dock.berths][3] }, { dx, dz }
 			end
 		else
 			self.reach[team] = 1900 * s
@@ -158,6 +164,18 @@ function W:harbours()
 				local z = (1300 - i * 150) * s
 				table.insert(dock.berths, { self:shore(z) + 235, z, if s == 1 then 0 else 180 })
 				table.insert(dock.jetties, { self:shore(z - 75 * s) + 135, z - 75 * s, -90 })
+				-- the boat that lies ready: at the jetty with the deepest water ahead, bow a little out to sea
+				local jz = z - 75 * s
+				local tip = self:shore(jz) + 181
+				local lean = math.rad(15)
+				local deep = 1e9
+				for ahead = 0, 480, 30 do
+					deep = min(deep, self.sea - self:height(tip + 23 + math.sin(lean) * ahead, jz - s * math.cos(lean) * ahead))
+				end
+				if not dock.moor or deep > dock.deep then
+					dock.deep = deep
+					dock.moor, dock.deck = { tip + 23, jz, if s == 1 then -15 else 195 }, { tip - 5, jz }
+				end
 			end
 		end
 		dock.x, dock.z = (dock.berths[2][1] + dock.berths[3][1]) / 2, (dock.berths[2][2] + dock.berths[3][2]) / 2

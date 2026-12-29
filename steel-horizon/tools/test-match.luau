@@ -74,6 +74,10 @@ while E.now - t0 < secs do
 	if t > 0.5 and t < 0.5 + dt * 1.5 then
 		E.key(if ride == "infantry" or not air and not Pilot.view then "W" elseif Pilot.view and Pilot.view.d.air then "LeftShift" else "W", true)
 	end
+	if math.abs(t - 0.4) < dt / 2 and ride ~= "infantry" and not Pilot.view then -- it stands on the base
+		E.key("E", true)
+		E.key("E", false)
+	end
 	if air and t > 9 and t < 11 then
 		E.mouse(0, -6)
 	end

@@ -125,16 +125,17 @@ function M.settings()
 end
 
 local MANUAL = {
+	{ "YOUR BASE", { { "Vehicles", "One of each class stands ready on your base. Follow the green arrows" }, { "E", "Get in beside it, and get out again wherever you like" }, { "On foot", "You keep your guns: get out, fight, and climb back in" }, { "Better ones", "Choose one on the deploy screen. It is brought out and you start right beside it" }, { "Taken?", "The next one comes when it is destroyed or left behind" } } },
 	{ "JETS", { { "Mouse", "Point where you want to fly" }, { "W A S D", "Override pitch and roll" }, { "Q  E", "Rudder" }, { "Shift  Ctrl", "Throttle; past the gate lights the afterburner" }, { "LMB", "Cannon" }, { "Space", "Launch or drop selected store" }, { "1-5  Z", "Select store" }, { "G  H  B", "Landing gear, flaps, airbrake and wheel brakes" }, { "T", "Hold a laser point (guided bombs, Kh-29)" }, { "F", "Flares" }, { "N", "Turn the G limiter off. Post-stall is yours to manage" } } },
 	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
 	{ "BOATS", { { "W A S D", "Drive and steer; a boat only turns well while it is moving" }, { "Mouse", "Guns follow" }, { "LMB", "Fire" }, { "1-4", "Guns, missiles, torpedoes" }, { "Space", "Slow down" }, { "Harbour", "Stop at your own jetties for repairs and ammunition" } } },
-	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "4", "Hammer" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Javelin", "The same, against vehicles on the ground" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "4", "Hammer" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Javelin", "The same, against vehicles on the ground" }, { "Shift", "Sprint" }, { "E", "Get into a friendly vehicle, and out again" } } },
 	{ "HAMMER", { { "Wheel or T", "Choose a piece: walls, ramps, watchtower, bunker, mine" }, { "R", "Turn it" }, { "LMB", "Build. On a damaged friendly vehicle: repair. On an enemy: ouch" }, { "X", "Take your own piece away and get supplies back" }, { "Supplies", "Fill up by themselves. Engineers have twice as many" }, { "Supply crate", "Heals and hands out ammunition to your team" } } },
-	{ "DAMAGE", { { "Parts", "Hits break what they strike: wings, tail, engine, tracks, gun, turret, fuel, crew" }, { "R", "Put out a fire, or repair on the spot. A tank has to stand still for it" }, { "Crew hit", "Somebody else takes the seat after a few seconds" }, { "X", "Step out or eject. Until then you stay aboard, whatever is missing" } } },
+	{ "DAMAGE", { { "Parts", "Hits break what they strike: wings, tail, engine, tracks, gun, turret, fuel, crew" }, { "R", "Put out a fire, or repair on the spot. A tank has to stand still for it" }, { "Crew hit", "Somebody else takes the seat after a few seconds" }, { "E or X", "Get out; X in the air is the parachute. You stay aboard until then, whatever is missing" } } },
 	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
-	{ "TEAMS", { { "One of each", "Your team can have one jet, one helicopter, one tank and one boat at a time" }, { "Destroyed?", "Then the place is free and anybody can take the next one" }, { "Bots", "Fill in while few people are playing, and make room for you" } } },
-	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
+	{ "TEAMS", { { "One of each", "Your team can have one jet, one helicopter, one tank and one boat in the battle at a time" }, { "Destroyed?", "Then the place is free and anybody can take the next one" }, { "Bots", "Fill in while few people are playing, and make room for you" } } },
+	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "E or X", "Get out. In flight only X: eject" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }
 local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
 function M.manual()
@@ -654,6 +655,7 @@ end
 
 -- loading ------------------------------------------------------------------------------------------------
 local TIPS = {
+	"Vehicles stand ready on your base. Walk up to one and press E. Press E again to get out and fight on foot.",
 	"A jet turns tightest near its corner speed. Too fast wastes G, too slow wastes lift.",
 	"Tanks are thinnest at the back. Take the longer road round.",
 	"Flares beat infrared missiles. Radar missiles must be out-turned or outrun; low flying helps.",
@@ -739,7 +741,7 @@ function M.update(dt: number, state: string)
 				pick.point = "HOME"
 			end
 			local z = match:FindFirstChild(pick.point)
-			pointLine.Text = if md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) else "Deploying at home base"
+			pointLine.Text = if md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) elseif pick.class == "infantry" then "You start on your base, next to the vehicles" else "It stands ready on your base. You start beside it"
 			local t = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
 			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER

@@ -64,6 +64,20 @@ function Sim.new(model, seaLevel: number, lite: boolean?)
 			w.side = if w.x < 0 then -1 else 1
 			w.halfTrack = math.abs(w.x)
 		end
+		if d.class == "jet" then -- how far the nose may rise on the runway before the tail scrapes
+			local axle = 0
+			for _, w in wheels do
+				axle = if w.nose then axle else math.max(axle, w.z)
+			end
+			local lean = 0.2
+			for _, h in rig.hull do
+				local back = h[1].Z + h[2].Z / 2 - axle
+				if back > 1 then
+					lean = math.min(lean, (h[1].Y - h[2].Y / 2 + rig.rideHeight) / back * 0.8)
+				end
+			end
+			self.lean = math.max(lean, 0.07)
+		end
 	end
 	return self
 end
@@ -140,6 +154,13 @@ function Sim:step(dt: number)
 			acc, ang, info = Flight.step(d, { alt = cf.Y - self.sea, vel = lv, omega = lw, upY = up.Y }, inp)
 			if touching and lv.Magnitude < d.vc * 0.24 then
 				ang = Vector3.new(math.max(ang.X, 0) * 0.2, 0, 0)
+			elseif not touching and self.gearPos > 0.9 and lv.Magnitude < d.vc * 0.3 and workspace:Raycast(cf.Position, Vector3.new(0, -14, 0), self.params) then
+				-- sat back on its tail or leaning on a wing: down onto the wheels again
+				local nose, tilt = cf.LookVector.Y, cf.RightVector.Y
+				ang = Vector3.new(-nose * 7 - lw.X * 3, -lw.Y * 2, -tilt * 7 - lw.Z * 3)
+			end
+			if touching and self.spool > 1 then -- a little help, so that every runway is long enough
+				acc += Vector3.new(0, 0, -d.wet * 0.45)
 			end
 			info.throttle = self.spool
 		else

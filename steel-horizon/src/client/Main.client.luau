@@ -281,6 +281,12 @@ for _, name in { "Exit", "Seat" } do
 	end)
 end
 
+Controls.on("Enter", function(down)
+	if down and Controls.enabled and Pilot.canStep() then
+		Net.Action:FireServer("Exit")
+	end
+end)
+
 -- frame ----------------------------------------------------------------------------------------------
 RunService.PreSimulation:Connect(function(dt)
 	Pilot.pre(math.min(dt, 0.05))

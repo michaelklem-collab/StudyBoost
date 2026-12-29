@@ -57,13 +57,17 @@ for i = first, math.min(last, #ids) do
 	local d = Defs[id]
 	Action:FireServer("Spawn", id, nil, d.class == "jet")
 	run(0.6)
+	if d.class ~= "jet" then -- it stands beside me: climb in
+		tap("E")
+		run(0.3)
+	end
 	local notes = {}
 	if not Pilot.view or Pilot.view.type ~= id then
 		table.insert(notes, "never took control")
 	else
 		local v = Pilot.view
 		E.key(if d.air then "LeftShift" else "W", true)
-		run(2.5)
+		run(if d.class == "heli" then 5.5 else 2.5) -- rotors start from a standstill
 		local moved = v.vel.Magnitude
 		E.key(nil, true, "MouseButton1")
 		if d.class == "jet" then

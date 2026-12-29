@@ -26,6 +26,9 @@ local Config = {
 	-- how many of each a team may have on the field at once; what is not listed is unlimited
 	LIMIT = { jet = 1, heli = 1, tank = 1, boat = 1 } :: { [string]: number },
 	ABANDONED = 20, -- seconds after which an empty one no longer keeps its place
+	LEFT_FOR = 180, -- but its driver may fight on foot close by for this long
+	RESTOCK = 10, -- seconds until the next one stands ready on the base
+	RESERVED = 45, -- seconds a vehicle chosen on the deploy screen waits for that player
 	ROUND_TIME = 20 * 60,
 	INTERMISSION = 25,
 	NET_HZ = 20,

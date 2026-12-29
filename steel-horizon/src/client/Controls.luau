@@ -1,7 +1,7 @@
 --!nonstrict
 -- Keyboard + mouse, gamepad and touch, reduced to one intent table per frame.
 local UserInputService = game:GetService("UserInputService")
-local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Settings = require(script.Parent.Settings)
 local C = {}
 local K = Enum.KeyCode
@@ -68,7 +68,13 @@ UserInputService.InputBegan:Connect(function(i, processed)
 	elseif i.UserInputType == Enum.UserInputType.Keyboard or i.UserInputType == Enum.UserInputType.MouseButton1 then
 		C.device = "keyboard"
 	end
-	if processed and i.KeyCode ~= K.Tab then
+	-- Roblox calls a key "processed" as soon as any of its own scripts listens to it, walking and
+	-- the camera included. The game's keys have to work all the same: only typing, and picking
+	-- menu buttons with a gamepad, take them away.
+	local typing = i.UserInputType == Enum.UserInputType.Keyboard and UserInputService:GetFocusedTextBox() ~= nil
+	local picking = i.UserInputType == Enum.UserInputType.Gamepad1 and GuiService.SelectedObject ~= nil
+	local clicking = processed and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.MouseButton2)
+	if typing or picking or clicking then
 		return
 	end
 	held[i.KeyCode] = true
@@ -161,17 +167,6 @@ function C.take(): Vector2
 	local a = C.aim
 	C.aim = Vector2.zero
 	return a
-end
-
--- stop the stock character scripts from also reading gameplay keys while driving
-function C.capture(on: boolean)
-	if on then
-		ContextActionService:BindActionAtPriority("SHSink", function()
-			return Enum.ContextActionResult.Sink
-		end, false, 9000, Enum.PlayerActions.CharacterForward, Enum.PlayerActions.CharacterBackward, Enum.PlayerActions.CharacterLeft, Enum.PlayerActions.CharacterRight, Enum.PlayerActions.CharacterJump)
-	else
-		ContextActionService:UnbindAction("SHSink")
-	end
 end
 
 return C

@@ -51,6 +51,14 @@ for _ = 1, 30 do
 	E.step(dt)
 end
 E.game:GetService("ReplicatedStorage").Net.Action:FireServer("Spawn", ride)
+for _ = 1, 30 do
+	E.step(dt)
+end
+for _, rec in server.require("src/server/VehicleService").list do
+	if rec.forPlayer == me then
+		server.require("src/server/MatchService").board(me, rec)
+	end
+end
 for _ = 1, 60 * 12 do -- let bots, trees and models settle
 	E.step(dt)
 end

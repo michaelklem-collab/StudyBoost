@@ -37,6 +37,7 @@ M.flags = {}
 M.score = { Volk = 0, Sokol = 0 }
 M.live = false
 M.onLoad = nil
+M.dropFlag = nil :: any
 local forced = nil -- admin override {mode, map}
 local respawnAt = {}
 local skipVote = false
@@ -417,10 +418,22 @@ end
 
 -- One helicopter, one tank, one jet and one boat per side (Config.LIMIT). A machine keeps its
 -- place until it is lost; one that nobody has sat in for a while does not count any more.
-function M.holders(side: string, class: string, except: Player?): { any }
+-- One that stands ready on the base does not count until somebody takes it.
+local function promised(rec): Player? -- the player it was brought out for, while it still waits
+	local p = rec.forPlayer
+	return if p and p.Parent and p:GetAttribute("Alive") and not Vehicles.byPlayer[p] and os.clock() - rec.forAt < Config.RESERVED then p else nil
+end
+function M.holders(side: string, class: string, except: Player?, but: any): { any }
 	local list = {}
 	for _, rec in Vehicles.list do
-		if rec.team == side and rec.d.class == class and not rec.dead and not rec.down and not rec.gone then
+		if rec ~= but and rec.team == side and rec.d.class == class and not rec.dead and not rec.down and not rec.gone then
+			if rec.parked then
+				local p = promised(rec)
+				if p and p ~= except then
+					table.insert(list, rec)
+				end
+				continue
+			end
 			local empty = not rec.bot and next(rec.crew) == nil
 			local stale = empty and ((except ~= nil and rec.owner == except) or (rec.emptySince and os.clock() - rec.emptySince > Config.ABANDONED))
 			if not stale then
@@ -432,12 +445,12 @@ function M.holders(side: string, class: string, except: Player?): { any }
 end
 
 -- May one more of this class take the field? Bots make room for people.
-function M.makeRoom(player, side: string, class: string): boolean
+function M.makeRoom(player, side: string, class: string, but: any): boolean
 	local limit = Config.LIMIT[class]
 	if not limit then
 		return true
 	end
-	local list = M.holders(side, class, player)
+	local list = M.holders(side, class, player, but)
 	local over = #list - limit + 1
 	local bots = {}
 	for _, rec in list do
@@ -479,6 +492,172 @@ function M.publishSlots()
 end
 
 local CALLED = { jet = "jet", heli = "helicopter", tank = "tank", boat = "boat" }
+local function refuse(player, side, class, but)
+	local rec = M.holders(side, class, player, but)[1]
+	local who = rec and (rec.crew[1] or select(2, next(rec.crew)) or promised(rec))
+	Net.Event:FireClient(player, "Toast", string.format("%s already has its %s%s. You can take the next one when it is destroyed.", Config.TEAMS[side].name, CALLED[class] or class, if who then " (" .. who.DisplayName .. ")" else ""))
+end
+
+-- the base ----------------------------------------------------------------------
+-- One machine of every class stands ready on each base: walk up to it and get in. The free
+-- ones are there on their own; another one takes the place when a player asks for it.
+local READY = {} :: { [string]: string }
+for id in Shop.STARTER do
+	if Defs[id].class ~= "infantry" then
+		READY[Defs[id].class] = id
+	end
+end
+local bays = {} -- side .. class -> { rec, free = when the next one may come }
+
+function M.park(side: string, class: string, id: string, player: Player?): any
+	local key = side .. class
+	local bay = bays[key]
+	local cf = Builder.layout.spawns[side].bay[class]
+	if not cf then
+		return nil
+	end
+	if bay and bay.rec and bay.rec.parked and not bay.rec.gone then
+		Vehicles.destroy(bay.rec)
+	end
+	-- what somebody left standing there goes first
+	for _, rec in table.clone(Vehicles.list) do
+		if (rec.root.Position - cf.Position).Magnitude < 24 and next(rec.crew) == nil and (rec.dead or not rec.bot) then
+			Vehicles.destroy(rec)
+		end
+	end
+	local rec
+	if not Vehicles.occupied(cf, 20) then
+		rec = Vehicles.spawn(id, side, cf, {})
+	elseif player then
+		rec = M.spawnVehicle(id, side)
+	end
+	bays[key] = { rec = rec, free = 0 }
+	if rec then
+		rec.parked = true
+		rec.model:SetAttribute("Parked", true)
+		if player then
+			rec.owner, rec.forPlayer, rec.forAt = player, player, os.clock()
+			rec.model:SetAttribute("For", player.UserId)
+		end
+	end
+	return rec
+end
+
+-- 1 Hz: bring out the next machine, and look after those that wait
+function M.stock()
+	if not M.live or not Builder.layout then
+		return
+	end
+	for _, side in SIDES do
+		for class, cf in Builder.layout.spawns[side].bay do
+			if not table.find(M.mode.classes, class) or (class == "jet" and M.mode.airStart) then
+				continue
+			end
+			local key = side .. class
+			local bay = bays[key]
+			local rec = bay and bay.rec
+			if rec and rec.parked and not rec.dead and not rec.gone then
+				if rec.forPlayer and not promised(rec) then
+					rec.forPlayer = nil
+					rec.model:SetAttribute("For", nil)
+				end
+				if not rec.forPlayer and next(rec.crew) == nil then
+					local p = rec.owner
+					local root = p and p.Character and p.Character.PrimaryPart
+					local waited = rec.type ~= READY[class] and not (root and (root.Position - cf.Position).Magnitude < 80)
+					if waited or (rec.root.Position - cf.Position).Magnitude > 30 then
+						Vehicles.destroy(rec) -- not collected, or pushed away: back to the one everybody may use
+					end
+				end
+				continue
+			elseif rec then
+				bay.rec, bay.free = nil, os.clock() + Config.RESTOCK
+				continue
+			elseif bay and os.clock() < bay.free then
+				continue
+			end
+			local limit, people = Config.LIMIT[class], 0
+			if limit then
+				for _, o in M.holders(side, class) do
+					people += if o.bot and next(o.crew) == nil then 0 else 1
+				end
+			end
+			-- not under somebody's nose, and not on top of a machine that is in use
+			if (limit == nil or people < limit) and not Vehicles.occupied(cf, 26) then
+				M.park(side, class, READY[class])
+			end
+		end
+	end
+	-- a driver who fights on foot close to the machine keeps it
+	for _, rec in Vehicles.list do
+		local p = rec.owner
+		if rec.parked and not rec.forPlayer and (bays[rec.team .. rec.d.class] or {}).rec ~= rec then
+			rec.parked, rec.emptySince = nil, os.clock() -- brought to a sector and never collected
+			rec.model:SetAttribute("Parked", nil)
+		elseif rec.parked and rec.forPlayer and not promised(rec) then
+			rec.forPlayer = nil
+			rec.model:SetAttribute("For", nil)
+		end
+		if rec.emptySince and p and p.Parent and not Vehicles.byPlayer[p] and p:GetAttribute("Alive") and os.clock() - (rec.leftAt or 0) < Config.LEFT_FOR then
+			local root = p.Character and p.Character.PrimaryPart
+			if root and (root.Position - rec.root.Position).Magnitude < 220 then
+				rec.emptySince = os.clock()
+			end
+		end
+	end
+end
+
+-- a soldier climbs in
+function M.board(player, rec): boolean
+	local side, class = player:GetAttribute("Side"), rec.d.class
+	if rec.team ~= side or rec.dead or Vehicles.byPlayer[player] then
+		return false
+	end
+	local p = promised(rec)
+	if p and p ~= player then
+		Net.Event:FireClient(player, "Toast", "This one is waiting for " .. p.DisplayName .. ".")
+		return false
+	end
+	local drives = not rec.crew[1] and not rec.bot
+	if drives and not Profile.owns(player, rec.type) then
+		if next(rec.crew) == nil or rec.d.seats < 2 then
+			Net.Event:FireClient(player, "Toast", "Unlock the " .. rec.d.name .. " on the deploy screen first.")
+			return false
+		end
+		drives = false
+	end
+	if drives and not M.makeRoom(player, side, class, rec) then
+		refuse(player, side, class, rec)
+		return false
+	end
+	if not Vehicles.enter(player, rec, if drives then 1 else 2) then
+		Net.Event:FireClient(player, "Toast", "Every seat is taken.")
+		return false
+	end
+	player:SetAttribute("Alive", true)
+	if drives then
+		rec.owner, rec.parked, rec.forPlayer = player, nil, nil
+		rec.model:SetAttribute("Parked", nil)
+		rec.model:SetAttribute("For", nil)
+		M.publishSlots()
+	end
+	return true
+end
+
+-- where the player who asked for it steps out: beside it, or on the jetty it is moored to
+function M.beside(rec, side: string): CFrame
+	local deck = Builder.layout.spawns[side].deck[1]
+	local at = rec.root.Position
+	if rec.d.boat and deck and (deck.Position - at).Magnitude < 60 then
+		return deck
+	end
+	local p = Infantry.beside(rec)
+	local away = Vector3.new(p.X - at.X, 0, p.Z - at.Z)
+	if away.Magnitude > 1 then
+		p += away.Unit * 6 -- a step back, to see what is standing there
+	end
+	return CFrame.lookAt(p, Vector3.new(at.X, p.Y, at.Z))
+end
 
 function M.canSpawn(player): boolean
 	return M.live and not Vehicles.byPlayer[player] and not player:GetAttribute("Alive") and now() >= (respawnAt[player] or 0) - 0.25
@@ -516,9 +695,7 @@ function M.requestSpawn(player, id, point, air)
 		end
 	end
 	if not M.makeRoom(player, side, class) then
-		local rec = M.holders(side, class, player)[1]
-		local who = rec and (rec.crew[1] or select(2, next(rec.crew)))
-		Net.Event:FireClient(player, "Toast", string.format("%s already has its %s%s. You can take the next one when it is destroyed.", Config.TEAMS[side].name, CALLED[class] or class, if who then " (" .. who.DisplayName .. ")" else ""))
+		refuse(player, side, class)
 		return
 	end
 	respawnAt[player] = now() + 3
@@ -530,11 +707,17 @@ function M.requestSpawn(player, id, point, air)
 	end
 	-- clean up this player's previous, empty vehicle, and abandoned ones of a limited class
 	for _, rec in table.clone(Vehicles.list) do
-		if not rec.dead and not rec.bot and next(rec.crew) == nil and (rec.owner == player or (Config.LIMIT[class] and rec.team == side and rec.d.class == class and rec.emptySince and os.clock() - rec.emptySince > Config.ABANDONED)) then
+		if not rec.dead and not rec.bot and not (rec.parked and rec.owner ~= player) and next(rec.crew) == nil and (rec.owner == player or (Config.LIMIT[class] and rec.team == side and rec.d.class == class and rec.emptySince and os.clock() - rec.emptySince > Config.ABANDONED)) then
 			Vehicles.destroy(rec)
 		end
 	end
-	local rec = M.spawnVehicle(id, side, { zone = zone, air = air == true and M.mode.free })
+	local fly = class == "jet" and (M.mode.airStart or (air == true and M.mode.free))
+	local rec
+	if fly or zone then
+		rec = M.spawnVehicle(id, side, { zone = zone, air = fly })
+	else
+		rec = M.park(side, class, id, player)
+	end
 	if not rec then
 		respawnAt[player] = 0
 		Net.Event:FireClient(player, "Toast", "Every spawn pad is occupied. Try again in a moment.")
@@ -542,7 +725,14 @@ function M.requestSpawn(player, id, point, air)
 	end
 	rec.owner = player
 	player:SetAttribute("Alive", true)
-	Vehicles.enter(player, rec)
+	if fly then -- already in the air
+		Vehicles.enter(player, rec)
+	else -- it stands there; get in with E
+		rec.parked, rec.forPlayer, rec.forAt = true, player, os.clock()
+		rec.model:SetAttribute("Parked", true)
+		rec.model:SetAttribute("For", player.UserId)
+		Infantry.spawn(player, M.beside(rec, side), {})
+	end
 	M.publishSlots()
 end
 
@@ -788,6 +978,7 @@ function M.load(modeId: string, mapId: string, same: boolean?)
 	folder:SetAttribute("Map", mapId)
 	folder:SetAttribute("Winner", nil)
 	everyoneOut()
+	table.clear(bays)
 	for _, z in M.zones do
 		z.node:Destroy()
 	end
@@ -1016,11 +1207,33 @@ function M.battleTier(): number
 	return if n > 0 then sum / n else 2
 end
 
+-- Somebody who counts as in the battle but is neither in a vehicle nor on their feet (Roblox
+-- could not load the character, say) goes back to the deploy screen instead of waiting for ever.
+local nowhere = {}
+function M.unstick()
+	for _, p in Players:GetPlayers() do
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if M.live and p:GetAttribute("Side") and p:GetAttribute("Alive") and not Vehicles.byPlayer[p] and not (hum and hum.Health > 0) then
+			nowhere[p] = (nowhere[p] or 0) + 1
+			if nowhere[p] > 12 then
+				nowhere[p] = nil
+				p:SetAttribute("Alive", false)
+				respawnAt[p] = 0
+				focusHome(p)
+			end
+		else
+			nowhere[p] = nil
+		end
+	end
+end
+
 -- 1 Hz housekeeping
 local minute = 0
 function M.second(dt)
 	M.rebalance(dt)
+	M.stock()
 	M.publishSlots()
+	M.unstick()
 	minute += dt
 	if minute >= 60 then
 		minute = 0

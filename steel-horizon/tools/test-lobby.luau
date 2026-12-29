@@ -243,6 +243,12 @@ op(b, "Buy", "MiG-21bis")
 check("never charged twice", data.credits == Shop.START + 1500 - Shop.price(Defs["MiG-21bis"]))
 op(b, "Spawn", "MiG-21bis")
 run(0.5)
+for _, r in Vehicles.list do
+	if r.forPlayer == b then
+		op(b, "Enter", r.id)
+	end
+end
+run(0.2)
 local rec = Vehicles.byPlayer[b]
 check("unlocked jet deploys", rec and rec.type == "MiG-21bis")
 for id in Shop.STARTER do
