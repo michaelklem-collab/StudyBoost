@@ -14,6 +14,9 @@ local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local Defs = require(Shared.Defs.Vehicles)
 local Shop = require(Shared.Defs.Shop)
+local Gear = require(Shared.Defs.Gear)
+local Kits = require(Shared.Defs.Kits)
+local Progress = require(Shared.Defs.Progress)
 local Store = require(script.Parent.Store)
 local P = {}
 
@@ -39,13 +42,19 @@ local function key(player): string
 	return "p_" .. player.UserId
 end
 local function fresh()
-	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, perks = {}, receipts = {} }
+	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, perks = {}, receipts = {}, xp = 0, gear = {}, loadout = Gear.fresh(), up = {}, stats = {}, arms = {}, prefs = {} }
+end
+-- career figures that are kept
+local STATS = { "kills", "deaths", "assists", "headshots", "melee", "vehicles", "objectives", "battles", "wins", "streaks", "best", "built", "minutes" }
+local ISSTAT = {}
+for _, k in STATS do
+	ISSTAT[k] = true
 end
 local function int(n): number
 	return if type(n) == "number" and n == n then math.clamp(math.floor(n), 0, 1e9) else 0
 end
 -- whatever is in the store becomes a complete, sane profile
-local function clean(raw)
+local function clean(raw): any
 	if type(raw) ~= "table" then
 		return fresh()
 	end
@@ -69,7 +78,42 @@ local function clean(raw)
 			table.insert(d.receipts, r)
 		end
 	end
+	d.xp = int(raw.xp)
+	for id, v in if type(raw.gear) == "table" then raw.gear else {} do
+		if v == true and type(id) == "string" then
+			d.gear[id] = true
+		end
+	end
+	d.loadout = Gear.clean(raw.loadout)
+	for id, v in if type(raw.up) == "table" then raw.up else {} do
+		if type(id) == "string" and type(v) == "string" and string.match(v, "^[0-3][0-3][0-3]$") then
+			d.up[id] = v
+		end
+	end
+	for id, n in if type(raw.stats) == "table" then raw.stats else {} do
+		if ISSTAT[id] then
+			d.stats[id] = int(n)
+		end
+	end
+	for id, n in if type(raw.arms) == "table" then raw.arms else {} do -- eliminations by weapon
+		if type(id) == "string" and #id < 40 then
+			d.arms[id] = int(n)
+		end
+	end
+	d.prefs = P.cleanPrefs(raw.prefs)
 	return d
+end
+
+-- settings and key bindings: small, flat, and nothing but plain values
+function P.cleanPrefs(raw)
+	local out, n = {}, 0
+	for k, v in if type(raw) == "table" then raw else {} do
+		if type(k) == "string" and #k <= 32 and utf8.len(k) and n < 90 and (type(v) == "boolean" or (type(v) == "number" and v == v and math.abs(v) < 1e6) or (type(v) == "string" and #v <= 24 and utf8.len(v))) then
+			out[k] = v
+			n += 1
+		end
+	end
+	return out
 end
 
 -- The one person who gets everything for nothing (Config.FREE_ACCESS).
@@ -91,7 +135,15 @@ function P.push(player)
 	for id in s.data.owned do
 		table.insert(owned, id)
 	end
-	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip") or P.free(player), arsenal = perk(s, "arsenal"), free = P.free(player) })
+	local gear = {}
+	for id in s.data.gear do
+		table.insert(gear, id)
+	end
+	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip") or P.free(player), arsenal = perk(s, "arsenal"), style = perk(s, "style"), free = P.free(player), xp = s.data.xp, gear = gear, loadout = P.loadoutOf(player), up = s.data.up, stats = s.data.stats, arms = s.data.arms, prefs = s.data.prefs })
+	local level = Progress.at(s.data.xp)
+	if player:GetAttribute("Level") ~= level then
+		player:SetAttribute("Level", level)
+	end
 end
 
 function P.owns(player, id: string): boolean
@@ -104,6 +156,54 @@ function P.owns(player, id: string): boolean
 	end
 	local s = live[player]
 	return s ~= nil and (perk(s, "arsenal") or s.data.owned[id] == true)
+end
+
+-- the armoury -------------------------------------------------------------------------------
+-- a weapon that is part of a soldier kit comes with it
+local KITS_WITH = {} :: { [string]: { string } }
+for _, id in Kits.ORDER do
+	for _, w in Kits[id].arms do
+		KITS_WITH[w] = KITS_WITH[w] or {}
+		table.insert(KITS_WITH[w], id)
+	end
+end
+-- has this player got an item of Defs/Gear ("weapon:AK74", "skin:gold")?
+function P.has(player, k: string): boolean
+	local it = Gear.ITEMS[k]
+	if not it then
+		return false
+	elseif P.free(player) or it.price == 0 then
+		return true
+	end
+	local s = live[player]
+	if not s then
+		return false
+	end
+	if s.data.gear[k] or (it.level and Progress.at(s.data.xp) >= it.level) or (Gear.STYLE[it.kind] and perk(s, "style")) then
+		return true
+	end
+	if it.kind == "weapon" then
+		for _, kit in KITS_WITH[it.id] or {} do
+			if s.data.owned[kit] then
+				return true
+			end
+		end
+	end
+	return false
+end
+function P.loadoutOf(player): any
+	local s = live[player]
+	return Gear.clean(s and s.data.loadout, function(k)
+		return P.has(player, k)
+	end)
+end
+-- upgrade steps of one of this player's vehicles, "000" to "333"
+function P.upgrades(player, id: string): string
+	local s = live[player]
+	return s and s.data.up[id] or "000"
+end
+function P.paint(player, id: string): string?
+	return P.loadoutOf(player).paints[id]
 end
 
 -- saving ---------------------------------------------------------------------------------------
@@ -144,7 +244,7 @@ local function save(player, s, release: boolean?): boolean
 end
 
 local function load(player)
-	local s = { data = fresh(), ready = false, temp = false, dirty = false, bonus = 0, passes = {}, saved = os.clock() }
+	local s = { data = fresh(), ready = false, temp = false, dirty = false, bonus = 0, bonusXp = 0, passes = {}, saved = os.clock() }
 	live[player] = s
 	P.push(player)
 	local tries = 0
@@ -169,6 +269,8 @@ local function load(player)
 		if ok and got and not busy then
 			got.credits = math.min(got.credits + s.bonus, 1e9)
 			s.data, s.ready, s.bonus = got, true, 0
+			P.xp(player, s.bonusXp)
+			s.bonusXp = 0
 			break
 		end
 		if not ok and RunService:IsStudio() then
@@ -208,19 +310,7 @@ local function load(player)
 	end
 end
 
--- earning ----------------------------------------------------------------------------------------
-function P.earn(player, amount: number)
-	local s = live[player]
-	if not s or amount <= 0 then
-		return 0
-	end
-	amount = math.floor(amount * (if perk(s, "vip") or P.free(player) then 2 else 1))
-	if s.ready then
-		s.data.credits = math.min(s.data.credits + amount, 1e9)
-		s.dirty = true
-	else
-		s.bonus += amount -- added once the profile has loaded
-	end
+local function pushSoon(player, s)
 	if not s.pushing then
 		s.pushing = true
 		task.delay(0.5, function()
@@ -228,7 +318,72 @@ function P.earn(player, amount: number)
 			P.push(player)
 		end)
 	end
+end
+
+-- earning ----------------------------------------------------------------------------------------
+function P.earn(player, amount: number)
+	local s = live[player]
+	if not s or amount <= 0 then
+		return 0
+	end
+	amount = math.floor(amount * (if perk(s, "vip") or P.free(player) then 2 else 1) * Progress.multiplier((Progress.at(s.data.xp))) + 1e-6)
+	if s.ready then
+		s.data.credits = math.min(s.data.credits + amount, 1e9)
+		s.dirty = true
+	else
+		s.bonus += amount -- added once the profile has loaded
+	end
+	pushSoon(player, s)
 	return amount
+end
+
+-- Experience. Reaching a level pays credits, sometimes a vehicle voucher, and opens gear.
+function P.xp(player, amount: number)
+	local s = live[player]
+	if not s or not (amount > 0) then
+		return
+	end
+	if not s.ready then
+		s.bonusXp += amount
+		return
+	end
+	local before = Progress.at(s.data.xp)
+	s.data.xp = math.min(s.data.xp + math.floor(amount), 1e9)
+	s.dirty = true
+	local level = Progress.at(s.data.xp)
+	for l = before + 1, level do
+		local pay = Progress.reward(l)
+		s.data.credits = math.min(s.data.credits + pay, 1e9)
+		local tier = Progress.VEHICLE[l]
+		if tier then
+			local t = tostring(tier)
+			s.data.tokens[t] = (s.data.tokens[t] or 0) + 1
+		end
+		local new = {}
+		for k, it in Gear.ITEMS do
+			if it.level == l and it.price > 0 and not s.data.gear[k] then
+				table.insert(new, k)
+			end
+		end
+		Net.Event:FireClient(player, "Level", l, pay, tier, new)
+	end
+	pushSoon(player, s)
+end
+
+-- career figures; "best" keeps the highest, everything else adds up
+function P.stat(player, id: string, n: number?)
+	local s = live[player]
+	if s and ISSTAT[id] then
+		local was = s.data.stats[id] or 0
+		s.data.stats[id] = if id == "best" then math.max(was, n or 0) else was + (n or 1)
+		s.dirty = true
+	end
+end
+function P.weaponKill(player, name: string)
+	local s = live[player]
+	if s and #name < 40 then
+		s.data.arms[name] = (s.data.arms[name] or 0) + 1
+	end
 end
 
 local function toast(player, msg)
@@ -269,6 +424,84 @@ function P.buy(player, id)
 	s.dirty = true
 	Net.Event:FireClient(player, "Unlocked", id)
 	P.push(player)
+end
+
+-- something from the armoury, before its level is reached
+function P.gear(player, k)
+	local it = type(k) == "string" and Gear.ITEMS[k]
+	if not it or P.has(player, k) then
+		return
+	end
+	local s = ready(player)
+	if not s then
+		return
+	end
+	if s.data.credits < it.price then
+		toast(player, string.format("You need %d more credits for %s.", it.price - s.data.credits, it.name))
+		return
+	end
+	s.data.credits -= it.price
+	s.data.gear[k] = true
+	s.dirty = true
+	Net.Event:FireClient(player, "Gear", k)
+	P.push(player)
+end
+
+-- the loadout as the armoury screen wants it; whatever is not theirs is left out
+P.onLoadout = nil :: any
+function P.setLoadout(player, raw)
+	local s = live[player]
+	if not s or type(raw) ~= "table" then
+		return
+	end
+	s.data.loadout = Gear.clean(raw, function(k)
+		return P.has(player, k)
+	end)
+	s.dirty = true
+	if P.onLoadout then
+		P.onLoadout(player)
+	end
+	pushSoon(player, s)
+end
+
+-- one more step of armour, engine or loading gear for one vehicle
+function P.upgrade(player, id, what)
+	local i = if what == "armour" then 1 elseif what == "engine" then 2 elseif what == "gun" then 3 else nil
+	local d = type(id) == "string" and Defs[id]
+	if not i or type(d) ~= "table" or not d.tier or d.class == "infantry" then
+		return
+	end
+	if not P.owns(player, id) then
+		toast(player, "Unlock the " .. d.name .. " first.")
+		return
+	end
+	local s = ready(player)
+	if not s then
+		return
+	end
+	local now = s.data.up[id] or "000"
+	local n = (tonumber(string.sub(now, i, i)) or 0) + 1
+	if n > Gear.STEPS then
+		return
+	end
+	local price = if P.free(player) then 0 else Gear.upgradePrice(Shop.price(d), n)
+	if s.data.credits < price then
+		toast(player, string.format("You need %d more credits for this upgrade.", price - s.data.credits))
+		return
+	end
+	s.data.credits -= price
+	s.data.up[id] = string.sub(now, 1, i - 1) .. n .. string.sub(now, i + 1)
+	s.dirty = true
+	Net.Event:FireClient(player, "Upgraded", id, what, n)
+	P.push(player)
+end
+
+function P.setPrefs(player, raw)
+	local s = live[player]
+	if s and s.ready then
+		s.data.prefs = P.cleanPrefs(raw)
+		s.dirty = true
+	end
 end
 
 -- Robux --------------------------------------------------------------------------------------------

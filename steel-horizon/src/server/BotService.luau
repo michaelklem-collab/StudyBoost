@@ -17,6 +17,7 @@ local Damage = require(script.Parent.Damage)
 local Match = require(script.Parent.MatchService)
 local Weather = require(script.Parent.WeatherService)
 local Squad = require(script.Parent.Squad)
+local Siege = require(script.Parent.Siege)
 local B = {}
 local clamp, abs, floor, min, max = math.clamp, math.abs, math.floor, math.min, math.max
 
@@ -678,6 +679,28 @@ function B.objective(rec): Vector3
 			if not score or s < score then
 				best, score = z.cf.Position, s
 			end
+		end
+	end
+	if Match.mode.siege then -- most go for the enemy's generators, some stay with their own
+		local other = if rec.team == "Volk" then "Sokol" else "Volk"
+		local c = Siege.target(if math.random() < 0.7 then rec.team else other, p)
+		best = c and c.at
+	elseif Match.mode.killAll then -- to where the enemy is
+		local list = {}
+		for _, bot in Weapons.soldiers do
+			if bot.team ~= rec.team then
+				table.insert(list, bot.root.Position)
+			end
+		end
+		for _, q in Players:GetPlayers() do
+			local at = q:GetAttribute("Side") ~= rec.team and Match.whereIs(q)
+			if at then
+				table.insert(list, at)
+			end
+		end
+		if #list > 0 then
+			best = list[math.random(#list)]:Lerp(Vector3.new(0, 0, 0), 0.25)
+			best = Vector3.new(best.X, 0, best.Z)
 		end
 	end
 	if not best then

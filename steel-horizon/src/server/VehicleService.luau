@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Defs = require(Shared.Defs.Vehicles)
+local Gear = require(Shared.Defs.Gear)
 local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
 local Ram = require(Shared.Physics.Ram)
@@ -27,8 +28,8 @@ V.world = nil :: any -- set by the first tick
 -- kind of world contact points. cf is where the wheels touch the ground.
 function V.spawn(id: string, team: string, cf: CFrame, opts)
 	opts = opts or {}
-	local d = Defs[id]
-	assert(d, "unknown vehicle " .. tostring(id))
+	assert(Defs[id], "unknown vehicle " .. tostring(id))
+	local d = Gear.vehicle(Defs[id], Gear.steps(opts.up))
 	nextId = nextId % 65000 + 1
 	local rig = Rig.get(id, d)
 	local model = Instance.new("Model")
@@ -91,6 +92,8 @@ function V.spawn(id: string, team: string, cf: CFrame, opts)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Health", d.hp)
 	model:SetAttribute("MaxHealth", d.hp)
+	model:SetAttribute("Upgrades", opts.up)
+	model:SetAttribute("Paint", opts.paint)
 	model:SetAttribute("Airborne", opts.velocity ~= nil)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- aircraft must be visible at any range
 	model:AddTag("Vehicle")
@@ -113,6 +116,17 @@ function V.spawn(id: string, team: string, cf: CFrame, opts)
 	V.list[nextId] = rec
 	V.byModel[model] = rec
 	return rec
+end
+
+-- a machine from the base gets the upgrades and the paint of the one who takes it
+function V.outfit(rec, up: string?, paint: string?)
+	local share = rec.hp / rec.d.hp
+	rec.d = Gear.vehicle(Defs[rec.type], Gear.steps(up))
+	rec.hp = rec.d.hp * share
+	rec.model:SetAttribute("MaxHealth", rec.d.hp)
+	rec.model:SetAttribute("Health", math.floor(rec.hp))
+	rec.model:SetAttribute("Upgrades", up)
+	rec.model:SetAttribute("Paint", paint)
 end
 
 function V.setCrew(rec, player: Player?, seat: number)
@@ -295,6 +309,10 @@ function V.damage(rec, amount: number, info)
 		return dealt, note
 	end
 	rec.lastHurt = os.clock()
+	if info.killer and info.killer.player then -- for the assist
+		rec.hurt = rec.hurt or {}
+		rec.hurt[info.killer.player] = os.clock()
+	end
 	rec.lastKiller = info.killer or rec.lastKiller
 	rec.crippled = rec.crippled or rec.hp < d.hp * 0.5 or #news > 0
 	local pilot = rec.crew[1]

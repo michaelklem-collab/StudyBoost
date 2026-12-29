@@ -111,5 +111,6 @@ end
 for _, id in Kits.ORDER do
 	D[id] = Kits[id]
 end
+D.Custom = Kits.Custom
 D.KITS = Kits.ORDER
 return D

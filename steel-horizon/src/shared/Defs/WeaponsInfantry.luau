@@ -67,5 +67,17 @@ return function(W)
 	W.Mine = { name = "Anti-tank mine", kind = "grenade", speed = 1, rpm = 60, dmg = 420, pen = 220, blast = 14, blastDmg = 90, fuse = 0, sound = "click", mount = "hand", infantry = true }
 	-- hand grenades (kind "grenade" is thrown, bounces and goes off when the fuse runs out)
 	W.Frag = { name = "Fragmentation grenade", kind = "grenade", speed = 92, rpm = 60, dmg = 150, pen = 12, blast = 24, blastDmg = 150, fuse = 3.6, sound = "click", mount = "hand", infantry = true }
+	-- thrown like a grenade, but it goes off on whatever it hits first
+	W.Impact = { name = "Impact grenade", kind = "rocket", speed = 96, gravity = 1.6, rpm = 60, dmg = 90, pen = 40, blast = 18, blastDmg = 115, spread = 0, range = 420, size = 0.45, sound = "click", mount = "hand", infantry = true }
+	-- set down, then set off by hand: opens bunkers, tanks and command posts
+	W.Satchel = { name = "Satchel charge", kind = "grenade", speed = 30, rpm = 60, dmg = 520, pen = 260, blast = 30, blastDmg = 420, fuse = 0, sound = "click", mount = "hand", infantry = true }
+	-- cold steel (kind "melee"): dmg from the front, double from behind; swing = seconds per blow
+	local function blade(id, name, dmg, reach, swing, speed)
+		W[id] = { name = name, kind = "melee", speed = 200, rpm = 60 / swing, swing = swing, dmg = dmg, pen = 3, blast = 0, spread = 0, range = reach, size = 0.1, sound = "click", mount = "hand", mag = 0, reserve = 0, reload = 1, kick = 0.6, zoom = 62, hold = "melee", infantry = true, dash = speed }
+	end
+	blade("Knife", "Combat knife", 55, 9, 0.55, 1.05)
+	blade("Spade", "Trench spade", 65, 10, 0.75, 1)
+	blade("Machete", "Machete", 75, 11, 0.8, 1)
+	blade("Axe", "Fire axe", 105, 11.5, 1.15, 0.96)
 	W.Smoke = { name = "Smoke grenade", kind = "grenade", speed = 86, rpm = 60, dmg = 0, blast = 0, fuse = 1.6, smoke = true, sound = "click", mount = "hand", infantry = true }
 end

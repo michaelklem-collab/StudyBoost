@@ -171,6 +171,9 @@ function Builder.structure(s, parent)
 			l.Parent = g
 			g.Parent = part
 		end
+		if p.head then -- the part of a sentry gun that turns (on the clients)
+			part:SetAttribute("Head", true)
+		end
 		if b.name == "Radar station" and p.size.X == 42 then
 			part:AddTag("RadarDish")
 		end

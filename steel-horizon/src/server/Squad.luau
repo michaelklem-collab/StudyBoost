@@ -12,6 +12,7 @@ local Vehicles = require(script.Parent.VehicleService)
 local Weapons = require(script.Parent.WeaponService)
 local Infantry = require(script.Parent.Infantry)
 local Match = require(script.Parent.MatchService)
+local Siege = require(script.Parent.Siege)
 local Q = {}
 Q.route = nil :: any -- (from, to) -> waypoints
 Q.objective = nil :: any -- (bot) -> position
@@ -264,6 +265,18 @@ local function look(bot)
 		bot.aimAt = now + 0.5 + math.random() * 0.7 -- nobody shoots the instant he sees you
 	end
 	bot.target, bot.near = t, if t == foot then near else fd
+	if not t and Match.mode.siege then -- nobody about: work on the generators
+		local c, d = Siege.target(bot.team, pos)
+		if c and d < 210 then
+			local as = { root = c.part, model = c.model, d = FOOT, dead = false }
+			if clear(bot, as) then
+				bot.target, bot.near = as, d
+				if tube and tube.kind ~= "missile" and bot.tubes > 0 and now > bot.tubeAt then
+					bot.shot = as
+				end
+			end
+		end
+	end
 end
 
 local function jitter(e: number): Vector3

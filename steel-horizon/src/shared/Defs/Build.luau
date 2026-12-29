@@ -8,6 +8,7 @@ B.REACH = 24
 B.STOREY = 10
 B.MAX_OWN = 30 -- pieces one player can have standing
 B.MAX_SIDE = 130
+B.MAX_GUNS, B.MAX_GUNS_SIDE = 2, 6 -- turrets: one player, one side
 
 local WOOD, DARK, STEEL, SAND, YELLOW = { 206, 166, 116 }, { 142, 102, 68 }, { 128, 136, 148 }, { 202, 178, 128 }, { 246, 190, 44 }
 local CROSS = { 236, 72, 62 }
@@ -81,6 +82,38 @@ local LIST = {
 		st.box("wall", 0, 1.5, 0, 4.4, 3.4, 3.4, "WoodPlanks", { 118, 146, 82 })
 		st.box("deco", 0, 3.3, 0, 4.6, 0.5, 3.6, "Wood", DARK).box("deco", 0, 1.7, 1.74, 1.9, 0.7, 0.1, "SmoothPlastic", { 250, 250, 246 }).box("deco", 0, 1.7, 1.75, 0.7, 1.9, 0.1, "SmoothPlastic", { 250, 250, 246 })
 	end, hp = 1.2 },
+	{ id = "Sentry", name = "Sentry gun", cost = 90, size = Vector3.new(5, 7, 5), free = true, turret = "gun", text = "Shoots at enemy soldiers and light vehicles by itself", make = function(st)
+		for i = 0, 2 do
+			local a = i * math.pi * 2 / 3
+			st.box("wall", math.sin(a) * 1.3, 1.1, math.cos(a) * 1.3, 0.5, 3.4, 0.5, "Metal", { 92, 100, 114 }, 1, { math.deg(math.cos(a) * -0.6), 0, math.deg(math.sin(a) * 0.6) })
+		end
+		st.cyl("wall", 0, 2.9, 0, 0.6, 1.4, "Metal", STEEL)
+		local function head(...)
+			st.box(...)
+			st.parts[#st.parts].head = true
+		end
+		head("wall", 0, 4.4, 0, 2.2, 1.9, 2.6, "Metal", { 112, 126, 74 })
+		head("deco", 0, 5.5, 0.2, 1.4, 0.4, 1.6, "Metal", YELLOW)
+		head("deco", -0.45, 4.4, -2.6, 0.34, 0.34, 3, "Metal", { 52, 56, 64 })
+		head("deco", 0.45, 4.4, -2.6, 0.34, 0.34, 3, "Metal", { 52, 56, 64 })
+		head("deco", 1.5, 4.2, 0.1, 0.9, 1.4, 1.7, "Metal", { 74, 86, 54 })
+		head("deco", -1.25, 4.9, -0.7, 0.4, 0.6, 0.9, "Neon", { 255, 70, 56 })
+	end, hp = 1.5 },
+	{ id = "AATurret", name = "Missile turret", cost = 100, size = Vector3.new(6, 8, 6), free = true, turret = "missile", text = "Heat-seeking missiles against aircraft", make = function(st)
+		st.box("wall", 0, 0.7, 0, 5.4, 1.8, 5.4, "Metal", { 92, 100, 114 }).cyl("wall", 0, 2.4, 0, 1.1, 2, "Metal", STEEL)
+		local function head(...)
+			st.box(...)
+			st.parts[#st.parts].head = true
+		end
+		head("wall", 0, 4.6, 0, 1.6, 2.6, 2.2, "Metal", { 112, 126, 74 })
+		for _, x in { -1.8, 1.8 } do
+			for _, y in { 4, 5.5 } do
+				head("deco", x, y, -0.3, 1.3, 1.3, 4.6, "Metal", { 226, 230, 236 })
+				head("deco", x, y, -2.7, 1, 1, 0.5, "Metal", CROSS)
+			end
+		end
+		head("deco", 0, 6.3, 0, 1.2, 0.8, 1.2, "Neon", { 90, 200, 255 })
+	end, hp = 2 },
 	{ id = "Mine", name = "Anti-tank mine", cost = 30, size = Vector3.new(3, 1, 3), free = true, make = function(st)
 		st.cyl("deco", 0, 0.3, 0, 1.5, 0.8, "Metal", { 104, 118, 70 }).cyl("deco", 0, 0.8, 0, 0.6, 0.3, "Metal", CROSS)
 	end, hp = 0.3 },

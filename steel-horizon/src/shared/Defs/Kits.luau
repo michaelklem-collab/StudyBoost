@@ -2,7 +2,7 @@
 -- Soldier kits: what a player on foot carries. Slots 1 to 3 are weapons, then grenades.
 -- Everybody also has a hammer (slot 4) and building supplies; engineers have more of them.
 -- The first is free (Shop.STARTER); the others cost a few credits (never Robux). {id, nation, tier, ...}
-local K = { ORDER = {}, DEFAULT = "Rifleman" } :: any
+local K = { ORDER = {}, DEFAULT = "Custom" } :: any
 local function kit(id, nation, tier, name, role, arms, frags, smokes, text, supplies)
 	K[id] = { supplies = supplies or 100, id = id, nation = nation, tier = tier, name = name, role = role, arms = arms, frags = frags, smokes = smokes, text = text, class = "infantry" }
 	table.insert(K.ORDER, id)
@@ -37,4 +37,7 @@ kit("SniperM82", "USA", 4, "Sniper M82", "Marksman", { "M82", "M9" }, 2, 2, "The
 kit("JavelinTeam", "USA", 4, "Javelin Team", "Tank hunter", { "M4A1", "Javelin", "M9" }, 2, 1, "Lock on to a tank, fire, hide. The missile comes down on its roof.")
 kit("SniperG22", "GER", 4, "Sniper G22", "Marksman", { "G22", "P8" }, 2, 2, "The most exact rifle in the game.")
 kit("Juggernaut", "USA", 5, "Juggernaut", "Heavy weapons", { "Minigun", "DEagle" }, 3, 1, "Four hundred rounds and six barrels. Slow, but nobody argues.")
+-- The loadout from the armoury. What it holds is the player's own choice (Defs/Gear); these are
+-- the standard-issue things it starts with. Free for everybody and first on the list.
+K.Custom = { supplies = 140, id = "Custom", nation = "RUS", tier = 1, name = "My loadout", role = "Built in the armory", arms = { "AK74", "RPG7", "Makarov" }, frags = 3, smokes = 2, text = "Your own weapons, attachments and skins. Change them in the ARMORY.", class = "infantry", custom = true }
 return K

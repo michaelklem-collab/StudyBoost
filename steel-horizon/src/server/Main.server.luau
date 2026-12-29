@@ -33,6 +33,11 @@ local Profile = require(Services.Profile)
 local Bots = require(Services.BotService)
 local Builder = require(Services.MapBuilder)
 local Works = require(Services.Works)
+local Streaks = require(Services.Streaks)
+local Turrets = require(Services.Turrets)
+local Guard = require(Services.Guard)
+local Squad = require(Services.Squad)
+Streaks.nearestFoot, Turrets.nearestFoot = Squad.nearestFoot, Squad.nearestFoot
 
 function Match.onLoad(...)
 	Works.reset()
@@ -118,10 +123,23 @@ function handlers.Redeploy(player)
 	player:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 2)
 	Match.focusHome(player, 0)
 end
-function handlers.Vote(player, i)
-	if i == 1 or i == 2 or i == 3 then
-		player:SetAttribute("Vote", i)
-	end
+function handlers.Vote(player, what, i)
+	Match.castVote(player, what, i)
+end
+function handlers.Streak(player, id, at)
+	Streaks.call(player, id, at)
+end
+function handlers.Gear(player, key)
+	Profile.gear(player, key)
+end
+function handlers.Loadout(player, raw)
+	Profile.setLoadout(player, raw)
+end
+function handlers.Upgrade(player, id, what)
+	Profile.upgrade(player, id, what)
+end
+function handlers.Prefs(player, raw)
+	Profile.setPrefs(player, raw)
 end
 function handlers.Mode(player, id)
 	Match.chooseMode(player, id)
@@ -152,7 +170,7 @@ handlers.Ram = function(player, parts, crackPart, crack)
 	end
 end
 handlers.Build, handlers.Unbuild, handlers.Hammer = Works.build, Works.unbuild, Works.hammer
-for _, op in { "Launch", "Flares", "Guide", "Reload", "Throw", "Hold" } do
+for _, op in { "Launch", "Flares", "Guide", "Reload", "Throw", "Hold", "Melee", "Emote" } do
 	handlers[op] = function(player, ...)
 		Weapons.action(player, op, ...)
 	end
@@ -195,13 +213,14 @@ RunService.Heartbeat:Connect(function(dt)
 	Bots.step(dt)
 	Weapons.step(dt)
 	Destruction.flush()
+	Guard.step(dt)
 	t10 += dt
 	t20 += dt
 	t1 += dt
 	if t10 >= 0.1 then
 		Vehicles.tick(t10, Builder.world, Builder.world.def.bases)
 		Match.tick(t10)
-		Works.tick()
+		Works.tick(t10)
 		t10 = 0
 	end
 	if t20 >= 1 / Config.NET_HZ then

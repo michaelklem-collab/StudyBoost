@@ -15,6 +15,8 @@ local Damage = require(script.Parent.Damage)
 local Vehicles = require(script.Parent.VehicleService)
 local Weapons = require(script.Parent.WeaponService)
 local Match = require(script.Parent.MatchService)
+local Profile = require(script.Parent.Profile)
+local Turrets = require(script.Parent.Turrets)
 local K = {}
 local built = {} -- list of {piece, b, cf, side, owner, name, crate time}
 K.built = built
@@ -40,6 +42,7 @@ end
 
 function K.reset()
 	table.clear(built)
+	Turrets.reset()
 end
 
 local function whole(e): boolean
@@ -88,6 +91,16 @@ function K.build(player, id, origin, dir, turns)
 	elseif all >= Build.MAX_SIDE then
 		toast(player, "Your team has built enough for now.")
 		return
+	end
+	if p.turret then
+		local mine, theirs = Turrets.count(player, side)
+		if mine >= Build.MAX_GUNS then
+			toast(player, "You have " .. mine .. " turrets standing, that is the most.")
+			return
+		elseif theirs >= Build.MAX_GUNS_SIDE then
+			toast(player, "Your team has enough turrets.")
+			return
+		end
 	end
 	for _, list in Builder.layout.spawns do
 		for class, spots in list do
@@ -138,11 +151,18 @@ function K.build(player, id, origin, dir, turns)
 	b.model:SetAttribute("Base", pos.Y)
 	b.model:SetAttribute("Side", side)
 	b.model:SetAttribute("Owner", player.UserId)
+	Weapons.shield(player)
 	table.insert(built, { piece = p, b = b, cf = cf, side = side, owner = player, at = os.clock(), full = {} })
+	if p.turret then
+		Turrets.add(built[#built])
+	end
+	if not Match.mode.free then
+		Profile.stat(player, "built")
+	end
 	for part in b.floors[1].parts do
 		built[#built].full[part] = Builder.parts[part].hp
 	end
-	Net.Event:FireAllClients("Built", pos + Vector3.new(0, 2, 0), p.id)
+	Net.Event:FireAllClients("Built", pos + Vector3.new(0, 2, 0), p.id, b.model)
 end
 
 local function drop(e)
@@ -212,12 +232,13 @@ function K.hammer(player, origin, dir)
 		Net.Event:FireAllClients("Clang", hit.Position, true)
 		return
 	end
+	Weapons.shield(player)
 	local char = hit.Instance:FindFirstAncestorOfClass("Model")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		local victim = Weapons.soldiers[char] or Players:GetPlayerFromCharacter(char)
 		local team = if (victim ~= nil and typeof(victim) ~= "Instance") then victim.team else victim and victim:GetAttribute("Side")
-		if team ~= side then
+		if team ~= side and not (typeof(victim) == "Instance" and Weapons.shielded(victim)) then
 			Weapons.blame(hum, "Hammer", { player = player, team = side })
 			hum:TakeDamage(WDefs.Hammer.dmg)
 			Net.Event:FireClient(player, "Hit", WDefs.Hammer.dmg, "flesh", hum.Health <= 0)
@@ -225,10 +246,23 @@ function K.hammer(player, origin, dir)
 		end
 		return
 	end
+	local thing = Weapons.byPart[hit.Instance]
+	if thing then
+		if thing.team == side and thing.mend then
+			thing:mend(45)
+		else
+			Weapons.strike(hit.Instance, WDefs.Hammer.dmg * 2, { player = player, team = side }, hit.Position, nil)
+		end
+		Net.Event:FireAllClients("Clang", hit.Position, true)
+		return
+	end
 	local m = Build.of(hit.Instance)
 	if m and m:GetAttribute("Side") == side then
 		for _, e in built do
 			if e.b.model == m then
+				if e.turret then
+					Turrets.refill(e)
+				end
 				for part in e.b.floors[1].parts do
 					local info = Builder.parts[part]
 					info.hp = math.min(e.full[part] or info.hp, info.hp + (e.full[part] or 0) * 0.25)
@@ -288,7 +322,11 @@ function K.second(dt: number)
 	local lost = false
 	for i = #built, 1, -1 do
 		local e = built[i]
-		if not whole(e) then
+		if e.broken and e.b.model.Parent then
+			table.remove(built, i)
+			Destruction.collapse(e.b, 1)
+			lost = true
+		elseif not whole(e) then
 			table.remove(built, i)
 			e.b.model:Destroy()
 			lost = true
@@ -312,7 +350,8 @@ function K.second(dt: number)
 end
 
 -- mines and wire, ten times a second
-function K.tick()
+function K.tick(dt: number)
+	Turrets.tick(dt)
 	for i = #built, 1, -1 do
 		local e = built[i]
 		if e.piece.id == "Mine" and os.clock() - e.at > 2 then

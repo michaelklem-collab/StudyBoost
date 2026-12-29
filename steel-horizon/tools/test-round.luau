@@ -109,17 +109,27 @@ end
 until_("vote opens", 40, function()
 	return match:GetAttribute("Phase") == "Vote"
 end)
-print("      options", match:GetAttribute("Option1"), match:GetAttribute("Option2"), match:GetAttribute("Option3"))
-local want = match:GetAttribute("Option2")
-Action:FireServer("Vote", 2)
+for i = 1, 4 do
+	print("      options", match:GetAttribute("ModeOption" .. i), match:GetAttribute("MapOption" .. i))
+end
+local want = match:GetAttribute("ModeOption2") .. "|" .. match:GetAttribute("MapOption3")
+Action:FireServer("Vote", "Mode", 9)
+Action:FireServer("Vote", "Lunch", 1)
+Action:FireServer("Vote", "Mode", 0 / 0)
+Action:FireServer("Vote", "Mode", 2)
+Action:FireServer("Vote", "Map", 3)
 until_("vote counted", 3, function()
-	return match:GetAttribute("Votes2") == 1
+	return match:GetAttribute("ModeVotes2") == 1 and match:GetAttribute("MapVotes3") == 1
 end)
 until_("next battle is live", 90, function()
 	return match:GetAttribute("Phase") == "Live"
 end)
 local got = match:GetAttribute("Mode") .. "|" .. match:GetAttribute("Map")
 print("      wanted", want, "got", got)
+if want ~= got then
+	print("FAIL  the vote was not followed")
+	bad += 1
+end
 local classes = server.require("src/shared/Defs/Modes")[match:GetAttribute("Mode")].classes
 local ride = if table.find(classes, "tank") then "T-14" elseif table.find(classes, "jet") then "MiG-29" else "BMP-2"
 Action:FireServer("Spawn", ride)

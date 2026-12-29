@@ -5,11 +5,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
+local Config = require(Shared.Config)
+local Gear = require(Shared.Defs.Gear)
 local Weapons = require(script.Parent.WeaponService)
+local Profile = require(script.Parent.Profile)
 local I = {}
 I.onDied = nil -- (player, humanoid)
-
-local UNIFORM = { Volk = { Color3.fromRGB(118, 134, 72), Color3.fromRGB(80, 90, 54) }, Sokol = { Color3.fromRGB(196, 170, 112), Color3.fromRGB(96, 104, 116) } }
 
 function I.ragdoll(char)
 	local hum = char:FindFirstChildOfClass("Humanoid")
@@ -35,8 +36,10 @@ function I.ragdoll(char)
 	end
 end
 
-function I.dress(char, team: string)
-	local u = UNIFORM[team] or UNIFORM.Volk
+-- look: a loadout (Defs/Gear) with outfit and hat
+function I.dress(char, team: string, look)
+	local suit = Gear.ITEMS["outfit:" .. (look and look.outfit or "field")]
+	local shirt = suit.shirt[team] or suit.shirt.Volk
 	for _, c in char:GetChildren() do
 		if c:IsA("Accessory") or c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") then
 			c:Destroy()
@@ -45,7 +48,7 @@ function I.dress(char, team: string)
 			local head = c.Name == "Head"
 			local boots = string.find(c.Name, "Foot") or string.find(c.Name, "Hand")
 			if not head then
-				c.Color = if boots then Color3.fromRGB(34, 32, 30) elseif string.find(c.Name, "Leg") then u[1]:Lerp(Color3.new(), 0.12) else u[1]
+				c.Color = if boots then suit.boots elseif string.find(c.Name, "Leg") then shirt:Lerp(Color3.new(), 0.12) else shirt
 				c.Material = Enum.Material.SmoothPlastic
 			end
 		end
@@ -58,6 +61,7 @@ function I.dress(char, team: string)
 			s.Value = v
 		end
 	end
+	char:SetAttribute("Hat", look and look.hat or "helmet")
 	char:SetAttribute("Side", team) -- clients add helmet, vest and rifle meshes
 end
 
@@ -83,7 +87,8 @@ function I.spawn(player: Player, cf: CFrame, opts)
 	hum.JumpPower = 42
 	hum.UseJumpPower = true
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	I.dress(char, player:GetAttribute("Side") :: any)
+	I.dress(char, player:GetAttribute("Side") :: any, Profile.loadoutOf(player))
+	Weapons.shield(player, if opts.near then nil else Config.SHIELD)
 	char:PivotTo(cf + Vector3.new(0, 3.4, 0))
 	if opts.velocity then
 		root.AssemblyLinearVelocity = opts.velocity

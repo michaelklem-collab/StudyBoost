@@ -1,5 +1,5 @@
 --!nonstrict
--- The seven theatres. Everything is authored on a 5120 x 5120 stud field with
+-- The nine theatres. Everything is authored on a 5120 x 5120 stud field with
 -- RED (key Volk) based at +Z and BLUE (key Sokol) at -Z. World.luau turns this into terrain.
 -- pads: {x, z, halfX, halfZ, y, blend}; zones: capture points; towns/bases: structure clusters
 local M = {}
@@ -61,7 +61,21 @@ M.Coast = {
 	forest = 0.4, trees = { "spruce", "birch" },
 	sky = { clock = 6.55, clouds = 0.5, density = 0.55, haze = 1.5, tint = { 255, 216, 196 } }, weather = { "clear", "rain", "storm", "fog" },
 }
-M.ORDER = { "Countryside", "Siberia", "City", "Mountains", "Airbase", "Desert", "Coast" }
+M.Forest = {
+	name = "Chernyy Bor", sub = "Deep forest with a logging town", biome = "temperate", seed = 131, amp = 110, freq = 1 / 1300, detail = 12, sea = -44, lake = { x = -1420, z = 80, r = 190 },
+	bases = bases(34, 34, -220, 220),
+	zones = { { id = "A", name = "Sawmill", x = -900, z = 580, kind = "factory", size = 270 }, { id = "B", name = "Lesnoye", x = 900, z = 640, kind = "village", size = 320 }, { id = "C", name = "Old Fort", x = 0, z = 0, kind = "garrison", size = 340 }, { id = "D", name = "Ranger Station", x = -960, z = -620, kind = "outpost", size = 240 }, { id = "E", name = "Listening Post", x = 920, z = -600, kind = "radar", size = 220 } },
+	forest = 1, trees = { "spruce", "oak", "spruce", "birch" },
+	sky = { clock = 10.4, clouds = 0.45, density = 0.6, haze = 1.8, tint = { 236, 246, 226 } }, weather = { "clear", "fog", "rain", "clear" },
+}
+M.Industrial = {
+	name = "Stalnoy Kombinat", sub = "Steelworks and refinery", biome = "steppe", seed = 149, amp = 44, freq = 1 / 2000, detail = 5, sea = -90, urban = true,
+	bases = bases(14, 14, 160, -160),
+	zones = { { id = "A", name = "Blast Furnace", x = -980, z = 620, kind = "powerplant", size = 340, y = 14 }, { id = "B", name = "Refinery", x = 860, z = 660, kind = "depot", size = 280, y = 14 }, { id = "C", name = "Rolling Mill", x = 0, z = 0, kind = "factory", size = 360, y = 14 }, { id = "D", name = "Workers' Town", x = -760, z = -720, kind = "city", size = 560, y = 14 }, { id = "E", name = "Wagon Sheds", x = 980, z = -640, kind = "hangars", size = 320, y = 14 } },
+	forest = 0.14, trees = { "birch", "oak" },
+	sky = { clock = 16.7, clouds = 0.62, density = 0.62, haze = 2.3, tint = { 250, 226, 200 } }, weather = { "clear", "fog", "storm", "rain" },
+}
+M.ORDER = { "Countryside", "Siberia", "City", "Mountains", "Airbase", "Desert", "Coast", "Forest", "Industrial" }
 for _, id in M.ORDER do
 	M[id].id = id
 end

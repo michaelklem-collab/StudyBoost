@@ -19,6 +19,8 @@ local Config = {
 		Volk = { name = "RED", color = Color3.fromRGB(224, 62, 52), paint = { 176, 32, 30 } },
 		Sokol = { name = "BLUE", color = Color3.fromRGB(62, 138, 240), paint = { 36, 84, 168 } },
 	},
+	TEAM_SIZE = 15, -- players a side, never more (set the server size to 30 on Roblox)
+	SHIELD = 4, -- seconds a fresh soldier cannot be hurt; firing ends it
 	RESPAWN = 6,
 	-- Roblox usernames (small letters) that may use every vehicle and soldier for free.
 	-- Everybody else plays for them or buys them, whoever made the game included.

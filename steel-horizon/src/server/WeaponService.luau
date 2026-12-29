@@ -5,13 +5,15 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local Weapons = require(Shared.Defs.Weapons)
+local Weapons = require(Shared.Defs.Weapons) :: any
 local Kits = require(Shared.Defs.Kits)
+local Gear = require(Shared.Defs.Gear)
 local Net = require(Shared.Net)
 local Vehicles = require(script.Parent.VehicleService)
 local Destruction = require(script.Parent.Destruction)
 local Damage = require(script.Parent.Damage)
 local Builder = require(script.Parent.MapBuilder)
+local Profile = require(script.Parent.Profile)
 local W = {}
 
 local bullets, missiles, decoys = {}, {}, {}
@@ -34,8 +36,49 @@ local function killerOf(rec, player)
 	return { id = rec and rec.id, player = player, team = if rec then rec.team else player and player:GetAttribute("Side"), bot = rec and rec.bot }
 end
 
+W.hurt = setmetatable({}, { __mode = "k" }) :: any -- [humanoid] = {[player] = when}
+
+-- Things that belong to a side and can be shot at but are neither people, vehicles nor
+-- buildings: generators, a gunship. {team, part, reach, hit(self, damage, killer, pos, weapon)}
+W.things = {}
+W.byPart = {}
+function W.thing(t, parts)
+	W.things[t] = true
+	for _, p in parts do
+		W.byPart[p] = t
+	end
+	t.parts = parts
+	return t
+end
+function W.forget(t)
+	W.things[t] = nil
+	for _, p in t.parts do
+		W.byPart[p] = nil
+	end
+end
+-- returns true if the part belonged to such a thing, whoever owns it
+function W.strike(part, damage: number, killer, pos: Vector3, w): boolean
+	local t = W.byPart[part]
+	if not t then
+		return false
+	end
+	if killer and killer.team ~= t.team then
+		local dealt = t:hit(damage, killer, pos, w)
+		if killer.player and dealt and dealt > 0 then
+			Net.Event:FireClient(killer.player, "Hit", dealt, nil, t.dead)
+		end
+	end
+	return true
+end
+
 -- writes down who is hurting this man, for the kill feed
-local function blame(hum, weapon: string, killer)
+local function blame(hum, weapon: string, killer, head: boolean?)
+	hum:SetAttribute("Head", head or nil)
+	hum:SetAttribute("Support", killer and killer.support or nil)
+	if killer and killer.player then -- for the assist
+		W.hurt[hum] = W.hurt[hum] or {}
+		W.hurt[hum][killer.player] = os.clock()
+	end
 	hum:SetAttribute("Weapon", weapon)
 	hum:SetAttribute("Killer", killer and killer.player and killer.player.Name or nil)
 	hum:SetAttribute("KillerBot", killer and killer.bot or nil)
@@ -66,6 +109,9 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 		local root = char and char.PrimaryPart
 		if hum and root and hum.Health > 0 then
 			local dist = (root.Position - pos).Magnitude
+			if player and W.shielded(player) then
+				return
+			end
 			if dist < radius * 1.25 and not (killer and killer.team == side and (player == nil or killer.player ~= player)) then
 				blame(hum, weapon, killer)
 				hum:TakeDamage(power * (1 - dist / (radius * 1.25)) * 1.1)
@@ -77,6 +123,12 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 	end
 	for char, bot in table.clone(W.soldiers) do
 		person(char, bot.team, nil)
+	end
+	for t in table.clone(W.things) do
+		local dist = (t.part.Position - pos).Magnitude - t.reach
+		if dist < radius and killer and killer.team ~= t.team then
+			W.strike(t.part, power * (1 - math.clamp(dist / radius, 0, 1)) * (if weapon == "Satchel charge" then 2.4 else 1), killer, pos, nil)
+		end
 	end
 	Destruction.blast(pos, radius, power)
 end
@@ -118,9 +170,14 @@ local function resolve(p, hit, vel)
 		if hum then
 			local victim = W.soldiers[char] or Players:GetPlayerFromCharacter(char)
 			local side = if (victim ~= nil and typeof(victim) ~= "Instance") then victim.team else victim and victim:GetAttribute("Side")
-			if not victim or side ~= p.killer.team then
-				blame(hum, w.name, p.killer)
-				hum:TakeDamage(w.dmg * (if part.Name == "Head" then 3 else 1.2))
+			if typeof(victim) == "Instance" and W.shielded(victim) then
+				if p.killer.player then
+					Net.Event:FireClient(p.killer.player, "Hit", 0, "shield", false)
+				end
+			elseif not victim or side ~= p.killer.team then
+				local head = part.Name == "Head"
+				blame(hum, w.name, p.killer, head)
+				hum:TakeDamage(w.dmg * (if head then 3 else 1.2))
 				if p.killer.player then
 					Net.Event:FireClient(p.killer.player, "Hit", w.dmg, "flesh", hum.Health <= 0)
 				end
@@ -129,7 +186,7 @@ local function resolve(p, hit, vel)
 		else
 			local mat = hit.Material.Name
 			table.insert(impacts, { hit.Position, hit.Normal, if mat == "Water" then "water" elseif part:IsA("Terrain") then "dirt" else (if part.Material == Enum.Material.Glass then "glass" else "concrete"), w.size or 0.3 })
-			if not part:IsA("Terrain") then
+			if not part:IsA("Terrain") and not W.strike(part, w.dmg, p.killer, hit.Position, w) then
 				Destruction.hit(part, w.dmg * (if w.pen > 200 then 2.2 else 1), dir * 14, hit.Position)
 			end
 		end
@@ -141,25 +198,28 @@ local function resolve(p, hit, vel)
 	end
 end
 
-function W.shoot(rec, player, w, origin, dir, inherit)
+-- killer: who gets the credit, if that is not the one who fires (sentry guns, air support)
+-- shown: the client of the one who fires does not draw this round by itself
+function W.shoot(rec, player, w, origin, dir, inherit, killer, shown)
 	if rec then
 		rec.fired = true -- ends spawn protection
 	end
 	local spread = w.spread or 0
 	local d = (dir + Vector3.new((math.random() - 0.5), (math.random() - 0.5), (math.random() - 0.5)) * spread * 2).Unit
 	local vel = d * w.speed + (inherit or Vector3.zero)
-	table.insert(bullets, { pos = origin, from = origin, vel = vel, w = w, t = 0, life = w.range / math.max(w.speed, 200) * 1.2 + (if w.accel then 1 else 0), killer = killerOf(rec, player), filter = filterFor(rec, player), g = (w.gravity or 0.55) * 32 })
-	table.insert(shots, { Weapons.INDEX[w.id], if rec then rec.id else 0, origin, vel, player and player.UserId or 0 })
+	table.insert(bullets, { pos = origin, from = origin, vel = vel, w = w, t = 0, life = w.range / math.max(w.speed, 200) * 1.2 + (if w.accel then 1 else 0), killer = killer or killerOf(rec, player), filter = filterFor(rec, player), g = (w.gravity or 0.55) * 32 })
+	-- a suppressed weapon is announced by a negative number
+	table.insert(shots, { Weapons.INDEX[w.id] * (if w.quiet then -1 else 1), if rec then rec.id else 0, origin, vel, if shown or not player then 0 else player.UserId or 0 })
 end
 
-function W.launch(rec, player, w, origin, dir, inherit, target, point)
+function W.launch(rec, player, w, origin, dir, inherit, target, point, killer)
 	if rec then
 		rec.fired = true
 	end
 	missileId = missileId % 65000 + 1
 	local m = {
 		id = missileId, pos = origin, dir = dir, vel = inherit + (if w.mount == "drop" then Vector3.new(0, -8, 0) else dir * w.speed), w = w, t = 0, target = target, point = point,
-		killer = killerOf(rec, player), filter = filterFor(rec, player), rec = rec, player = if (player ~= nil and typeof(player) ~= "Instance") then nil else player, from = origin,
+		killer = killer or killerOf(rec, player), filter = filterFor(rec, player), rec = rec, player = if (player ~= nil and typeof(player) ~= "Instance") then nil else player, from = origin,
 	}
 	if w.torpedo then -- leaves along the tube, then turns on to the ordered course
 		m.course = Vector3.new(dir.X, 0, dir.Z).Unit
@@ -253,7 +313,7 @@ function W.request(rec, player, slot, origin, dir, targetId, point)
 	end
 	dir = dir.Unit
 	local now = os.clock()
-	local gap = 60 / w.rpm
+	local gap = 60 / w.rpm * (rec.d.haste or 1)
 	if rec.ammo[slot] <= 0 or now < rec.cool[slot] - gap * 0.4 or not Damage.canFire(rec, w) then
 		return
 	end
@@ -445,7 +505,7 @@ local function stepMissiles(dt)
 				if m.player then
 					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead or rec.down)
 				end
-			else
+			elseif not W.strike(hit.Instance, w.dmg, m.killer, hit.Position, w) then
 				Destruction.hit(hit.Instance, w.dmg, m.dir * 20, hit.Position)
 			end
 			endMissile(m, hit.Position, hit.Normal, rec)
@@ -518,6 +578,8 @@ end
 
 function W.clear()
 	table.clear(W.soldiers)
+	table.clear(W.things)
+	table.clear(W.byPart)
 	table.clear(bullets)
 	table.clear(missiles)
 	table.clear(decoys)
@@ -535,21 +597,56 @@ function W.threatsTo(rec)
 end
 
 -- soldiers ------------------------------------------------------------------------------------
--- kit: what this player carries (Defs/Kits); every count lives here and is only shown to the client
+-- What this player carries: a kit (Defs/Kits), or the loadout from the armoury. Every count lives
+-- here and is only shown to the client; so are the attachments, which change the numbers.
 function W.arm(player, kitId: string?)
-	local kit = Kits[kitId or player:GetAttribute("Kit") or Kits.DEFAULT] or Kits[Kits.DEFAULT]
-	local s = { kit = kit, mag = {}, reserve = {}, cool = {}, ready = {}, frags = kit.frags, smokes = kit.smokes, threw = 0 }
+	local kit = Kits[kitId or player:GetAttribute("Kit") or Kits.DEFAULT]
+	if type(kit) ~= "table" or not kit.arms then
+		kit = Kits[Kits.DEFAULT]
+	end
+	W.disarm(player)
+	local own = Profile.loadoutOf(player)
+	local arms, packed = {}, {}
+	local s = { kit = kit, w = {}, held = {}, mag = {}, reserve = {}, cool = {}, ready = {}, frags = kit.frags, smokes = kit.smokes, threw = 0, boom = "Frag", melee = own.melee, charges = {}, struck = 0 }
+	if kit.custom then
+		arms = { own.primary, own.launcher, own.sidearm }
+		s.boom = own.explosive
+		s.frags = Gear.COUNT[s.boom]
+	else
+		arms = kit.arms
+	end
+	s.most = s.frags
 	for i = 1, 3 do
-		local w = Weapons[kit.arms[i] or ""]
+		local id = arms[i]
+		local mods = if kit.custom and id then own.mods[id] else nil
+		local w = if id then Gear.tune(id, mods) else nil
+		s.w[i] = w
 		s.mag[i], s.reserve[i], s.cool[i], s.ready[i] = if w then w.mag else 0, if w then w.reserve else 0, 0, 0
+		if w then
+			s.held[i] = Gear.pack(id, mods, own.skins[id])
+			table.insert(packed, s.held[i])
+		end
 		player:SetAttribute("Mag" .. i, s.mag[i])
 		player:SetAttribute("Reserve" .. i, s.reserve[i])
 	end
+	s.held[5] = Gear.pack(s.melee, nil, own.skins[s.melee])
+	player:SetAttribute("Arms", table.concat(packed, ";"))
+	player:SetAttribute("Boom", s.boom)
+	player:SetAttribute("Melee", s.held[5])
+	player:SetAttribute("Charges", 0)
 	player:SetAttribute("Frags", s.frags)
 	player:SetAttribute("Smokes", s.smokes)
 	player:SetAttribute("Kit", kit.id)
 	player:SetAttribute("Supplies", kit.supplies) -- for the hammer (Works)
 	infantry[player] = s
+end
+-- charges that were never set off go with their owner
+function W.disarm(player)
+	local s = infantry[player]
+	for _, c in if s then s.charges else {} do
+		c:Destroy()
+	end
+	infantry[player] = nil
 end
 
 -- a hand of ammunition from a supply crate
@@ -558,8 +655,7 @@ function W.resupply(player)
 	if not s then
 		return
 	end
-	for i, id in s.kit.arms do
-		local w = Weapons[id]
+	for i, w in s.w do
 		local n = math.min(w.reserve, s.reserve[i] + math.max(1, math.floor(w.reserve / 5)))
 		if n ~= s.reserve[i] then
 			s.reserve[i] = n
@@ -569,14 +665,14 @@ function W.resupply(player)
 			end
 		end
 	end
-	s.frags, s.smokes = math.min(s.kit.frags, s.frags + 1), math.min(s.kit.smokes, s.smokes + 1)
+	s.frags, s.smokes = math.min(s.most, s.frags + 1), math.min(s.kit.smokes, s.smokes + 1)
 	player:SetAttribute("Frags", s.frags)
 	player:SetAttribute("Smokes", s.smokes)
 end
 
 function W.reload(player, slot)
 	local s = infantry[player]
-	local w = s and Weapons[s.kit.arms[slot] or ""]
+	local w = s and s.w[slot]
 	if not w or s.reserve[slot] <= 0 or s.mag[slot] >= w.mag or s.ready[slot] > os.clock() then
 		return
 	end
@@ -606,9 +702,17 @@ end
 
 W.soldier = soldier
 
+-- Fresh soldiers cannot be hurt for a moment, unless they attack first (Config.SHIELD).
+function W.shield(player, seconds: number?)
+	player:SetAttribute("Shield", if seconds then workspace:GetServerTimeNow() + seconds else nil)
+end
+function W.shielded(player): boolean
+	return (player:GetAttribute("Shield") or 0) > workspace:GetServerTimeNow()
+end
+
 function W.infantryFire(player, slot, origin, dir, targetId)
 	local s = soldier(player, origin, dir)
-	local w = s and Weapons[s.kit.arms[slot] or ""]
+	local w = s and s.w[slot]
 	if not s or not w then
 		return
 	end
@@ -625,6 +729,7 @@ function W.infantryFire(player, slot, origin, dir, targetId)
 			return
 		end
 	end
+	W.shield(player)
 	s.cool[slot] = math.max(now, s.cool[slot]) + gap
 	s.mag[slot] -= 1
 	player:SetAttribute("Mag" .. slot, s.mag[slot])
@@ -646,27 +751,15 @@ end
 
 -- grenades are real bodies: thrown, bounced and rolled by the physics engine until the fuse ends
 local thrown = 0
-function W.throw(player, kind, origin, dir)
-	local w = if kind == "Frag" or kind == "Smoke" then Weapons[kind] else nil
-	local s, char, head = soldier(player, origin, dir)
-	local now = os.clock()
-	local count = if kind == "Frag" then "frags" else "smokes"
-	if not w or not s or s[count] <= 0 or now - s.threw < 0.8 or thrown >= 40 then
-		return
-	end
-	s.threw = now
-	s[count] -= 1
-	player:SetAttribute(if kind == "Frag" then "Frags" else "Smokes", s[count])
-	dir = dir.Unit
+local function lob(char, from: Vector3, dir: Vector3, w, size: Vector3, color: Color3, shape)
 	-- never through a wall the thrower is leaning on
-	local from = head.Position
 	rp.FilterDescendantsInstances = { char }
 	local wall = workspace:Raycast(from, dir * 3.4, rp)
 	local p = Instance.new("Part")
 	p.Name = "Grenade"
-	p.Shape = Enum.PartType.Ball
-	p.Size = Vector3.one * 0.55
-	p.Color = if kind == "Frag" then Color3.fromRGB(62, 74, 48) else Color3.fromRGB(150, 156, 158)
+	p.Shape = shape
+	p.Size = size
+	p.Color = color
 	p.Material = Enum.Material.Metal
 	p.CustomPhysicalProperties = PhysicalProperties.new(4, 0.6, 0.34, 1, 1)
 	p.CollisionGroup = "Grenade"
@@ -675,8 +768,44 @@ function W.throw(player, kind, origin, dir)
 	p.AssemblyAngularVelocity = Vector3.new(math.random(-14, 14), math.random(-14, 14), math.random(-14, 14))
 	p.Parent = workspace
 	pcall(p.SetNetworkOwner, p, nil)
-	thrown += 1
+	return p
+end
+
+-- kind: "Frag" = whatever explosive the loadout holds, "Smoke"
+function W.throw(player, kind, origin, dir)
+	local s, char, head = soldier(player, origin, dir)
+	local now = os.clock()
+	if not s or (kind ~= "Frag" and kind ~= "Smoke") or now - s.threw < 0.8 or thrown >= 40 then
+		return
+	end
+	local count = if kind == "Frag" then "frags" else "smokes"
+	if kind == "Frag" and s.boom == "Satchel" and #s.charges > 0 then
+		s.threw = now
+		W.detonate(player)
+		return
+	end
+	if s[count] <= 0 then
+		return
+	end
+	W.shield(player)
+	s.threw = now
+	s[count] -= 1
+	player:SetAttribute(if kind == "Frag" then "Frags" else "Smokes", s[count])
+	dir = dir.Unit
 	local killer = killerOf(nil, player)
+	if kind == "Frag" and s.boom == "Impact" then
+		local from = head.Position
+		rp.FilterDescendantsInstances = { char }
+		local wall = workspace:Raycast(from, dir * 3, rp)
+		W.shoot(nil, player, Weapons.Impact, if wall then from else from + dir * 2, (dir + Vector3.new(0, 0.12, 0)).Unit, Vector3.zero, nil, true)
+		return
+	elseif kind == "Frag" and s.boom == "Satchel" then
+		W.place(player, s, char, head, dir)
+		return
+	end
+	local w = Weapons[kind]
+	local p = lob(char, head.Position, dir, w, Vector3.one * 0.55, if kind == "Frag" then Color3.fromRGB(62, 74, 48) else Color3.fromRGB(150, 156, 158), Enum.PartType.Ball)
+	thrown += 1
 	task.delay(w.fuse, function()
 		thrown -= 1
 		if not p.Parent then
@@ -693,13 +822,166 @@ function W.throw(player, kind, origin, dir)
 	end)
 end
 
+-- a satchel charge sticks to what is in front of the soldier: a wall, the ground, a tank
+function W.place(player, s, char, head, dir: Vector3)
+	rp.FilterDescendantsInstances = { char }
+	local from = head.Position
+	local hit = workspace:Raycast(from, dir * 9, rp) or workspace:Raycast(from + dir * 5, Vector3.new(0, -12, 0), rp)
+	local at, up = from + dir * 4 - Vector3.new(0, 4, 0), Vector3.yAxis
+	if hit then
+		at, up = hit.Position + hit.Normal * 0.4, hit.Normal
+	end
+	local p = Instance.new("Part")
+	p.Name = "Satchel"
+	p.Size = Vector3.new(1.7, 0.8, 1.3)
+	p.Color, p.Material = Color3.fromRGB(150, 132, 84), Enum.Material.Fabric
+	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+	p.CFrame = CFrame.lookAt(at, at + up) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local rec = hit and Vehicles.fromPart(hit.Instance)
+	if rec then
+		local j = Instance.new("WeldConstraint")
+		j.Part0, j.Part1 = rec.root, p
+		j.Parent = p
+	else
+		p.Anchored = true
+	end
+	local light = Instance.new("Part")
+	light.Name = "Light"
+	light.Size, light.Color, light.Material = Vector3.new(0.3, 0.3, 0.3), Color3.fromRGB(255, 60, 50), Enum.Material.Neon
+	light.CanCollide, light.CanQuery, light.CanTouch, light.Massless, light.Anchored = false, false, false, true, p.Anchored
+	light.CFrame = p.CFrame * CFrame.new(0, 0.5, 0)
+	if rec then
+		local j = Instance.new("WeldConstraint")
+		j.Part0, j.Part1 = p, light
+		j.Parent = light
+	end
+	light.Parent = p
+	p.Parent = workspace
+	table.insert(s.charges, p)
+	player:SetAttribute("Charges", #s.charges)
+	Net.Event:FireAllClients("Clang", at, false)
+end
+function W.detonate(player)
+	local s = infantry[player]
+	if not s then
+		return
+	end
+	local list = s.charges
+	s.charges = {}
+	player:SetAttribute("Charges", 0)
+	for i, p in list do
+		task.delay((i - 1) * 0.15, function()
+			if p.Parent then
+				local pos = p.Position
+				p:Destroy()
+				if player.Parent then
+					explode(pos, Weapons.Satchel, killerOf(nil, player), Vector3.yAxis)
+				end
+			end
+		end)
+	end
+end
+
+-- cold steel: whoever stands within reach in front. From behind it is over at once.
+local reach = OverlapParams.new()
+reach.FilterType = Enum.RaycastFilterType.Exclude
+function W.melee(player, origin, dir)
+	local s, char, head = soldier(player, origin, dir)
+	if not s then
+		return
+	end
+	local w = Weapons[s.melee]
+	local now = os.clock()
+	if now - s.struck < w.swing * 0.9 then
+		return
+	end
+	s.struck = now
+	W.shield(player)
+	dir = dir.Unit
+	Net.Event:FireAllClients("Swing", player.UserId)
+	local side, from = player:GetAttribute("Side"), head.Position
+	local best, dist, his
+	local function man(c, team, who)
+		local root, hum = c and c.PrimaryPart, c and c:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 or team == side or team == nil then
+			return
+		end
+		local to = root.Position + Vector3.new(0, 0.8, 0) - from
+		if to.Magnitude < (dist or w.range) and (to.Magnitude < 3 or to.Unit:Dot(dir) > 0.62) then
+			best, dist, his = c, to.Magnitude, who
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		if p ~= player and not Vehicles.byPlayer[p] then
+			man(p.Character, p:GetAttribute("Side"), p)
+		end
+	end
+	for c, bot in W.soldiers do
+		man(c, bot.team, bot)
+	end
+	rp.FilterDescendantsInstances = { char, best }
+	if best then
+		local root = best.PrimaryPart
+		if workspace:Raycast(from, root.Position - from, rp) == nil then -- no stabbing through walls
+			if typeof(his) == "Instance" and W.shielded(his) then
+				return
+			end
+			local behind = root.CFrame.LookVector:Dot(dir) > 0.35
+			local hum = best:FindFirstChildOfClass("Humanoid")
+			local dmg = w.dmg * (if behind then 2 else 1)
+			blame(hum, w.name, killerOf(nil, player))
+			hum:TakeDamage(dmg)
+			Net.Event:FireClient(player, "Hit", dmg, "flesh", hum.Health <= 0)
+			table.insert(impacts, { root.Position, -dir, "flesh", 0.3 })
+			return
+		end
+	end
+	rp.FilterDescendantsInstances = { char }
+	local hit = workspace:Raycast(from, dir * w.range, rp)
+	if hit then
+		local rec = Vehicles.fromPart(hit.Instance)
+		if rec then
+			if rec.team ~= side then
+				Vehicles.damage(rec, w.dmg * 0.15, { pos = hit.Position, dir = dir, pen = w.pen, killer = killerOf(nil, player), weapon = w.name })
+			end
+		elseif not W.strike(hit.Instance, w.dmg, killerOf(nil, player), hit.Position, w) then
+			Destruction.hit(hit.Instance, w.dmg * 0.6, dir * 10, hit.Position)
+		end
+		Net.Event:FireAllClients("Clang", hit.Position, rec ~= nil)
+	end
+end
+
 -- which weapon is in his hands, so that everybody else sees it too
 function W.holding(player, slot)
 	local s = infantry[player]
 	local char = player.Character
-	if s and char and type(slot) == "number" and (slot == 4 or s.kit.arms[slot]) then
-		char:SetAttribute("Held", if slot == 4 then "Hammer" else s.kit.arms[slot])
+	if s and char and type(slot) == "number" and (slot == 4 or (slot <= 3 and s.held[slot])) then
+		char:SetAttribute("Held", if slot == 4 then "Hammer" else s.held[slot])
 	end
+end
+
+-- a gesture: everybody sees it, and it ends when he moves or fights
+function W.emote(player, id)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	elseif id == nil then
+		char:SetAttribute("Emote", nil)
+		return
+	end
+	local it = type(id) == "string" and Gear.ITEMS["emote:" .. id]
+	if not it or hum.Health <= 0 or Vehicles.byPlayer[player] or not Profile.has(player, it.key) or os.clock() - (char:GetAttribute("EmoteAt") or 0) < 0.6 then
+		return
+	end
+	local at = os.clock()
+	char:SetAttribute("EmoteAt", at)
+	char:SetAttribute("Emote", id)
+	task.delay(it.time, function()
+		if char.Parent and char:GetAttribute("EmoteAt") == at then
+			char:SetAttribute("Emote", nil)
+		end
+	end)
 end
 
 Net.Fire.OnServerEvent:Connect(function(player, slot, origin, dir)
@@ -728,6 +1010,10 @@ function W.action(player, op, ...)
 		W.throw(player, ...)
 	elseif op == "Hold" then
 		W.holding(player, (...))
+	elseif op == "Melee" then
+		W.melee(player, ...)
+	elseif op == "Emote" then
+		W.emote(player, (...))
 	elseif op == "Launch" and not rec then
 		local slot, origin, dir, target = ...
 		if type(slot) == "number" then
@@ -759,9 +1045,7 @@ function W.aimMissiles(rec, origin, dir)
 	end
 end
 
-Players.PlayerRemoving:Connect(function(p)
-	infantry[p] = nil
-end)
+Players.PlayerRemoving:Connect(W.disarm)
 
 Destruction.onFuel = function(pos)
 	Net.Event:FireAllClients("Explosion", pos, 46, "ground", "fuel")

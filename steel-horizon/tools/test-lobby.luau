@@ -5,6 +5,7 @@ local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")
 function Builder.terrain() end
 local Shop = server.require("src/shared/Defs/Shop")
+local Progress = server.require("src/shared/Defs/Progress")
 -- the owner has created products on the website, not very tidily; the two passes are real passes
 E.game._p.GameId = 4242
 E.products = {
@@ -236,11 +237,17 @@ for _, junk in { "nope", "ORDER", 5, {}, "id" } do
 end
 check("junk purchases do nothing", data.credits == Shop.START and next(data.owned) == nil)
 Match.award(b, 1500, "test")
-check("score turns into credits", data.credits == Shop.START + 1500, data.credits)
+local paid = 0 -- fifteen hundred points are experience as well: two levels, each with its own pay
+for l = 2, (Progress.at(data.xp)) do
+	paid += Progress.reward(l)
+end
+check("score turns into credits", data.credits == Shop.START + 1500 + paid and data.xp == 1500, data.credits)
+check("and into levels", b:GetAttribute("Level") == nil or Progress.at(data.xp) == 3, data.xp)
+local rich = data.credits
 op(b, "Buy", "MiG-21bis")
-check("buying with credits", data.owned["MiG-21bis"] == true and data.credits == Shop.START + 1500 - Shop.price(Defs["MiG-21bis"]))
+check("buying with credits", data.owned["MiG-21bis"] == true and data.credits == rich - Shop.price(Defs["MiG-21bis"]))
 op(b, "Buy", "MiG-21bis")
-check("never charged twice", data.credits == Shop.START + 1500 - Shop.price(Defs["MiG-21bis"]))
+check("never charged twice", data.credits == rich - Shop.price(Defs["MiG-21bis"]))
 op(b, "Spawn", "MiG-21bis")
 run(0.5)
 for _, r in Vehicles.list do
@@ -308,7 +315,7 @@ check("voucher unlocks for free", data.owned["F-15C"] == true and data.credits =
 Market.PromptGamePassPurchaseFinished:Fire(b, 3001, true)
 Match.award(b, 100, "test")
 run(0.1)
-check("VIP pays double", data.credits == c1 + 200, data.credits - c1)
+check("VIP pays double, levels a little more", data.credits == c1 + math.floor(200 * Progress.multiplier((Progress.at(data.xp))) + 1e-6), data.credits - c1)
 Market.PromptGamePassPurchaseFinished:Fire(b, 3002, false)
 run(0.1)
 check("cancelled pass gives nothing", not Profile.owns(b, "Su-57"))
