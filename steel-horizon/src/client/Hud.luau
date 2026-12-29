@@ -1532,7 +1532,7 @@ function H.update(dt: number, mode: string)
 				G:text(W / 2, HH * 0.3 - 6, how[if v.d.air then 1 elseif v.d.boat then 3 else 2] or how[1], 22, RED, 0.5, Canvas.BOLD)
 				G:text(W / 2, HH * 0.3 + 22, "[" .. (if Settings.touch then "EXIT" else Controls.LABEL.Exit) .. "]  CONTINUE", 13, BONE, 0.5)
 			else
-				G:text(W / 2, HH - 40, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Enter, Controls.LABEL.Seat), 14, BONE, 0.5)
+				G:text(W / 2, HH - 40, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, if Settings.touch then "EXIT" else Controls.LABEL.Enter, if Settings.touch then "DRIVE" else Controls.LABEL.Seat), 14, BONE, 0.5)
 				modules(W / 2, HH - 130, v, BONE)
 			end
 		elseif mode == "foot" and H.soldier then

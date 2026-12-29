@@ -397,6 +397,33 @@ elseif part == "battle" then
 		end
 		check("its head turns", (head.CFrame.LookVector - before.LookVector).Magnitude > 0.05)
 	end
+	-- a friend's jeep: first beside him, then at the wheel
+	local Vehicles = server.require("src/server/VehicleService")
+	local jeep = Vehicles.spawn("UAZ-469", me:GetAttribute("Side"), CF.new(me.Character.PrimaryPart.Position + V3.new(0, 3, 14)), {})
+	run(0.5)
+	Weapons.disarm(me)
+	Vehicles.enter(me, jeep, 2)
+	run(0.8)
+	check("a passenger's seat", me:GetAttribute("Seat") == 2, me:GetAttribute("Seat"))
+	if process.env.TOUCH ~= nil then
+		local screen
+		for _, g in gui:GetChildren() do
+			if find(g.Name, "DRIVE") then
+				screen = g.Name
+			end
+		end
+		check("a DRIVE button for the thumb", screen ~= nil)
+		snap("ui-passenger")
+		if screen then
+			press(screen, "DRIVE")
+		end
+	else
+		E.key("J", true)
+		E.key("J", false)
+	end
+	run(0.8)
+	check("now at the wheel", jeep.crew[1] == me and me:GetAttribute("Seat") == 1, me:GetAttribute("Seat"))
+	snap("ui-jeep")
 	-- a new level
 	Profile.xp(me, 700)
 	run(0.4)

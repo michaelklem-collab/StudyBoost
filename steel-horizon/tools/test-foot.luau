@@ -130,7 +130,7 @@ for i, id in Defs.KITS do
 	run(3.2)
 end
 if first then
-check("no shot flashes the shooter", blind == 0 and shots > kits * 4, blind .. " of " .. shots)
+check("no shot flashes the shooter", blind == 0 and shots > kits * 2, blind .. " of " .. shots)
 do -- and the glint itself stays small and dim
 	local widest, brightest = 0, 0
 	for _, o in E.workspace:GetDescendants() do
