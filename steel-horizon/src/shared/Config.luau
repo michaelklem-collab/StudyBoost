@@ -9,11 +9,12 @@ local Config = {
 	RHO_SCALE = 6500, -- altitude over which air density falls by 1/e
 	CEILING = 4200,
 	SOUND_SPEED = 420, -- studs/s, Mach 1
-	MAP_HALF = 5120, -- terrain half extent
-	AIR_LIMIT = 7600, -- beyond this pilots are turned back
+	MAP_HALF = 3584, -- terrain half extent
+	AIR_LIMIT = 5600, -- beyond this pilots are turned back
+	-- Volk / Sokol are the internal keys; players only ever see RED and BLUE
 	TEAMS = {
-		Volk = { name = "VOLK", color = Color3.fromRGB(214, 72, 58), paint = { 176, 32, 30 } },
-		Sokol = { name = "SOKOL", color = Color3.fromRGB(74, 144, 226), paint = { 36, 84, 168 } },
+		Volk = { name = "RED", color = Color3.fromRGB(224, 62, 52), paint = { 176, 32, 30 } },
+		Sokol = { name = "BLUE", color = Color3.fromRGB(62, 138, 240), paint = { 36, 84, 168 } },
 	},
 	RESPAWN = 6,
 	ROUND_TIME = 20 * 60,

@@ -2,6 +2,7 @@
 -- Handling, armour and loadouts for every vehicle.
 -- Aircraft: vc = corner speed (full lift = gmax), vmax = level top speed on burner,
 -- dry/wet = thrust accelerations. Armour values are mm of effective protection.
+local Shop = require(script.Parent.Shop)
 local D = {}
 
 local function jet(t)
@@ -72,7 +73,7 @@ local function ifv(t)
 	t = tank(t)
 	t.class = "ifv"
 	t.role = t.role ~= "Main battle tank" and t.role or "Infantry fighting vehicle"
-	t.amphibious = true
+	t.amphibious = t.amphibious ~= false
 	return t
 end
 D["BMP-2"] = ifv({ name = "BMP-2", nick = "IFV", mass = 200, hp = 520, vmax = 58, reverse = 14, power = 26, turn = 1.0, turret = 1.1, elev = { -5, 60 }, armour = { 33, 19, 16, 8 }, turretY = 1.64, seats = 9,
@@ -96,10 +97,13 @@ D["UAZ-469"] = wheeled({ class = "car", name = "UAZ-469", nick = "Kozlik", mass 
 D["Ural-4320"] = wheeled({ class = "car", name = "Ural-4320", nick = "6x6 truck", mass = 120, hp = 300, vmax = 74, reverse = 16, power = 24, steer = 32, armour = { 2, 2, 2, 1 }, seats = 12, role = "Supply truck", supply = true, weapons = {} })
 D["KamAZ-6350"] = wheeled({ class = "car", name = "KamAZ-6350", nick = "8x8 truck", mass = 140, hp = 340, vmax = 78, reverse = 16, power = 24, steer = 28, armour = { 3, 2, 2, 1 }, seats = 14, role = "Supply truck", supply = true, weapons = {} })
 
-D.ORDER = { "Su-27", "Su-30SM", "Su-33", "Su-34", "Su-35S", "Su-57", "MiG-29", "MiG-31", "MiG-35", "Ka-52", "Mi-28", "Mi-24", "Mi-8", "Mi-17", "T-72B3", "T-80BVM", "T-90M", "T-14", "BMP-2", "BMP-3", "BMD-4", "BTR-80", "BTR-82A", "UAZ-469", "Ural-4320", "KamAZ-6350" }
+require(script.Parent.VehiclesWorld)(D, { jet = jet, heli = heli, tank = tank, ifv = ifv, wheeled = wheeled })
 
-for _, id in D.ORDER do
-	D[id].id = id
-	D[id].air = D[id].class == "jet" or D[id].class == "heli"
+D.ORDER = {}
+for _, row in Shop.LIST do
+	local d = D[row[1]]
+	d.id, d.nation, d.tier = row[1], row[2], row[3]
+	d.air = d.class == "jet" or d.class == "heli"
+	table.insert(D.ORDER, d.id)
 end
 return D

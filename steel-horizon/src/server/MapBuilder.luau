@@ -151,6 +151,20 @@ function Builder.structure(s, parent)
 		elseif p.size.Magnitude < 5 then
 			part.CastShadow = false
 		end
+		if p.text then
+			local g = Instance.new("SurfaceGui")
+			g.Face = if p.back then Enum.NormalId.Front else Enum.NormalId.Back
+			g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			g.PixelsPerStud = 24
+			g.LightInfluence = 0.6
+			g.MaxDistance = 900
+			local l = Instance.new("TextLabel")
+			l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+			l.Font, l.TextScaled = Enum.Font.Michroma, true
+			l.Text, l.TextColor3 = p.text, Color3.fromRGB(p.ink[1], p.ink[2], p.ink[3])
+			l.Parent = g
+			g.Parent = part
+		end
 		if b.name == "Radar station" and p.size.X == 42 then
 			part:AddTag("RadarDish")
 		end

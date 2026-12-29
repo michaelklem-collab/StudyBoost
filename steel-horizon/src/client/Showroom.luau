@@ -9,6 +9,7 @@ local Layout = require(Shared.World.Layout)
 local Rig = require(Shared.Physics.Rig)
 local View = require(script.Parent.View)
 local ViewFx = require(script.Parent.ViewFx)
+local Factory = require(script.Parent.Factory)
 local Camera = require(script.Parent.CameraRig)
 local S = {}
 local me = Players.LocalPlayer
@@ -64,6 +65,8 @@ function S.show(id: string?)
 	model.PrimaryPart = core
 	model.Parent = workspace
 	view = View.new(model)
+	view.own = true
+	Factory.sharpen(view.template)
 end
 
 function S.hide()

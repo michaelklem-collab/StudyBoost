@@ -1,17 +1,21 @@
 --!nonstrict
--- Player-tunable options. Changing one fires Settings.changed(name, value).
+-- Player-tunable options, and the governor that keeps the frame rate up: it watches real
+-- frame times and steps the graphics preset down (or back up) until the game runs smoothly.
 local UserInputService = game:GetService("UserInputService")
 local S = {}
 local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 
 S.PRESETS = {
-	{ name = "Low", tex = 256, detail = 0.6, trees = 700, far = 500, fx = 0.4, links = 0, horizon = 18, clouds = false, blur = false, shadows = false, debris = 25 },
-	{ name = "Medium", tex = 512, detail = 1, trees = 1100, far = 900, fx = 0.7, links = 140, horizon = 26, clouds = true, blur = false, shadows = true, debris = 60 },
-	{ name = "High", tex = 1024, detail = 1, trees = 1700, far = 1500, fx = 1, links = 260, horizon = 36, clouds = true, blur = true, shadows = true, debris = 120 },
-	{ name = "Ultra", tex = 1024, detail = 1, trees = 2500, far = 2600, fx = 1.4, links = 460, horizon = 48, clouds = true, blur = true, shadows = true, debris = 200 },
+	-- tex: own machine's texture size (others get half); trees: budget; far: small-part range
+	{ name = "Fastest", tex = 256, detail = 0.6, trees = 220, far = 260, fx = 0.25, links = 0, horizon = 14, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 0, debris = 10 },
+	{ name = "Low", tex = 256, detail = 0.6, trees = 420, far = 380, fx = 0.4, links = 0, horizon = 18, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 4, debris = 20 },
+	{ name = "Medium", tex = 512, detail = 1, trees = 800, far = 650, fx = 0.7, links = 70, horizon = 26, clouds = true, blur = false, shadows = true, treeShadow = false, lamps = 8, debris = 45 },
+	{ name = "High", tex = 1024, detail = 1, trees = 1400, far = 1200, fx = 1, links = 160, horizon = 36, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 14, debris = 90 },
+	{ name = "Ultra", tex = 1024, detail = 1, trees = 2300, far = 2400, fx = 1.4, links = 360, horizon = 48, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 24, debris = 160 },
 }
 S.values = {
 	quality = if touch then 2 else 3,
+	auto = true, -- let the governor pick the preset
 	sensitivity = 1,
 	invertY = false,
 	volume = 0.8,
@@ -38,5 +42,39 @@ function S.set(k, v)
 end
 function S.onChange(f)
 	table.insert(listeners, f)
+end
+
+-- the governor ----------------------------------------------------------------------
+local clock_, frames, good, ceiling = 0, 0, 0, if touch then 3 else 4
+-- feed it every rendered frame's real duration while a round is being played
+function S.sample(dt: number)
+	if not S.values.auto then
+		return
+	end
+	if dt > 0.5 then -- alt-tab, not lag
+		clock_, frames = 0, 0
+		return
+	end
+	clock_ += dt
+	frames += 1
+	if clock_ < 4 then
+		return
+	end
+	local fps = frames / clock_
+	clock_, frames = 0, 0
+	local q = S.values.quality
+	if fps < 42 and q > 1 then
+		good = 0
+		ceiling = q - 1 -- this machine has shown it cannot hold that preset
+		S.set("quality", q - 1)
+	elseif fps > 56 and q < ceiling then
+		good += 1
+		if good >= 5 then
+			good = 0
+			S.set("quality", q + 1)
+		end
+	else
+		good = 0
+	end
 end
 return S

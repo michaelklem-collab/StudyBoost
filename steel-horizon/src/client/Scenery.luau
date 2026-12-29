@@ -81,6 +81,7 @@ end
 local function grow(chunk)
 	chunk.items = {}
 	local biome = N.world.def.biome
+	local shade = Settings.q().treeShadow
 	local p, c = {}, {}
 	for _, t in chunk.list do
 		if not felled[t.id] then
@@ -90,6 +91,7 @@ local function grow(chunk)
 			for i, q in prop do
 				local part = q.part:Clone()
 				part.Size *= t.s
+				part.CastShadow = shade and q.mat ~= "dark"
 				if q.mat == "leaf" or q.mat == "needle" then
 					local base = if q.mat == "needle" then (if biome == "alpine" or biome == "snow" then GREEN[biome] else rgb(50, 74, 48)) else GREEN[biome]
 					part.Color = base:Lerp(rgb(146, 132, 62), (t.s * 7.3 % 1) * 0.22):Lerp(Color3.new(), (t.yaw * 3.1 % 1) * 0.16)
@@ -169,7 +171,7 @@ function N.update(dt: number, cam: Vector3)
 		return
 	end
 	local budget = Settings.q().trees
-	local range = math.clamp(math.sqrt(budget) * 36, 700, 2000)
+	local range = math.clamp(math.sqrt(budget) * 36, 480, 1800)
 	local cx, cz = math.floor(cam.X / C), math.floor(cam.Z / C)
 	-- one chunk of work per frame keeps this invisible in the profiler
 	for _ = 1, 14 do
@@ -193,7 +195,7 @@ function N.update(dt: number, cam: Vector3)
 		N.sweep = 0
 		for k, ch in chunks do
 			local dx, dz = (ch.x + 0.5) * C - cam.X, (ch.z + 0.5) * C - cam.Z
-			if dx * dx + dz * dz > (range + 420) ^ 2 then
+			if dx * dx + dz * dz > (range + 330) ^ 2 then
 				drop(k)
 			end
 		end
@@ -228,8 +230,80 @@ function N.update(dt: number, cam: Vector3)
 	end
 end
 
--- distant land: one coarse ring mesh out to 30k studs so the world never ends at a cliff
 local ringParts = {}
+local TINT = { Asphalt = rgb(74, 75, 78), Grass = rgb(98, 118, 62), LeafyGrass = rgb(84, 108, 52), Ground = rgb(118, 102, 76), Sand = rgb(196, 176, 128), Snow = rgb(232, 238, 246), Rock = rgb(112, 108, 102), Slate = rgb(120, 118, 114), Sandstone = rgb(172, 138, 98), Mud = rgb(88, 74, 56), Ice = rgb(170, 200, 220) }
+-- A quarter of the battlefield as one coarse coloured mesh lying just under the real ground.
+-- Terrain only has to stream in around the player; pilots still see land to the horizon.
+local STEP = 112
+local function inner(quarter: number)
+	local w = N.world
+	local em = AssetService:CreateEditableMesh()
+	if not em then
+		return
+	end
+	local H = Config.MAP_HALF
+	local n = H // STEP
+	local ox, oz = if quarter % 2 == 0 then -H else 0, if quarter < 2 then -H else 0
+	local hs, row = {}, n + 3
+	for i = -1, n + 1 do
+		for j = -1, n + 1 do
+			hs[(i + 1) * row + j + 1] = (w:height(ox + i * STEP, oz + j * STEP))
+		end
+		if i % 6 == 0 then
+			task.wait()
+		end
+	end
+	local pos, nrm, col, faces = {}, {}, {}, {}
+	local lo, hi = Vector3.one * 1e9, Vector3.one * -1e9
+	local water = workspace.Terrain.WaterColor
+	for i = 0, n do
+		for j = 0, n do
+			local k = (i + 1) * row + j + 1
+			local h = hs[k]
+			local x, z = ox + i * STEP, oz + j * STEP
+			local low = math.min(h, hs[k - 1], hs[k + 1], hs[k - row], hs[k + row], (h + hs[k - row - 1]) / 2, (h + hs[k + row + 1]) / 2, (h + hs[k - row + 1]) / 2, (h + hs[k + row - 1]) / 2)
+			local wet = h < w.sea
+			local p = Vector3.new(x, if wet then w.sea - 3 else math.max(low - 7, w.sea - 3), z)
+			lo, hi = lo:Min(p), hi:Max(p)
+			local gx, gz = (hs[k + row] - hs[k - row]) / (2 * STEP), (hs[k + 1] - hs[k - 1]) / (2 * STEP)
+			table.insert(pos, p)
+			table.insert(nrm, if wet then Vector3.yAxis else Vector3.new(-gx, 1, -gz).Unit)
+			table.insert(col, if wet then water else TINT[w:material(x, z, h, math.sqrt(gx * gx + gz * gz), 0, 0)] or TINT.Grass)
+			if i < n and j < n then
+				local a = i * (n + 1) + j + 1
+				local b = a + n + 1
+				table.insert(faces, { a, a + 1, b })
+				table.insert(faces, { b, a + 1, b + 1 })
+			end
+		end
+		if i % 6 == 0 then
+			task.wait()
+		end
+	end
+	local function map(t)
+		local out = table.create(#faces)
+		for i, f in faces do
+			out[i] = { t[f[1]], t[f[2]], t[f[3]] }
+		end
+		return out
+	end
+	local f = em:BatchAdd(Enum.MeshAttribute.Face, map(em:BatchAdd(Enum.MeshAttribute.Vertex, pos)))
+	em:BatchSetFaceAttributes(f, map(em:BatchAdd(Enum.MeshAttribute.Normal, nrm)))
+	em:BatchSetFaceAttributes(f, map(em:BatchAdd(Enum.MeshAttribute.Color, col)))
+	local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+	part.Name = "FarGround"
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+	part.Material, part.Color = Enum.Material.SmoothPlastic, Color3.new(1, 1, 1)
+	part.CFrame = CFrame.new((lo + hi) / 2)
+	if N.world ~= w then
+		part:Destroy()
+		return
+	end
+	part.Parent = folder
+	table.insert(ringParts, part)
+end
+
+-- distant land: one coarse ring mesh out to 30k studs so the world never ends at a cliff
 function N.horizon()
 	for _, p in ringParts do
 		p:Destroy()
@@ -319,8 +393,8 @@ function N.horizon()
 		end
 	end
 	task.spawn(function()
-		for s = 0, 3 do
-			local ok, err = pcall(build, s)
+		for s = 0, 7 do
+			local ok, err = pcall(if s < 4 then build else inner, s % 4)
 			if not ok then
 				warn("[Steel Horizon] horizon: " .. tostring(err))
 				return

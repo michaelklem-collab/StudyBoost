@@ -45,6 +45,8 @@ function L.build(w)
 			local x, z = at(dx, dz)
 			put(st, x, z, (yaw or 0) + face, Y, lift)
 		end
+		local red = base.team == "Volk"
+		local tint = if red then { 196, 46, 40 } else { 40, 96, 196 }
 		local sp = out.spawns[base.team]
 		local function spawnAt(kind, dx, dz, yaw)
 			local x, z = at(dx, dz)
@@ -63,7 +65,7 @@ function L.build(w)
 		table.insert(sp.jet, 1, CFrame.new(X - 830, Y + 0.5, Z - 18) * CFrame.Angles(0, rad(-90), 0))
 		table.insert(sp.jet, 2, CFrame.new(X - 700, Y + 0.5, Z + 18) * CFrame.Angles(0, rad(-90), 0))
 		for i = 0, 3 do
-			place(shape("hangar", false, i), -590 + i * 170, 400, 180)
+			place(shape("hangar", false, i, tint), -590 + i * 170, 400, 180)
 		end
 		place(shape("shelter"), 130, 392, 180)
 		place(shape("tower"), 150, 230, 0)
@@ -71,33 +73,51 @@ function L.build(w)
 			place(shape("helipad"), 270 + i * 100, 240, 0)
 			spawnAt("heli", 270 + i * 100, 240, 0)
 		end
-		place(shape("slab", 420, 150, { 116, 114, 108 }), 470, 400, 0) -- motor pool
-		for i = 0, 7 do
-			spawnAt("ground", 300 + (i % 4) * 110, 362 + floor(i / 4) * 66, 0)
+		-- vehicle park right behind the main gate: ground crews are in the fight in seconds
+		for s2 = -1, 1, 2 do
+			place(shape("slab", 250, 150, { 116, 114, 108 }), s2 * 185, -345, 0)
+			place(shape("shed", 5, tint), s2 * 190, -300, 0)
+			for i = 0, 4 do
+				spawnAt("ground", s2 * (110 + i * 40), -302, 0)
+				spawnAt("ground", s2 * (110 + i * 40), -372, 0)
+			end
+			for i = 0, 2 do
+				place(shape("banner", tint), s2 * 34, -330 - i * 60, 0)
+			end
+			place(shape("floodlight"), s2 * 330, -280, 180)
+			place(shape("sandbags", 9), s2 * 90, -545, 0)
+			place(shape("hedgehog"), s2 * 140, -560, 20)
+			place(shape("hedgehog"), s2 * 160, -548, 60)
 		end
+		place(shape("slab", 60, 420, nil, "Asphalt"), 0, -290, 0, 0.06) -- gate road
+		place(shape("gate", tint, if red then "RED BASE" else "BLUE BASE"), 0, -505, 0)
+		place(shape("headquarters", tint, if red then "RED TEAM HQ" else "BLUE TEAM HQ"), -480, -330, 180)
+		place(shape("flag", tint), -420, -390, 0)
+		place(shape("flag", tint), -540, -390, 0)
 		place(shape("warehouse", 0), 760, 392, 90)
-		place(shape("barracks", snow), 820, 250, 90)
-		place(shape("barracks", snow), 900, 250, 90)
+		place(shape("barracks", snow, tint), 480, -330, 180)
+		place(shape("barracks", snow, tint), 480, -400, 180)
+		place(shape("barracks", snow, tint), 640, 392, 90)
 		for i = 0, 5 do
-			spawnAt("infantry", 700 + i * 9, 300, 0)
+			spawnAt("infantry", -470 + i * 9, -396, 0)
 		end
 		for i = 0, 2 do
 			place(shape("fuelTank", 15, 20), 860 + i * 42, -260, 0)
 		end
 		place(shape("radar"), -860, 330, 0)
-		place(shape("flag"), 640, 300, 0)
+		place(shape("flag", tint), 210, 200, 0)
 		for _, p in { { -960, 480 }, { 960, 480 }, { -960, -480 }, { 960, -480 } } do
 			place(shape("guardTower"), p[1], p[2], 0)
 		end
 		for i = -6, 6 do
-			place(shape("wall", 140), i * 144, 505, 0)
+			place(shape("wall", 140, tint), i * 144, 505, 0)
 			if math.abs(i) > 0 then
-				place(shape("wall", 140), i * 144, -505, 0)
+				place(shape("wall", 140, tint), i * 144 - math.sign(i) * 22, -505, 0)
 			end
 		end
 		for i = -3, 3 do
-			place(shape("wall", 140), -1000, i * 144, 90)
-			place(shape("wall", 140), 1000, i * 144, 90)
+			place(shape("wall", 140, tint), -1000, i * 144, 90)
+			place(shape("wall", 140, tint), 1000, i * 144, 90)
 		end
 		for i = 0, 5 do
 			place(shape("lamp"), -660 + i * 240, 188, 180)
@@ -133,9 +153,9 @@ function L.build(w)
 				end
 			end
 			if def.biome ~= "desert" then
-				place(shape("church"), 0, -120, 0)
+				place(shape("church"), 78, -112, 0)
 			else
-				place(shape("warehouse", 1), 0, -120, 0)
+				place(shape("warehouse", 1), 90, -125, 0)
 			end
 			place(shape("sandbags", 7), -40, 0, 90)
 			place(shape("sandbags", 7), 40, 0, -90)
@@ -292,7 +312,76 @@ function L.build(w)
 		table.insert(out.zones, { id = z.id, name = z.name, cf = CFrame.new(X, flagY, Z), radius = math.clamp(size * 0.42, 90, 170), size = size })
 	end
 
-	-- pylons and lamps follow the roads
+	-- wayside plots
+	for _, st in w.sites do
+		local function place(sh, dx, dz, yaw)
+			local a = rad(st.yaw)
+			put(sh, st.x + dx * math.cos(a) + dz * math.sin(a), st.z - dx * math.sin(a) + dz * math.cos(a), st.yaw + (yaw or 0), st.y)
+		end
+		if st.kind == "farm" then
+			place(shape("house", floor(R(0, 4.99)), snow), -26, 22, 0)
+			place(shape("barn", floor(R(0, 2.99)), snow), 26, -6, 0)
+			place(shape("grainSilo"), -24, -36, 90)
+			place(shape("hay", 5), -34, -14, 20)
+			place(shape("fence", 45, snow), -26, 48, 0)
+		elseif st.kind == "fuel" then
+			place(shape("gasStation", snow), 0, 22, 0)
+			place(shape("wreck", 3), 40, 30, 70)
+		elseif st.kind == "camp" then
+			place(shape("camp", snow), 0, 0, R(-20, 20))
+			place(shape("sandbags", 9), 0, 34, 180)
+			place(shape("crates", 8), -30, -14, 40)
+		else
+			place(shape("mast"), 0, -10, 0)
+			place(shape("waterTower"), -36, -20, 0)
+			place(shape("sandbags", 7), 16, 34, 180)
+		end
+	end
+	-- the road network: town signs, checkpoints, wrecks of earlier fighting, pylons
+	local named = {}
+	local function clearOf(x, z, m)
+		for _, b in def.bases do
+			if math.abs(b.x - x) < 1040 and math.abs(b.z - z) < 640 then
+				return false
+			end
+		end
+		for _, q in def.zones do
+			if math.abs(q.x - x) < q.size * 0.92 + m and math.abs(q.z - z) < q.size * 0.92 + m then
+				return false
+			end
+		end
+		return true
+	end
+	for ri, r in w.roads do
+		for i = 8, #r - 8 do
+			local p, q = r[i], r[i + 1]
+			local dx, dz = q[1] - p[1], q[2] - p[2]
+			local m = math.max(math.sqrt(dx * dx + dz * dz), 0.01)
+			local nx, nz = -dz / m, dx / m
+			local heading = math.deg(math.atan2(dx, dz))
+			local out2 = clearOf(p[1], p[2], 0)
+			if out2 then
+				for _, zn in def.zones do -- a sign where the road reaches each sector
+					local reach = zn.size * 0.92 + 40
+					if not named[zn.id .. ri] and math.abs(zn.x - p[1]) < reach and math.abs(zn.z - p[2]) < reach then
+						named[zn.id .. ri] = true
+						local toward = (zn.x - p[1]) * dx + (zn.z - p[2]) * dz > 0
+						local side = if toward then 24 else -24
+						put(shape("sign", string.upper(zn.name)), p[1] + nx * side, p[2] + nz * side, heading + (if toward then 180 else 0), p[3])
+					end
+				end
+				if i % 23 == 11 and R() < 0.75 then
+					local side = if R() < 0.5 then -1 else 1
+					local off = R(19, 30) * side
+					put(shape("wreck", 1 + floor(R(0, 2.99))), p[1] + nx * off, p[2] + nz * off, heading + R(-60, 60), nil, -0.4)
+				end
+				if i % 61 == 34 then
+					put(shape("checkpoint", snow), p[1], p[2], heading, p[3])
+				end
+			end
+		end
+	end
+	-- pylons follow the roads
 	for ri, r in w.roads do
 		for i = 14, #r - 12, 20 do
 			local p, q = r[i], r[i + 1]

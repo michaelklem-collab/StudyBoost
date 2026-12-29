@@ -178,6 +178,13 @@ local function enable(e, on: boolean)
 	end
 end
 
+-- property writes are what cost: skip the ones nobody could see change
+local function rate(e, v: number)
+	local old = e.Rate
+	if math.abs(old - v) > 0.08 * math.max(old, 1) then
+		e.Rate = v
+	end
+end
 local P, C = {}, {}
 function X.update(view, dt: number, fp: boolean)
 	if not view.ready then
@@ -196,6 +203,24 @@ function X.update(view, dt: number, fp: boolean)
 	local thr = view.throttle
 	if d.class == "jet" then
 		burner = if view.dead then 0 else clamp((thr - 0.9) / 0.2, 0, 1)
+	end
+	if view.seen == false then
+		-- off screen: only the sound and the smoke trail matter
+		local frac = (view.model:GetAttribute("Health") or 1) / (view.model:GetAttribute("MaxHealth") or 1)
+		enable(fx.smoke, view.dead or frac < 0.55)
+		if view.dead then
+			view:scorch()
+		end
+		if dist < 5000 then
+			fx.hull.CFrame = view.cf
+			Audio.updateEngine(fx.engine, { pos = view.pos, vel = view.vel, look = view.cf.LookVector, rpm = clamp(view.rpm, 0, 1), burner = burner, speed = speed, own = view.own, dead = view.dead or (view.model:GetAttribute("Pilot") or 0) == 0 and not d.air }, dt)
+			if d.class == "jet" and Audio.flyby(view, dt) then
+				Fx.shake(nil, 0.35)
+			end
+		end
+		return burner
+	end
+	if d.class == "jet" then
 		for _, pl in fx.plumes do
 			local cf = view:point("nozzle" .. pl.side)
 			local on = burner > 0.02
@@ -205,14 +230,24 @@ function X.update(view, dt: number, fp: boolean)
 				local w = pl.r * (0.94 + 0.08 * burner)
 				for i, q in pl.parts do
 					local k = if i % 2 == 1 then 0.72 else 1
-					local size = Vector3.new(q.size.X / S * w, q.size.Y / S * w, q.size.Z / S * len * k)
-					q.part.Size = size
-					q.part.Transparency = if not on then 1 elseif i % 2 == 1 then 0.32 - burner * 0.12 else 0.78 - burner * 0.1
-					n += 1
-					P[n], C[n] = q.part, cf * CFrame.new(0, 0, -size.Z / 2) * CFrame.Angles(0, math.pi, 0)
+					if on ~= q.on then
+						q.on = on
+						q.part.Transparency = if not on then 1 elseif i % 2 == 1 then 0.24 else 0.72
+					end
+					if on then
+						local size = Vector3.new(q.size.X / S * w, q.size.Y / S * w, q.size.Z / S * len * k)
+						q.part.Size = size
+						n += 1
+						P[n], C[n] = q.part, cf * CFrame.new(0, 0, -size.Z / 2) * CFrame.Angles(0, math.pi, 0)
+					end
 				end
 			end
-			pl.light.Brightness = burner * 7 * flick
+			local glow = on and dist < 900
+			if glow ~= pl.glow then
+				pl.glow = glow
+				pl.light.Enabled = glow
+				pl.light.Brightness = 6.5
+			end
 			enable(pl.haze, not view.dead and thr > 0.15 and dist < 700)
 			enable(pl.trail, not view.dead and view.pos.Y > 1500 and speed > 170)
 		end
@@ -268,11 +303,19 @@ function X.update(view, dt: number, fp: boolean)
 	if fx.exhaust then
 		for _, e in fx.exhaust do
 			enable(e, not view.dead and dist < 600 and (view.model:GetAttribute("Pilot") or 0) ~= 0 and not (fp and d.air))
-			e.Rate = (5 + 20 * thr) * Settings.q().fx
+			rate(e, (5 + 20 * thr) * Settings.q().fx)
 		end
 	end
 	if fx.tips then
-		for _, t in fx.tips do
+		local lit = dist < 1600 and not view.dead
+		if lit ~= fx.navLit then
+			fx.navLit = lit
+			for _, t in fx.tips do
+				t.lamp.Transparency = if lit then 0 else 1
+				t.lamp.PointLight.Enabled = lit and X.night > 0.2
+			end
+		end
+		for _, t in if lit then fx.tips else {} do
 			n += 1
 			P[n], C[n] = t.lamp, CFrame.new((view.cf * t.at.CFrame).Position)
 		end
@@ -284,8 +327,8 @@ function X.update(view, dt: number, fp: boolean)
 	enable(fx.smoke, view.dead or hurt < 0.55)
 	enable(fx.fire, view.dead or hurt < 0.24)
 	if fx.smoke.Enabled then
-		fx.smoke.Rate = (if view.dead then 26 else 8 + (0.55 - hurt) * 46) * Settings.q().fx
-		fx.fire.Rate = 34 * Settings.q().fx
+		rate(fx.smoke, (if view.dead then 26 else 8 + (0.55 - hurt) * 46) * Settings.q().fx)
+		rate(fx.fire, 34 * Settings.q().fx)
 	end
 	if view.dead then
 		view:scorch()

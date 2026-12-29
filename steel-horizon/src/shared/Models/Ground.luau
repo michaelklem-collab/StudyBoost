@@ -777,4 +777,6 @@ G["KamAZ-6350"] = function(detail)
 	return M
 end
 
+-- the building blocks, shared with the other nations' vehicles
+G.kit = { new = new, tracks = tracks, headlight = headlight, hatch = hatch, smoke = smoke, mg = mg, era = era, turretNode = turretNode, mainGun = mainGun, cheeks = cheeks, ifvHull = ifvHull, autocannon = autocannon, bakhcha = bakhcha, truckWheel = truckWheel, cabin = cabin, cargoBed = cargoBed, chassis = chassis }
 return G

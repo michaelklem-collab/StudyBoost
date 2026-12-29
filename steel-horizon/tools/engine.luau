@@ -438,6 +438,10 @@ MT.__newindex = function(o, k, v)
 	if k == "Position" and isPart(o) then
 		k, v = "CFrame", CFrame.new(v) * o.CFrame.Rotation
 	end
+	if E.writes then
+		local w = o._c .. "." .. k
+		E.writes[w] = (E.writes[w] or 0) + 1
+	end
 	o._p[k] = v
 	if isPart(o) and (k == "CFrame" or k == "Anchored" or k == "CanQuery" or k == "Size") then
 		if rawget(o, "_cells") or k ~= "CFrame" then
@@ -609,6 +613,8 @@ end
 function methods:Stop()
 	self._p.IsPlaying = false
 end
+methods.Pause = methods.Stop
+methods.Resume = methods.Play
 function methods:TakeDamage(n)
 	self.Health = math.max(0, self.Health - n)
 end
@@ -766,6 +772,7 @@ end
 -- workspace
 function methods:BulkMoveTo(parts, cfs)
 	assert(#parts == #cfs, "BulkMoveTo length mismatch " .. #parts .. " " .. #cfs)
+	E.moved = (E.moved or 0) + #parts
 	for i, p in parts do
 		local cf = cfs[i]
 		assert(typeof(cf) == "CFrame", "BulkMoveTo cframe is " .. typeof(cf))

@@ -1,5 +1,5 @@
 --!nonstrict
--- Airframe data for the nine jets. Stations: {s, cy, halfWidth, top, bottom, nTop, nBottom, cx}
+-- Airframe data for the Russian jets (other nations: JetDefsWorld). Stations: {s, cy, halfWidth, top, bottom, nTop, nBottom, cx}
 -- s is metres aft of the radome tip, y=0 is the wing reference plane.
 local Mesh = require(script.Parent.Parent.Geometry.Mesh)
 local V = Mesh.V
@@ -354,4 +354,7 @@ D["Su-35S"].radomeMat = "radomeGrey"
 D["Su-30SM"].radomeMat = "radomeGrey"
 D["Su-34"].radomeMat = "body"
 D["MiG-31"].radomeMat = "radomeDark"
+for id, def in require(script.Parent.JetDefsWorld) do
+	D[id] = def
+end
 return D

@@ -201,6 +201,8 @@ function A.engine(d, parent)
 		local s = A.loop(l[1], parent, 0, 1, "Engines", l[2], l[3])
 		e.layers[i] = { s = s, p = s.PlaybackSpeed, v = select(2, configure(s, l[1], 1, 1)) }
 		s.Volume = 0
+		local n = e.layers[i]
+		n.vol, n.pitch, n.setVol, n.setPitch, n.far, n.quiet = 0, n.p, 0, n.p, l[3], false
 	end
 	return e
 end
@@ -238,8 +240,31 @@ function A.updateEngine(e, v, dt: number)
 	for i, l in e.layers do
 		local m = mix[i]
 		local vol = if v.dead then 0 else m[1]
-		l.s.Volume += (vol * l.v - l.s.Volume) * k
-		l.s.PlaybackSpeed += (m[2] * l.p * dop - l.s.PlaybackSpeed) * math.min(1, dt * 10)
+		if dist > l.far then
+			vol = 0
+		end
+		-- the live values are kept here; the Sound is only touched when the ear could tell
+		l.vol += (vol * l.v - l.vol) * k
+		l.pitch += (m[2] * l.p * dop - l.pitch) * math.min(1, dt * 10)
+		local quiet = l.vol < 0.004
+		if quiet ~= l.quiet then
+			l.quiet = quiet
+			if quiet then
+				l.s:Pause()
+			elseif l.s.SoundId ~= "" then
+				l.s:Resume()
+			end
+		end
+		if not quiet then
+			if math.abs(l.vol - l.setVol) > 0.012 then
+				l.setVol = l.vol
+				l.s.Volume = l.vol
+			end
+			if math.abs(l.pitch - l.setPitch) > 0.008 then
+				l.setPitch = l.pitch
+				l.s.PlaybackSpeed = l.pitch
+			end
+		end
 	end
 end
 
@@ -281,6 +306,7 @@ end
 local amb = {} :: { [string]: Sound }
 A.weather = { rain = 0, wind = 0.2, snow = 0 }
 A.inside = 0 -- 1 when sitting in a closed cockpit
+A.mix = nil :: number?
 function A.update(dt: number)
 	local p = ear()
 	if lastEar and dt > 0 then
@@ -298,7 +324,10 @@ function A.update(dt: number)
 	local h = math.clamp(p.Y / 1500, 0, 1)
 	local air = math.clamp(earVel.Magnitude / 500, 0, 1)
 	local function to(s, v)
-		s.Volume += (v * (FALLBACK[s.Name][3]) - s.Volume) * math.min(1, dt * 2)
+		local new = s.Volume + (v * (FALLBACK[s.Name][3]) - s.Volume) * math.min(1, dt * 2)
+		if math.abs(new - s.Volume) > 0.0008 then
+			s.Volume = new
+		end
 	end
 	to(amb.wind, 0.12 + A.weather.wind * 0.5 + h * 0.3 + air * 0.9)
 	amb.wind.PlaybackSpeed = (0.8 + air * 0.7) * (if Config.SOUNDS.wind == 0 then FALLBACK.wind[2] else 1)
@@ -307,11 +336,19 @@ function A.update(dt: number)
 	ring = math.max(0, ring - dt / 4)
 	local deaf = ring * ring
 	for n, eq in muffle do
-		eq.HighGain += ((-26 * A.inside - 40 * deaf) - eq.HighGain) * math.min(1, dt * 9)
-		eq.MidGain += ((-7 * A.inside - 16 * deaf) - eq.MidGain) * math.min(1, dt * 9)
-		groups[n].Volume = Settings.get("volume") * (if n == "World" then 1 - 0.35 * A.inside else 1)
+		local hi, mid = -26 * A.inside - 40 * deaf, -7 * A.inside - 16 * deaf
+		if math.abs(hi - eq.HighGain) > 0.1 then
+			eq.HighGain += (hi - eq.HighGain) * math.min(1, dt * 9)
+			eq.MidGain += (mid - eq.MidGain) * math.min(1, dt * 9)
+		end
 	end
-	groups.Interior.Volume, groups.Ui.Volume = Settings.get("volume"), Settings.get("volume")
+	local mix = Settings.get("volume") * 100 + A.inside
+	if mix ~= A.mix then
+		A.mix = mix
+		for n, g in groups do
+			g.Volume = Settings.get("volume") * (if n == "World" then 1 - 0.35 * A.inside else 1)
+		end
+	end
 end
 
 return A

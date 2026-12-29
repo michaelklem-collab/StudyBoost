@@ -31,6 +31,8 @@ W.Arkan = { name = "9M117M1 Arkan", kind = "missile", seeker = "wire", speed = 1
 W.AK74 = { name = "AK-74M", kind = "gun", speed = 1500, rpm = 640, dmg = 22, pen = 5, blast = 0, spread = 0.006, range = 1300, tracer = { 255, 220, 140 }, size = 0.12, sound = "rifle", mount = "hand", mag = 30, reload = 2.2, infantry = true }
 W.RPG7 = { name = "RPG-7V2", kind = "rocket", speed = 260, accel = 200, rpm = 14, dmg = 480, pen = 600, blast = 14, blastDmg = 130, spread = 0.004, range = 1100, size = 0.4, sound = "missile", mount = "hand", mag = 1, reload = 3.4, smoke = true, infantry = true }
 
+require(script.Parent.WeaponsWorld)(W)
+
 W.INDEX = {}
 W.BYINDEX = {}
 do

@@ -18,6 +18,7 @@ local Audio = require(script.Parent.Audio)
 local Settings = require(script.Parent.Settings)
 local Sky = require(script.Parent.Sky)
 local ViewFx = require(script.Parent.ViewFx)
+local Factory = require(script.Parent.Factory)
 local P = {}
 P.view = nil
 P.hud = {}
@@ -60,6 +61,7 @@ function P.start(v, seat: number, world)
 	view, d = v, v.d
 	P.view, P.world = v, world
 	P.driver = seat == 1
+	Factory.sharpen(v.template)
 	v.own = P.driver
 	Camera.cut()
 	headYaw, headPitch = 0, 0

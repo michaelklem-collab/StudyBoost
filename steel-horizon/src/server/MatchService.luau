@@ -222,7 +222,7 @@ end
 
 function M.airSpot(side: string, i: number)
 	local home = if side == "Volk" then 1 else -1
-	local p = Vector3.new((i % 5 - 2) * 420 + math.random(-60, 60), 1150 + math.random(0, 260), home * 3500)
+	local p = Vector3.new((i % 5 - 2) * 380 + math.random(-60, 60), 1150 + math.random(0, 260), home * 2500)
 	return CFrame.new(p) * CFrame.Angles(0, if home == 1 then 0 else math.pi, 0)
 end
 

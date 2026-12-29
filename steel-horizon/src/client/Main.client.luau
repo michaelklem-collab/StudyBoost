@@ -27,6 +27,7 @@ local Soldier = require(C.Soldier)
 local Hud = require(C.Hud)
 local Cockpit = require(C.Cockpit)
 local Showroom = require(C.Showroom)
+local Factory = require(C.Factory)
 local TacMap = require(C.TacMap)
 local Touch = require(C.Touch)
 local me = Players.LocalPlayer
@@ -202,6 +203,9 @@ end)
 local lostAt, lostPos, lostYaw = -100, nil, 0
 local wasSeat, slowAt = nil, 0
 local function frame(dt: number)
+	if match:GetAttribute("Phase") == "Live" and Factory.pending() == 0 then
+		Settings.sample(dt)
+	end
 	dt = math.min(dt, 0.1)
 	-- who are we right now?
 	local id, seat = me:GetAttribute("Vehicle"), me:GetAttribute("Seat")
@@ -262,11 +266,6 @@ local function frame(dt: number)
 	local fp = mode == "vehicle" and Pilot.hud.fp == true
 	for v in View.list do
 		ViewFx.update(v, dt, fp and v == Pilot.view)
-		if v ~= Pilot.view and v.d.class == "jet" and not v.dead and v.id ~= 0 then
-			if Audio.flyby(v, dt) then
-				Fx.shake(v.pos, 0.8)
-			end
-		end
 	end
 	local at = workspace.CurrentCamera.CFrame.Position
 	Soldier.update(dt)

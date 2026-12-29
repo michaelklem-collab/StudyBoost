@@ -17,14 +17,29 @@ local AIR = Vector3.new(0, -Config.AIR_GRAVITY, 0)
 local GND = Vector3.new(0, -Config.GRAVITY, 0)
 local ZERO = Vector3.zero
 
-function Sim.new(model, seaLevel: number)
+-- lite: AI crews ride on four corner wheels, a third of the suspension rays of a full rig
+function Sim.new(model, seaLevel: number, lite: boolean?)
 	local id = model:GetAttribute("Type")
 	local d = Defs[id]
 	local rig = Rig.get(id, d)
 	local wheels = {}
+	local corner = {}
+	if lite and not d.air and #rig.wheels > 4 then
+		for i, w in rig.wheels do
+			for _, k in { if w.side < 0 then "LF" else "RF", if w.side < 0 then "LB" else "RB" } do
+				local c = corner[k]
+				if not c or (if string.sub(k, 2) == "F" then w.pos.Z < rig.wheels[c].pos.Z else w.pos.Z > rig.wheels[c].pos.Z) then
+					corner[k] = i
+				end
+			end
+		end
+	end
 	for i, w in rig.wheels do
-		wheels[i] = table.clone(w)
-		wheels[i].prev = nil
+		if not next(corner) or table.find({ corner.LF, corner.RF, corner.LB, corner.RB }, i) then
+			local c = table.clone(w)
+			c.prev = nil
+			table.insert(wheels, c)
+		end
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

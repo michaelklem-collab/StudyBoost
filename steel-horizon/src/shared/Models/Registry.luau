@@ -17,6 +17,14 @@ local function build(id: string, detail: number)
 	if G[id] then
 		return G[id](detail)
 	end
+	local W = require(Models.GroundWorld)
+	if W[id] then
+		return W[id](detail)
+	end
+	local R2 = require(Models.HelicoptersWorld)
+	if R2[id] then
+		return R2[id](detail)
+	end
 	error("no model for " .. id)
 end
 

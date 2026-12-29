@@ -103,9 +103,11 @@ end
 
 function M.settings()
 	local body = window("Settings", 640, 640)
-	stepper(body, "Graphics quality", "Textures, trees, clouds, track links, effects", function()
+	toggle(body, "Automatic graphics", "Turns graphics down by itself if the game lags", "auto")
+	stepper(body, "Graphics quality", "Textures, trees, shadows, effects", function()
 		return Settings.q().name
 	end, function(d)
+		Settings.set("auto", false)
 		Settings.set("quality", math.clamp(Settings.get("quality") + d, 1, #Settings.PRESETS))
 	end)
 	range(body, "Look sensitivity", nil, "sensitivity", 0.2, 3, 0.1, "%.1f")
@@ -598,7 +600,7 @@ function M.update(dt: number, state: string)
 		local mine = me:GetAttribute("Side")
 		rTitle.Text = if phase == "Vote" then "Next battle" elseif w == "Draw" or not w then "Stalemate" elseif w == mine then "Victory" else "Defeat"
 		rTitle.TextColor3 = if phase == "Vote" or w == "Draw" or not w then BONE elseif w == mine then AMBER else RED
-		rSub.Text = if phase == "Vote" then "Vote closes in " .. clock(left("EndsAt")) else string.format("VOLK %d   SOKOL %d", match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0)
+		rSub.Text = if phase == "Vote" then "Vote closes in " .. clock(left("EndsAt")) else string.format("RED %d   BLUE %d", match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0)
 		board.Visible = phase == "End"
 		board.ZIndex = 45
 		for i, c in cards do

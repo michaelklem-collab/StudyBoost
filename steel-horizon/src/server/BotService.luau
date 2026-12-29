@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
 local WDefs = require(Shared.Defs.Weapons)
 local Sim = require(Shared.Physics.VehicleSim)
@@ -24,7 +25,8 @@ local world, grid
 local nameAt = 0
 
 -- navigation grid -------------------------------------------------------------------
-local CELL, N = 32, 320
+local CELL = 32
+local N = Config.MAP_HALF * 2 / CELL
 local HALF = CELL * N / 2
 local function cellOf(x, z)
 	return clamp(floor((x + HALF) / CELL), 0, N - 1), clamp(floor((z + HALF) / CELL), 0, N - 1)
@@ -250,7 +252,7 @@ local function flyJet(b, dt)
 		end)
 		b.threat = Weapons.threatsTo(rec)
 		if not b.patrol or (b.patrol - pos).Magnitude < 700 then
-			b.patrol = Vector3.new(math.random(-2600, 2600), world.sea + math.random(700, 1700), math.random(-2600, 2600))
+			b.patrol = Vector3.new(math.random(-1900, 1900), world.sea + math.random(700, 1600), math.random(-1900, 1900))
 		end
 	end
 	local aim
@@ -298,7 +300,7 @@ local function flyJet(b, dt)
 		aim = (b.patrol - pos).Unit
 	end
 	-- stay in the arena, out of the ground, and above stall speed
-	if abs(pos.X) > 4700 or abs(pos.Z) > 4700 then
+	if abs(pos.X) > Config.MAP_HALF or abs(pos.Z) > Config.MAP_HALF then
 		aim = (Vector3.new(-pos.X, 0, -pos.Z).Unit + Vector3.new(0, clamp((900 - pos.Y) / 900, -0.3, 0.4), 0)).Unit
 	end
 	if pos.Y > world.sea + 3300 then
@@ -309,11 +311,17 @@ local function flyJet(b, dt)
 		want = 1.1
 	end
 	local look = 2.6
-	local floorY = -1e9
-	for i = 1, 4 do
-		local p = pos + vel * (look * i / 4)
-		floorY = max(floorY, world:height(p.X, p.Z), world.sea)
+	b.scan = (b.scan or 0) - dt
+	if b.scan <= 0 or not b.floorY then -- terrain ahead, sampled five times a second
+		b.scan = 0.2
+		local f = -1e9
+		for i = 0, 4 do
+			local p = pos + vel * (look * i / 4)
+			f = max(f, world:height(p.X, p.Z), world.sea)
+		end
+		b.floorY = f
 	end
+	local floorY = b.floorY
 	local future = pos.Y + vel.Y * look
 	if future < floorY + 170 or pos.Y < floorY + 90 then
 		local flat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
@@ -365,8 +373,13 @@ local function flyHeli(b, dt)
 	if b.threat and b.threat < 1100 then
 		Weapons.flares(rec)
 	end
-	local ahead = pos + vel * 2.2
-	local ground = max(world:height(pos.X, pos.Z), world:height(ahead.X, ahead.Z), world.sea)
+	b.scan = (b.scan or 0) - dt
+	if b.scan <= 0 or not b.floorY then
+		b.scan = 0.2
+		local ahead = pos + vel * 2.2
+		b.floorY = max(world:height(pos.X, pos.Z), world:height(ahead.X, ahead.Z), world.sea)
+	end
+	local ground = b.floorY
 	local wantY = ground + b.alt
 	local t = if b.sees then b.target else nil
 	local rel = (if t then t.root.Position else b.goal) - pos
@@ -630,8 +643,8 @@ function B.add(side: string)
 	if rec.root:CanSetNetworkOwnership() then
 		rec.root:SetNetworkOwner(nil)
 	end
-	local sim = Sim.new(rec.model, world.sea)
-	bots[rec] = { rec = rec, sim = sim, think = math.random(), side = if math.random() < 0.5 then -1 else 1, nerve = math.random(), skill = 0.75 + math.random() * 0.25, seed = math.random(1, 900), firing = 0, alt = math.random(85, 150), goalAge = 0 }
+	local sim = Sim.new(rec.model, world.sea, true)
+	bots[rec] = { acc = math.random() / 30, rec = rec, sim = sim, think = math.random(), side = if math.random() < 0.5 then -1 else 1, nerve = math.random(), skill = 0.75 + math.random() * 0.25, seed = math.random(1, 900), firing = 0, alt = math.random(85, 150), goalAge = 0 }
 	if d.class == "heli" then
 		sim.rpm = 0.6
 	end
@@ -648,16 +661,45 @@ function B.reset(w, layout, mode)
 	waiting.Volk, waiting.Sokol = 0, 0
 end
 
+-- Crews near a human think and roll 30 times a second, distant ones 20. The physics engine
+-- glides hulls between steps, so nobody sees the difference and the server stays quick.
+local watchers, watchAt = {}, 0
+local function rate(pos: Vector3): number
+	for _, p in watchers do
+		if (p - pos).Magnitude < 1000 then
+			return 1 / 30
+		end
+	end
+	return 1 / 20
+end
+
 -- dt: heartbeat step
-function B.step(dt)
+function B.step(frame)
 	if not world then
 		return
+	end
+	if os.clock() - watchAt > 0.5 then
+		watchAt = os.clock()
+		table.clear(watchers)
+		for _, p in Players:GetPlayers() do
+			local pos = Match.whereIs(p)
+			if pos then
+				table.insert(watchers, pos)
+			end
+		end
 	end
 	for rec, b in bots do
 		if rec.gone then
 			bots[rec] = nil
 			continue
 		end
+		b.acc += frame
+		if b.acc < (b.period or 0) - 0.002 then
+			continue
+		end
+		local dt = min(b.acc, 0.1)
+		b.acc = 0
+		b.period = rate(rec.root.Position)
 		if rec.dead then
 			b.sim:step(dt)
 			continue
@@ -681,7 +723,7 @@ function B.step(dt)
 			rec.drift = rec.drift or Sim.new(rec.model, world.sea)
 			local u = rec.drift.u
 			u.throttle, u.collective, u.engineOn, u.brake, u.gear = 0, -0.2, false, 1, if rec.model:GetAttribute("Airborne") then 0 else 1
-			rec.drift:step(dt)
+			rec.drift:step(frame)
 		elseif rec.drift and rec.crew[1] then
 			rec.drift = nil
 		end

@@ -21,7 +21,7 @@ F.boost = false -- loading screens may spend more time per frame
 
 local slice = 0
 local function breathe()
-	if os.clock() - slice > (if F.boost then 0.02 else 0.0045) then
+	if os.clock() - slice > (if F.boost then 0.02 else 0.0025) then
 		task.wait()
 		slice = os.clock()
 	end
@@ -171,7 +171,11 @@ local function skin(id: string, team: string, bounds, size: number)
 	local t = Livery.paint(bounds, Schemes[id], size, Config.TEAMS[team].paint, breathe)
 	local r, rs = channel(t.rough, size, 0)
 	local m, ms = channel(t.rough, size, 1)
-	return AssetService:CreateSurfaceAppearanceAsync({ ColorMap = image(t.color, size), NormalMap = image(t.normal, size), RoughnessMap = image(r, rs), MetalnessMap = image(m, ms) })
+	local maps = { ColorMap = image(t.color, size), RoughnessMap = image(r, rs), MetalnessMap = image(m, ms) }
+	if size > 256 then -- panel lines are invisible at the smallest size, so save the memory
+		maps.NormalMap = image(t.normal, size)
+	end
+	return AssetService:CreateSurfaceAppearanceAsync(maps)
 end
 
 -- vehicle templates ------------------------------------------------------------------
@@ -220,8 +224,17 @@ local function paint(t)
 	if not F.meshes then
 		return
 	end
-	local ok, sa = pcall(skin, t.id, t.team, t.bounds, Settings.q().tex)
+	local tex = Settings.q().tex
+	local size = if t.big then tex else math.max(256, tex // 2)
+	if t.size and t.size >= size then
+		return
+	end
+	t.size = size
+	local ok, sa = pcall(skin, t.id, t.team, t.bounds, size)
 	if ok and sa then
+		if t.skin then
+			t.skin:Destroy()
+		end
 		t.skin = sa
 		for _, f in t.skinned do
 			f(sa)
@@ -236,7 +249,7 @@ local function work()
 	while #queue > 0 do
 		local best, at = -1e9, 1
 		for i, t in queue do
-			local p = t.priority + (if t.ready then -50 else 0)
+			local p = t.priority + (if t.ready and not t.big then -50 else 0)
 			if p > best then
 				best, at = p, i
 			end
@@ -257,17 +270,66 @@ local function work()
 	running = false
 end
 
--- Requests a template. onReady fires when geometry exists; t.skin arrives later.
+-- templates nobody is using are dropped, oldest first, so a long session cannot fill memory
+local KEEP = if Settings.touch then 8 else 16
+local function evict()
+	local idle = {}
+	for key, t in cache do
+		if t.ready and t.users == 0 and not table.find(queue, t) then
+			table.insert(idle, { key = key, t = t })
+		end
+	end
+	table.sort(idle, function(a, b)
+		return a.t.used > b.t.used
+	end)
+	for i = KEEP + 1, #idle do
+		local t = idle[i].t
+		cache[idle[i].key] = nil
+		for _, n in t.nodes do
+			for _, q in n.parts do
+				q.part:Destroy()
+			end
+		end
+		if t.skin then
+			t.skin:Destroy()
+		end
+	end
+end
+function F.release(t)
+	t.users -= 1
+	t.used = os.clock()
+	if t.users == 0 then
+		evict()
+	end
+end
+-- full-resolution paint for the machine you are looking at; everyone else's uses half
+function F.sharpen(t)
+	if not t.big then
+		t.big = true
+		t.priority = math.max(t.priority, 20)
+		if t.ready and not table.find(queue, t) then
+			table.insert(queue, t)
+			if not running then
+				task.spawn(work)
+			end
+		end
+	end
+end
+
+-- Requests a template and counts as a user until F.release. onReady fires when geometry
+-- exists; t.skin arrives later.
 function F.vehicle(id: string, team: string, priority: number?, onReady)
 	local key = id .. "|" .. team
 	local t = cache[key]
 	if not t then
-		t = { id = id, team = team, priority = priority or 0, waiting = {}, skinned = {} }
+		t = { id = id, team = team, priority = priority or 0, waiting = {}, skinned = {}, users = 0, used = 0 }
 		cache[key] = t
 		table.insert(queue, t)
 	else
 		t.priority = math.max(t.priority, priority or 0)
 	end
+	t.users += 1
+	t.used = os.clock()
 	if onReady then
 		if t.ready then
 			onReady(t)

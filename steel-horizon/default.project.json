@@ -23,8 +23,8 @@
         "Gravity": 90,
         "FallenPartsDestroyHeight": -900,
         "StreamingEnabled": true,
-        "StreamingMinRadius": 512,
-        "StreamingTargetRadius": 3072,
+        "StreamingMinRadius": 448,
+        "StreamingTargetRadius": 1792,
         "StreamOutBehavior": "Opportunistic",
         "ModelStreamingBehavior": "Improved",
         "SignalBehavior": "Deferred"
@@ -42,7 +42,7 @@
     },
     "Lighting": {
       "$properties": {
-        "Technology": "Future",
+        "Technology": "ShadowMap",
         "GlobalShadows": true,
         "EnvironmentDiffuseScale": 1,
         "EnvironmentSpecularScale": 1,

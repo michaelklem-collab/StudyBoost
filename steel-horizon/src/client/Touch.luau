@@ -7,6 +7,7 @@ local Controls = require(script.Parent.Controls)
 local Pilot = require(script.Parent.Pilot)
 local T = {}
 T.last = nil :: any
+T.sig = nil :: string?
 local make = Ui.make
 if not Ui.touch then
 	T.update = function(_mode) end
@@ -139,6 +140,11 @@ function T.update(mode: string)
 	if not on then
 		return
 	end
+	local sig = tostring(v and v.type) .. bit
+	if sig == T.sig and T.last == v then
+		return
+	end
+	T.sig = sig
 	base.Visible = mode ~= "foot"
 	rail.Visible = v ~= nil and v.d.air == true
 	for _, e in buttons do

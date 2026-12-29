@@ -12,7 +12,7 @@ for i = 3, #process.args do
 	local t0 = os.clock()
 	local m = Registry.get(id, detail)
 	local t1 = os.clock()
-	local tex = if skipTex then {} else Livery.paint(m.bounds, Schemes[id], 1024)
+	local tex = if skipTex then {} else Livery.paint(m.bounds, Schemes[id], 1024, if process.env.TEAM == "red" then { 196, 46, 40 } elseif process.env.TEAM == "blue" then { 40, 96, 196 } else nil)
 	local t2 = os.clock()
 	local j = { id = id, mats = Mats, nodes = {}, attach = {}, bounds = m.bounds }
 	for name, n in m.nodes do

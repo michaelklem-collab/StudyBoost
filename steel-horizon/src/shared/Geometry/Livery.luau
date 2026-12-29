@@ -226,37 +226,37 @@ function Livery.paint(b, spec, size: number, team, yield)
 			end
 		end
 
-		-- insignia: five point star, dark edge, light border --------------------
+		-- team recognition band, so friend and foe read at a glance -------------
+		if team then
+			local z0, z1 = b.z1 - lenZ * 0.2, b.z1 - lenZ * 0.165
+			for y = 0, rows - 1 do
+				for x = floor((z0 - b.z0) * pxZ), floor((z1 - b.z0) * pxZ) do
+					put(x, y, team, 0.82)
+				end
+			end
+		end
+		-- national insignia -----------------------------------------------------
 		for _, s in spec.stars or {} do
 			local hit = (ri == 1 and s[1] == "top") or (ri == 2 and s[1] == "bottom") or (side and s[1] == "side")
 			if hit then
 				local cz, ca, rad = s[2], s[3], s[4]
 				local cx = (cz - b.z0) * pxZ
 				local cy = if side then (b.y1 - ca) * pxV else ca * pxV
-				local ex, ey = rad * pxZ * 1.35, rad * pxV * 1.35
+				local shape = Livery.MARKS[spec.mark or "star"]
+				local wide, tall = shape[2], shape[3]
+				if not side then
+					wide, tall = tall, wide
+				end
+				local ex, ey = rad * pxZ * wide, rad * pxV * tall
 				for y = floor(cy - ey), floor(cy + ey) do
 					for x = floor(cx - ex), floor(cx + ex) do
 						local dx, dy = (x + 0.5 - cx) / (rad * pxZ), (y + 0.5 - cy) / (rad * pxV)
 						if not side then
 							dx, dy = dy, dx -- point towards the nose
 						end
-						local ang = math.atan2(dx, -dy)
-						local dist = math.sqrt(dx * dx + dy * dy)
-						local seg = math.pi / 5
-						local q = abs((ang + seg) % (2 * seg) - seg)
-						-- distance to star edge along this ray
-						local ri2 = 0.4
-						local ax, ay = 1, 0
-						local bx, by = math.cos(seg) * ri2, math.sin(seg) * ri2
-						local px2, py2 = math.cos(q), math.sin(q)
-						local den = px2 * (by - ay) - py2 * (bx - ax)
-						local edge = (ax * (by - ay) - ay * (bx - ax)) / den
-						if dist < edge then
-							put(x, y, team or { 176, 32, 30 }, 0.94)
-						elseif dist < edge * 1.16 then
-							put(x, y, { 236, 236, 232 }, 0.94)
-						elseif dist < edge * 1.24 then
-							put(x, y, team or { 176, 32, 30 }, 0.9)
+						local c = shape[1](dx, dy)
+						if c then
+							put(x, y, c, 0.94)
 						end
 					end
 				end
@@ -318,5 +318,54 @@ function Livery.paint(b, spec, size: number, team, yield)
 	end
 	return { color = color, normal = normal, rough = rough, size = size }
 end
+
+-- insignia painters: {colour at (dx, dy) in radii, half width, half height}
+local function star(dx, dy)
+	-- 0 at the centre, 1 on the edge of a five-pointed star
+	local seg = math.pi / 5
+	local q = abs((math.atan2(dx, -dy) + seg) % (2 * seg) - seg)
+	local bx, by = math.cos(seg) * 0.4, math.sin(seg) * 0.4
+	local edge = by / (math.cos(q) * by - math.sin(q) * (bx - 1))
+	return math.sqrt(dx * dx + dy * dy) / edge
+end
+local RED, WHITE, NAVY, GOLD, BLACK = { 176, 32, 30 }, { 236, 236, 232 }, { 34, 52, 96 }, { 232, 190, 70 }, { 28, 30, 32 }
+Livery.MARKS = {
+	star = { function(dx, dy)
+		local d = star(dx, dy)
+		return if d < 1 then RED elseif d < 1.16 then WHITE elseif d < 1.24 then RED else nil
+	end, 1.35, 1.35 },
+	usa = { function(dx, dy)
+		if dx * dx + dy * dy < 1 then
+			return if star(dx, dy) < 0.94 then WHITE else NAVY
+		end
+		local ax, ay = abs(dx), abs(dy)
+		if ax < 2.05 and ay < 0.36 then
+			return if ax > 1.95 or ay > 0.27 then NAVY elseif ay < 0.09 then RED else WHITE
+		end
+		return nil
+	end, 2.1, 1.05 },
+	prc = { function(dx, dy)
+		local d = star(dx, dy)
+		if d < 1.16 then
+			return if d < 1 then RED else GOLD
+		end
+		local ax, ay = abs(dx), abs(dy)
+		if ax < 1.95 and ay < 0.27 then
+			return if ax > 1.86 or ay > 0.19 then GOLD else RED
+		end
+		return nil
+	end, 2, 1.3 },
+	cross = { function(dx, dy)
+		-- the plain flared cross carried by today's Bundeswehr
+		local ax, ay = abs(dx), abs(dy)
+		local function arm(a, w, grow)
+			return a < 1 + grow and w < 0.17 + 0.2 * a * a + grow
+		end
+		if arm(ax, ay, 0) or arm(ay, ax, 0) then
+			return BLACK
+		end
+		return if arm(ax, ay, 0.12) or arm(ay, ax, 0.12) then WHITE else nil
+	end, 1.15, 1.15 },
+}
 
 return Livery

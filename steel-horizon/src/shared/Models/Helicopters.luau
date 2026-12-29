@@ -315,4 +315,5 @@ H["Mi-17"] = function(d)
 	return hip(d, true)
 end
 
+H.kit = { new = new, rotor = rotor, fixedGear = fixedGear, chinGun = nose30, engine = engine, stubWing = stubWing, crew = crew }
 return H

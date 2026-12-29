@@ -52,12 +52,8 @@ function Canvas:get(kind: string)
 			o.TextWrapped = false
 			o.Parent = self.parent
 			e = { obj = o, p = {} }
-			local st = Instance.new("UIStroke")
-			st.Thickness = 1
-			st.Color = Color3.new()
-			st.Transparency = 0.55
-			st.Parent = o
-			e.stroke = st
+			o.TextStrokeColor3 = Color3.new() -- far cheaper than a UIStroke per label
+			o.TextStrokeTransparency = 0.6
 		else
 			o = frame(self.parent)
 			e = { obj = o, p = {} }
@@ -168,7 +164,7 @@ function Canvas:text(x: number, y: number, s: string, size: number, color: Color
 	set(e, "TextXAlignment", if a == 0 then Enum.TextXAlignment.Left elseif a == 1 then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center)
 	if e.p.sa ~= alpha then
 		e.p.sa = alpha
-		e.stroke.Transparency = 0.55 + (alpha or 0) * 0.45
+		e.obj.TextStrokeTransparency = 0.6 + (alpha or 0) * 0.4
 	end
 end
 

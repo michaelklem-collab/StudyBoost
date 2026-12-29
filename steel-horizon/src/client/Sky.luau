@@ -67,7 +67,28 @@ end
 
 local flashT, nextBolt = 0, 0
 local lastPos = Vector3.zero
-function K.update(dt: number)
+local held = 1
+local function follow(dt: number, cam: Vector3)
+	-- precipitation is shifted ahead of a fast camera
+	local vel = if dt > 0 then (cam - lastPos) / dt else Vector3.zero
+	lastPos = cam
+	if vel.Magnitude > 2000 then
+		vel = Vector3.zero
+	end
+	host.CFrame = CFrame.new(cam + Vector3.new(0, 26, 0) + vel * 0.32)
+	return vel
+end
+function K.update(frame: number)
+	-- light changes slowly: ten updates a second look the same as sixty
+	held += frame
+	if held < 0.1 and flashT <= 0 and not K.snap and K.greyout + K.redout < 0.01 and dof.Enabled == K.blur then
+		if rain.Enabled or flakes.Enabled or grit.Enabled then
+			follow(frame, workspace.CurrentCamera.CFrame.Position)
+		end
+		return
+	end
+	local dt = held
+	held = 0
 	local def = Maps[match:GetAttribute("Map") or "Countryside"] or Maps.Countryside
 	local target = W[match:GetAttribute("Weather") or "clear"] or W.clear
 	local k = math.min(1, dt * 0.16)
@@ -118,14 +139,8 @@ function K.update(dt: number)
 	-- wind
 	Fx.wind = workspace.GlobalWind
 	Audio.weather.wind, Audio.weather.rain, Audio.weather.snow = cur[5], cur[6], cur[7]
-	-- precipitation, shifted ahead of a fast camera and hidden above the cloud deck
-	local vel = if dt > 0 then (cam - lastPos) / dt else Vector3.zero
-	lastPos = cam
-	if vel.Magnitude > 2000 then
-		vel = Vector3.zero
-	end
+	local vel = follow(dt, cam)
 	local low = math.clamp(1 - (cam.Y - 1100) / 400, 0, 1)
-	host.CFrame = CFrame.new(cam + Vector3.new(0, 26, 0) + vel * 0.32)
 	rain.Enabled = cur[6] > 0.05 and low > 0
 	rain.Rate = 520 * cur[6] * low * q.fx
 	rain.Acceleration = Fx.wind * 2 - vel * 0.2
@@ -178,7 +193,7 @@ local lamps = {}
 local lampOn = nil
 local function lampAdded(p)
 	local l = Instance.new("SpotLight")
-	l.Face, l.Range, l.Angle, l.Brightness, l.Shadows, l.Enabled = Enum.NormalId.Bottom, 46, 110, 3.4, false, lampOn == true
+	l.Face, l.Range, l.Angle, l.Brightness, l.Shadows, l.Enabled = Enum.NormalId.Bottom, 46, 110, 3.4, false, false
 	l.Color = rgb(255, 214, 158)
 	l.Parent = p
 	lamps[p] = l
@@ -195,10 +210,26 @@ function K.slow()
 	local on = ViewFx.night > 0.35 or cur[9] > 0.5
 	if on ~= lampOn then
 		lampOn = on
-		for p, l in lamps do
-			l.Enabled = on
+		for p in lamps do
 			p.Material = if on then Enum.Material.Neon else Enum.Material.Glass
 		end
+	end
+	-- every lamp glows, but only the nearest few actually cast light
+	local cam = workspace.CurrentCamera.CFrame.Position
+	local near = {}
+	for p, l in lamps do
+		local d = (p.Position - cam).Magnitude
+		if on and d < 460 then
+			table.insert(near, { l = l, d = d })
+		elseif l.Enabled then
+			l.Enabled = false
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.d < b.d
+	end)
+	for i, n in near do
+		n.l.Enabled = i <= Settings.q().lamps
 	end
 	sky.StarCount = if ViewFx.night > 0.5 then 4200 else 0
 end

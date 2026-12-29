@@ -29,6 +29,7 @@ local ANIM = {
 	flap = function(v, n, s) return CFrame.fromAxisAngle(n.axis, s * rad(34) * v.flaps) end,
 	slat = function(v, n, s) return CFrame.fromAxisAngle(n.axis, -s * rad(20) * v.slats) end,
 	aileron = function(v, n, s) return CFrame.fromAxisAngle(n.axis, s * (-s * rad(22) * v.roll + rad(14) * v.flaps)) end,
+	elevon = function(v, n, s) return CFrame.fromAxisAngle(n.axis, s * (rad(16) * v.pitch - s * rad(16) * v.roll + rad(8) * v.flaps)) end,
 	stab = function(v, n, s) return CFrame.fromAxisAngle(n.axis, s * (-rad(20) * v.pitch - s * rad(7) * v.roll)) end,
 	canard = function(v, n, s) return CFrame.fromAxisAngle(n.axis, s * (rad(14) * v.pitch - v.alpha * 0.4)) end,
 	rudder = function(v, n) return CFrame.fromAxisAngle(n.axis, rad(24) * v.rudder) end,
@@ -131,17 +132,23 @@ function V:assemble(t)
 			table.insert(self.items, { part = p, node = i, offset = q.offset, mat = q.mat, small = q.small, base = p.Transparency, name = n.name })
 		end
 	end
-	if not t.skin then
-		table.insert(t.skinned, function(sa)
-			if self.items then
-				for _, it in self.items do
-					if it.mat == "body" and it.part.Parent ~= nil then
-						sa:Clone().Parent = it.part
-						it.part.Color = Color3.new(1, 1, 1)
-					end
+	-- paint arrives after the geometry, and again if a sharper version is made
+	t.skinned[self] = function(sa)
+		for _, it in self.items or {} do
+			if it.mat == "body" then
+				local old = it.part:FindFirstChildOfClass("SurfaceAppearance")
+				if old then
+					old:Destroy()
 				end
+				local new = sa:Clone()
+				if self.burnt then
+					new.Color = Color3.fromRGB(52, 46, 42)
+				else
+					it.part.Color = Color3.new(1, 1, 1)
+				end
+				new.Parent = it.part
 			end
-		end)
+		end
 	end
 	self.holder.Parent = folder
 	self.ready = true
@@ -149,8 +156,13 @@ function V:assemble(t)
 end
 
 function V:destroy()
+	if self.dead_ then
+		return
+	end
 	self.dead_ = true
 	V.list[self] = nil
+	self.template.skinned[self] = nil
+	Factory.release(self.template)
 	if self.holder then
 		self.holder:Destroy()
 	end
@@ -279,7 +291,7 @@ wheelRay.FilterType = Enum.RaycastFilterType.Exclude
 wheelRay.CollisionGroup = "Vehicle"
 wheelRay.IgnoreWater = true
 
-function V:frame(dt: number, cam: Vector3)
+function V:frame(dt: number, cam: Vector3, look: Vector3)
 	local root = self.root
 	if not root or not root.Parent then
 		return
@@ -332,6 +344,15 @@ function V:frame(dt: number, cam: Vector3)
 	if not self.ready then
 		return
 	end
+	-- Only pay for what is on screen. Anything behind the camera waits; distant machines
+	-- refresh every other frame.
+	local to = self.pos - cam
+	local seen = self.own or self.dist < 90 or to:Dot(look) > self.dist * 0.3
+	self.seen = seen
+	self.beat = (self.beat or 0) + 1
+	if self.world[1] ~= ID and (not seen or (self.dist > 1100 and self.beat % 2 == 0)) then
+		return
+	end
 	local q = Settings.q()
 	local near = self.dist < q.far or self.own
 	if near ~= self.lastNear then
@@ -349,7 +370,7 @@ function V:frame(dt: number, cam: Vector3)
 			for i, c in self.sim.info.compress do
 				self.comp[i] += (c - self.comp[i]) * min(1, dt * 26)
 			end
-		elseif self.dist < 420 then
+		elseif self.dist < 240 then
 			wheelRay.FilterDescendantsInstances = { self.model }
 			self.tick = ((self.tick or 0) + 1) % 2
 			for i, w in rig.wheels do
@@ -426,9 +447,10 @@ function V:frame(dt: number, cam: Vector3)
 end
 
 function V.updateAll(dt: number, cam: Vector3)
+	local look = workspace.CurrentCamera.CFrame.LookVector
 	count = 0
 	for v in V.list do
-		v:frame(dt, cam)
+		v:frame(dt, cam, look)
 	end
 	for i = count + 1, #bulkP do
 		bulkP[i], bulkC[i] = nil, nil

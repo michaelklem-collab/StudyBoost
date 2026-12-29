@@ -1,6 +1,8 @@
 --!nonstrict
 -- Parametric fighter airframe. A definition lists fuselage stations, nacelles and
--- planforms in metres measured back from the nose; see JetDefs for the nine types.
+-- planforms in metres measured back from the nose; see JetDefs and JetDefsWorld.
+-- One engine or two (nozzle.x = 0 is a centre-line engine), side, chin or nose intakes,
+-- single or twin fins, tailed or canard-delta.
 local Mesh = require(script.Parent.Parent.Geometry.Mesh)
 local Parts = require(script.Parent.Parts)
 local V = Mesh.V
@@ -13,9 +15,12 @@ return function(d, detail: number?)
 
 	-- fuselage ------------------------------------------------------------
 	M:mat("body"):body(d.fuselage, d.segs or 26, "both", 0.6)
-	M:mat(d.radomeMat or "radome"):body(d.radome, d.segs or 26, "both", 0.35)
+	if d.radome then
+		M:mat(d.radomeMat or "radome"):body(d.radome, d.segs or 26, "both", 0.35)
+	end
 	if d.pitot then
-		M:mat("metal"):cyl(V(0, d.radome[1][2], -d.pitot), V(0, d.radome[1][2], 0.15), 0.018, 0.04, 8)
+		local y = if d.radome then d.radome[1][2] else d.mouth.cy - d.mouth.r * 0.98
+		M:mat("metal"):cyl(V(0, y, -d.pitot), V(0, y, 0.15), 0.018, 0.04, 8)
 	end
 	if d.centre then
 		M:mat("body"):body(d.centre, 30, "both", 0.9)
@@ -39,8 +44,7 @@ return function(d, detail: number?)
 	end
 
 	-- nacelles, intakes and nozzles ---------------------------------------
-	local e = d.engine
-	M:mirror(function(_, side)
+	local function nacelle(e, side)
 		M:mat("body")
 		local rings = {}
 		local n = M:segs(24)
@@ -88,8 +92,8 @@ return function(d, detail: number?)
 			end
 			return r
 		end)() })
-
-		local z = e.nozzle
+	end
+	local function exhaust(z, side)
 		local x, y, r = z.x, z.y, z.r
 		M:node("nozzle" .. side, V(x, y, z.s), V(1, 0, 0))
 		M:mat("nozzle"):lathe(V(x, y, z.s - 0.25), V(0, 0, 1), {
@@ -109,6 +113,31 @@ return function(d, detail: number?)
 		M:mark("nozzle" .. side, V(x, y, z.s + 0.45 + z.len), V(0, 0, 1))
 		M.attach["nozzle" .. side].radius = r * 0.66
 		M.current = "hull"
+	end
+	if d.chin then
+		nacelle(d.chin, "R")
+	end
+	if d.mouth then -- nose intake with a shock cone or a splitter
+		local m = d.mouth
+		M:mat("steel"):lathe(V(0, m.cy, -0.06), V(0, 0, 1), { { 0.05, m.r * 0.9 }, { 0, m.r * 0.95 }, { 0.03, m.r }, { 0.14, m.r * 1.01 } }, 26)
+		M:mat("black"):cyl(V(0, m.cy, -0.03), V(0, m.cy, 0.02), m.r * 0.9, m.r * 0.9, 26)
+		if m.cone then
+			M:mat(d.radomeMat or "radome"):lathe(V(0, m.cy, -m.cone), V(0, 0, 1), { { 0, 0.01 }, { m.cone * 0.55, m.r * 0.36 }, { m.cone, m.r * 0.6 } }, 18)
+		else
+			M:mat("body"):box(V(0, m.cy, -0.02), V(0.05, m.r * 1.7, 0.06))
+		end
+	end
+	local z0 = d.engine.nozzle
+	if z0.x == 0 then
+		exhaust(z0, "R")
+	end
+	M:mirror(function(_, side)
+		if d.engine.st then
+			nacelle(d.engine, side)
+		end
+		if z0.x ~= 0 then
+			exhaust(z0, side)
+		end
 
 		-- lifting surfaces ---------------------------------------------------
 		M:mat("body")
@@ -144,7 +173,7 @@ return function(d, detail: number?)
 			end
 		end
 		if not M.attach["tip" .. side] then
-			local w = d.wings[1]
+			local w = d.wings[#d.wings]
 			M:mark("tip" .. side, w.tip + V(0, 0, w.ct))
 		end
 		local navs = M.attach["tip" .. side]
@@ -154,21 +183,25 @@ return function(d, detail: number?)
 			M:foil(d.canard, 0, 1, 0, 1)
 			M.current = "hull"
 		end
-		M:node("stab" .. side, Mesh.foilPoint(d.stab, 0, 0.5), V(1, 0, 0))
-		M:mat("body"):foil(d.stab, 0, 1, 0, 1)
-		M.current = "hull"
+		if d.stab then
+			M:node("stab" .. side, Mesh.foilPoint(d.stab, 0, 0.5), V(1, 0, 0))
+			M:mat("body"):foil(d.stab, 0, 1, 0, 1)
+			M.current = "hull"
+		end
 		if d.boom then
 			M:mat("body"):body(d.boom, 12, "both", 1.2)
 		end
 		M:mat("body")
-		if d.fin.allMoving then
+		if d.fin.single then
+			-- built once, below
+		elseif d.fin.allMoving then
 			M:node("rudder" .. side, Mesh.foilPoint(d.fin, 0, 0.5), d.fin.tip - d.fin.root)
 			M:foil(d.fin, 0, 1, 0, 1)
 			M.current = "hull"
 		else
 			M:wing(d.fin, { { "rudder", 0.1, 0.72, 0.72, 1 } }, side)
 		end
-		if d.fin.cap then -- dielectric fin tip
+		if d.fin.cap and not d.fin.single then -- dielectric fin tip
 			M:mat(d.radomeMat or "radome"):foil(d.fin, 0.93, 1.02, -0.01, 1.01, 1.15)
 		end
 		if d.ventral then
@@ -205,6 +238,17 @@ return function(d, detail: number?)
 		M:mat("body"):box(V(g.x + 0.47, g.top - 0.6, g.s - 0.5), V(0.035, 0.85, 1.7))
 		M.current = "hull"
 	end)
+
+	if d.fin.single then
+		M:mat("body"):wing(d.fin, { { "rudder", 0.08, d.fin.rud or 0.78, 0.74, 1 } }, "R")
+		if d.fin.cap then
+			M:mat(d.radomeMat or "radome"):foil(d.fin, 0.94, 1.02, -0.01, 1.01, 1.15)
+		end
+	end
+	if d.extra then
+		d.extra(M, V, Parts, hi)
+		M.current = "hull"
+	end
 
 	local g = d.gear.nose
 	Parts.gearLeg(M, "gearN", V(0, g.top, g.s), V(0, g.y + g.r, g.s + 0.12), g.r, g.w, { twin = g.twin, guard = true, angle = g.angle or 98, brace = 0.8 })

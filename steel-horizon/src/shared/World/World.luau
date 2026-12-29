@@ -63,7 +63,64 @@ function W.new(id: string)
 	self:road({ { v.x, v.z - 560 }, p(by.B, 60), { (by.B.x + c.x) / 2, (by.B.z + c.z) / 2 + 160 }, p(c, cn) })
 	self:road({ { s.x, s.z + 560 }, p(by.D, -60), { (by.D.x + c.x) / 2, (by.D.z + c.z) / 2 - 160 }, p(c, cs) })
 	self:road({ { s.x, s.z + 560 }, p(by.E, -60), { (by.E.x + c.x) / 2, (by.E.z + c.z) / 2 - 160 }, p(c, cs) })
+	-- flanking roads joining each forward sector to the one across the front
+	local left = { by.D, by.E }
+	table.sort(left, function(a, b)
+		return a.x < b.x
+	end)
+	local near = { by.A, by.B }
+	table.sort(near, function(a, b)
+		return a.x < b.x
+	end)
+	for i = 1, 2 do
+		local a, b = near[i], left[i]
+		if abs(a.x - b.x) < 1100 and a.z - b.z > 700 then
+			local bow = if i == 1 then -160 else 160
+			self:road({ p(a, -60), { (a.x + b.x) / 2 + bow, (a.z + b.z) / 2 }, p(b, 60) })
+		end
+	end
+	self:wayside()
 	return self
+end
+
+-- farms, fuel stations and camps strung along the roads, on small levelled plots
+function W:wayside()
+	self.sites = {}
+	local d = self.def
+	local kinds = if d.biome == "snow" then { "camp", "farm", "mast", "fuel" } elseif d.biome == "desert" then { "camp", "fuel", "mast", "camp" } elseif d.biome == "alpine" then { "camp", "farm", "mast" } else { "farm", "fuel", "camp", "farm", "mast" }
+	for ri, r in self.roads do
+		for k = 1, 3 do
+			local i = clamp(floor(#r * (0.12 + 0.25 * k)), 2, #r - 1)
+			local a, b = r[i], r[i + 1]
+			local dx, dz = b[1] - a[1], b[2] - a[2]
+			local m = max(sqrt(dx * dx + dz * dz), 0.01)
+			local s = if W.hash(ri, k, d.seed) < 0.5 then -1 else 1
+			local x, z = a[1] - dz / m * 125 * s, a[2] + dx / m * 125 * s
+			local clear = true
+			for _, zn in d.zones do
+				local reach = (if zn.kind == "runway" then 1800 else zn.size) + 170
+				if abs(zn.x - x) < reach and abs(zn.z - z) < (if zn.kind == "runway" then 420 else reach) then
+					clear = false
+				end
+			end
+			for _, bs in d.bases do
+				if abs(bs.x - x) < 1240 and abs(bs.z - z) < 740 then
+					clear = false
+				end
+			end
+			for _, o in self.sites do
+				if abs(o.x - x) + abs(o.z - z) < 460 then
+					clear = false
+				end
+			end
+			local h, pad, road = self:height(x, z)
+			if clear and pad < 0.2 and road < 0.05 and h > self.sea + 14 and abs(h - a[3]) < 26 then
+				-- plots stop short of the carriageway so no road crosses one
+				self:pad(x, z, 62, 62, level(a[3]), 44)
+				table.insert(self.sites, { x = x, z = z, y = level(a[3]), kind = kinds[(#self.sites + d.seed) % #kinds + 1], yaw = math.deg(math.atan2(a[1] - x, a[2] - z)) })
+			end
+		end
+	end
 end
 
 function W:pad(x, z, hx, hz, y, blend)
@@ -119,9 +176,9 @@ function W:raw(x: number, z: number): number
 		end
 	end
 	-- rim: hills climb towards the edge to frame the horizon
-	local e = max(abs(x), abs(z)) - 4500
+	local e = max(abs(x), abs(z)) - (Config.MAP_HALF - 480)
 	if e > 0 and not (d.coast and x > 0) then
-		h += smooth(e / 5200) * (if d.ridge then 520 elseif d.biome == "desert" then 260 else 180) * (0.6 + noise(x * 0.0007, z * 0.0007, s + 9))
+		h += smooth(e / 4200) * (if d.ridge then 520 elseif d.biome == "desert" then 260 else 180) * (0.6 + noise(x * 0.0007, z * 0.0007, s + 9))
 	end
 	return h
 end
