@@ -87,9 +87,8 @@ function W.new(id: string)
 	self:harbours()
 	self:wayside()
 	self.lots, self.built = {}, {}
-	if def.urban then
-		self:avenues()
-	end
+	self:settle()
+	self:avenues()
 	return self
 end
 
@@ -205,11 +204,65 @@ function W:wayside()
 	end
 end
 
--- town houses shoulder to shoulder along every street outside the bases and districts
+-- small settlements out in the open, away from the roads: something to fight over and fly past
+function W:settle()
+	local d = self.def
+	self.hamlets = {}
+	local spots = {}
+	for ix = -7, 7 do
+		for iz = -5, 5 do
+			local a, b = W.hash(ix, iz, d.seed + 5), W.hash(iz, ix, d.seed + 6)
+			table.insert(spots, { x = ix * 290 + (a - 0.5) * 160, z = iz * 270 + (b - 0.5) * 160, k = W.hash(ix, iz, d.seed + 7) })
+		end
+	end
+	table.sort(spots, function(p, q)
+		return p.k < q.k
+	end)
+	for _, s in spots do
+		if #self.hamlets >= (if d.urban then 5 else 9) then
+			break
+		end
+		local x, z = s.x, s.z
+		local ok = true
+		for _, q in d.zones do
+			local rx = (if q.kind == "runway" then 1420 else q.size) + 190
+			local rz = if q.kind == "runway" then 420 else rx
+			ok = ok and not (abs(q.x - x) < rx and abs(q.z - z) < rz)
+		end
+		for _, q in d.bases do
+			ok = ok and not (abs(q.x - x) < 1260 and abs(q.z - z) < 760)
+		end
+		for _, q in self.sites do
+			ok = ok and max(abs(q.x - x), abs(q.z - z)) > 250
+		end
+		for _, q in self.hamlets do
+			ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > 520 ^ 2
+		end
+		local lo, hi, mid = 1e9, -1e9, 0
+		for i = -3, 3 do
+			for j = -3, 3 do
+				if ok then
+					local h, pad, road = self:height(x + i * 55, z + j * 55)
+					ok = pad < 0.35 and road < 0.02 and h > self.sea + 11
+					lo, hi, mid = min(lo, h), max(hi, h), mid + h / 49
+				end
+			end
+		end
+		if ok and hi - lo < (if d.ridge then 70 else 42) then
+			local y = level(mid)
+			self:pad(x, z, 112, 88, y, 70)
+			table.insert(self.hamlets, { x = x, z = z, y = y, k = s.k * 977 % 1, yaw = 0 })
+		end
+	end
+end
+
+-- Houses along every street outside the bases and districts: shoulder to shoulder in the city,
+-- in loose hamlets with gaps between them everywhere else.
 local LOT = 32
 function W:avenues()
 	local d = self.def
-	local hw, hd = 28, 14
+	local city = d.urban == true
+	local hw, hd = if city then 28 else 20, 14
 	for ri, r in self.roads do
 		for i = 3, #r - 3 do
 			for side = -1, 1, 2 do
@@ -218,12 +271,15 @@ function W:avenues()
 					local dx, dz = b[1] - a[1], b[2] - a[2]
 					local m = max(sqrt(dx * dx + dz * dz), 0.01)
 					dx, dz = dx / m, dz / m
-					local off = (if row == 1 then 44 else 128) * side
+					local off = (if row == 1 then 44 elseif city then 128 else 92) * side
 					local x, z = a[1] - dz * off, a[2] + dx * off
-					local ok = W.hash(floor(x / 60), floor(z / 60), 7 + row) < (if row == 1 then 0.86 else 0.34)
+					local ok = W.hash(floor(x / 60), floor(z / 60), 7 + row) < (if row == 1 then 0.86 elseif city then 0.5 else 0.42)
+					if not city then
+						ok = ok and W.hash(floor(x / 340), floor(z / 340), d.seed + 11) < 0.6
+					end
 					for _, q in d.zones do
-						local reach = if q.kind == "city" then q.size * 0.62 else q.size + 40
-						ok = ok and not (abs(q.x - x) < reach and abs(q.z - z) < reach)
+						local reach = if q.kind == "city" then q.size * 0.62 elseif q.kind == "runway" then 1400 else q.size + 40
+						ok = ok and not (abs(q.x - x) < reach and abs(q.z - z) < (if q.kind == "runway" then 330 else reach))
 					end
 					for _, q in d.bases do
 						ok = ok and not (abs(q.x - x) < 1120 and abs(q.z - z) < 640)
@@ -231,8 +287,12 @@ function W:avenues()
 					for _, q in self.sites do
 						ok = ok and abs(q.x - x) + abs(q.z - z) > 150
 					end
+					for _, q in self.hamlets do
+						ok = ok and not (abs(q.x - x) < 150 and abs(q.z - z) < 130)
+					end
+					local gap = if city then 64 else 50
 					for _, q in self.lots do
-						ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > 64 ^ 2
+						ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > gap ^ 2
 					end
 					local lo, hi = 1e9, -1e9
 					for sx = -1, 1 do
@@ -246,8 +306,9 @@ function W:avenues()
 							end
 						end
 					end
-					if ok and hi - lo < 11 and lo > self.sea + 9 then
-						table.insert(self.lots, { x = x, z = z, y = hi + 0.4, yaw = math.deg(math.atan2(dx, dz)) + 90, k = W.hash(i, ri * 4 + side + row, d.seed) })
+					if ok and hi - lo < (if city then 11 else 7.5) and lo > self.sea + 9 then
+						-- fronts face the street
+						table.insert(self.lots, { x = x, z = z, y = hi + 0.4, yaw = math.deg(math.atan2(dx, dz)) + (if side == 1 then 90 else -90), row = row, k = W.hash(i, ri * 4 + side + row, d.seed) })
 						for gx = floor((x - 40) / LOT), floor((x + 40) / LOT) do
 							for gz = floor((z - 40) / LOT), floor((z + 40) / LOT) do
 								self.built[gx * 65536 + gz] = true

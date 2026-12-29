@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local World = require(Shared.World.World)
 local Layout = require(Shared.World.Layout)
+local Style = require(Shared.Style)
 local Builder = {}
 local floor, max, min, clamp, abs, sqrt = math.floor, math.max, math.min, math.clamp, math.abs, math.sqrt
 
@@ -95,6 +96,10 @@ end
 function Builder.terrain(w, progress, budget)
 	local terrain = workspace.Terrain
 	terrain:Clear()
+	for name, c in Style.ground(w.def.biome) do
+		terrain:SetMaterialColor(Enum.Material[name], Color3.fromRGB(c[1], c[2], c[3]))
+	end
+	terrain.WaterColor = Color3.fromRGB(Style.WATER[1], Style.WATER[2], Style.WATER[3])
 	local n = Config.MAP_HALF / 256
 	local order = {}
 	for cx = -n, n - 1 do
@@ -137,12 +142,12 @@ function Builder.structure(s, parent)
 		part.Anchored = true
 		part.Size = p.size
 		part.CFrame = s.cf * p.cf
-		part.Material = Enum.Material[p.mat]
-		part.Color = Color3.fromRGB(clamp(p.color[1], 0, 255), clamp(p.color[2], 0, 255), clamp(p.color[3], 0, 255))
+		part.Material = Enum.Material[Style.surface(p.mat)]
+		part.Color = if p.kind == "glass" then Color3.fromRGB(Style.GLASS[1], Style.GLASS[2], Style.GLASS[3]) else Style.color(clamp(p.color[1], 0, 255), clamp(p.color[2], 0, 255), clamp(p.color[3], 0, 255), if p.mat == "Neon" then 0 else 1)
 		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		part.CollisionGroup = "World"
 		if p.kind == "glass" then
-			part.Transparency, part.Reflectance = 0.35, 0.18
+			part.Transparency, part.Reflectance = 0.12, 0.08
 			part.CastShadow = false
 		elseif p.kind == "lamp" or p.mat == "Neon" then
 			part.CastShadow, part.CanCollide = false, false

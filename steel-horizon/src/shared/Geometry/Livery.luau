@@ -1,9 +1,11 @@
 --!nonstrict
 --!native
 --!optimize 2
--- Paints the PBR texture set for a vehicle into raw RGBA buffers: camouflage,
--- panel seams, rivets, wear, dust, insignia and tactical numbers.
+-- Paints the texture set for a vehicle into raw RGBA buffers in the style of the game: big clean
+-- camouflage shapes in bold colours, a few crisp seams, light from above painted in, team
+-- colour on the tips, insignia and tactical numbers.
 local Mesh = require(script.Parent.Mesh)
+local Style = require(script.Parent.Parent.Style)
 local Livery = {}
 
 local noise, floor, clamp, abs, max, min = math.noise, math.floor, math.clamp, math.abs, math.max, math.min
@@ -58,9 +60,10 @@ local function rng(seed)
 	end
 end
 
--- spec = {base, under, underY, patches = {{rgb, threshold, scale}}, pixel, dust, dustAmount, kind = "air"|"ground",
---         panel (m), wear, stars, numbers, seed, rough, metal}
+-- spec = {base, under, underY, patches = {{rgb, threshold, scale}}, pixel, kind = "air"|"ground",
+--         panel (m), stars, numbers, seed, rough}
 function Livery.paint(b, spec, size: number, team, yield)
+	team = team and Style.triple(team, 0.8)
 	local W, H = size, size
 	local color, height = buffer.create(W * H * 4), buffer.create(W * H)
 	local rough, normal = buffer.create(W * H * 4), buffer.create(W * H * 4)
@@ -77,7 +80,6 @@ function Livery.paint(b, spec, size: number, team, yield)
 		{ Mesh.ATLAS.left, "left" },
 	}
 	local pxZ = W / lenZ
-	local rivet = if size >= 1024 then 152 elseif size >= 512 then 142 else 128 -- too big to see at small sizes
 	local shade = buffer.create(W * H) -- per panel brightness
 	buffer.fill(shade, 0, 128)
 
@@ -89,7 +91,7 @@ function Livery.paint(b, spec, size: number, team, yield)
 		local pxV = rows / ext
 
 		-- recursive panel layout -------------------------------------------
-		local target = spec.panel or 1.1
+		local target = (spec.panel or 1.1) * 1.9 -- few and large: seams should read as drawing, not as noise
 		local function line(x0, y0, x1, y1, depth)
 			for y = max(y0, 0), min(y1, rows - 1) do
 				for x = max(x0, 0), min(x1, W - 1) do
@@ -101,11 +103,11 @@ function Livery.paint(b, spec, size: number, team, yield)
 		local function split(x0, y0, x1, y1, depth)
 			local wm, hm = (x1 - x0) / pxZ, (y1 - y0) / pxV
 			if depth > 9 or (wm < target * 1.5 and hm < target * 1.2) or (depth > 3 and rand() < 0.1) then
-				local tone = floor(128 + rand(-9, 9) * (spec.patchy or 1))
+				local tone = floor(128 + rand(-6, 6) * (spec.patchy or 1))
 				for y = y0, y1 - 1 do
 					buffer.fill(shade, (v0 + y) * W + x0, tone, x1 - x0)
 				end
-				if rand() < 0.16 and wm > 0.5 and hm > 0.35 then -- access hatch
+				if rand() < 0.1 and wm > 0.5 and hm > 0.35 then -- access hatch
 					local cx, cy = floor((x0 + x1) / 2), floor((y0 + y1) / 2)
 					local rx, ry = floor(rand(0.12, 0.2) * pxZ), floor(rand(0.1, 0.16) * pxV)
 					line(cx - rx, cy - ry, cx + rx, cy - ry, 70)
@@ -120,23 +122,11 @@ function Livery.paint(b, spec, size: number, team, yield)
 				split(x0, y0, c, y1, depth + 1)
 				split(c, y0, x1, y1, depth + 1)
 				line(c, y0, c + thick - 1, y1 - 1, 40)
-				for y = y0 + 3, y1 - 3, max(5, floor(0.12 * pxV)) do
-					if c - 3 >= 0 and c + 3 < W then
-						w8(height, (v0 + y) * W + c - 3, rivet)
-						w8(height, (v0 + y) * W + c + 3, rivet)
-					end
-				end
 			else
 				local c = floor(y0 + (y1 - y0) * rand(0.36, 0.64))
 				split(x0, y0, x1, c, depth + 1)
 				split(x0, c, x1, y1, depth + 1)
 				line(x0, c, x1 - 1, c + thick - 1, 40)
-				for x = x0 + 3, x1 - 3, max(5, floor(0.12 * pxZ)) do
-					if c > 3 and c < rows - 4 then
-						w8(height, (v0 + c - 3) * W + x, rivet)
-						w8(height, (v0 + c + 3) * W + x, rivet)
-					end
-				end
 			end
 		end
 		if spec.panel ~= 0 then
@@ -145,13 +135,14 @@ function Livery.paint(b, spec, size: number, team, yield)
 		step()
 
 		-- base colour, camouflage, weathering --------------------------------
-		local base, under = spec.base, spec.under or spec.base
+		local base, under = Style.triple(spec.base), Style.triple(spec.under or spec.base)
 		local underY = spec.underY or 0
-		local patches = spec.patches or {}
-		local dust, dustAmt = spec.dust or { 128, 112, 88 }, spec.dustAmount or 0
-		local wear = spec.wear or 0.5
+		local patches = {}
+		for k, p in spec.patches or {} do
+			patches[k] = { Style.triple(p[1]), p[2], p[3] * 0.72 }
+		end
 		local px = spec.pixel
-		local R0, M0 = spec.rough or 0.5, spec.metal or 0
+		local R0 = max(spec.rough or 0.5, 0.5)
 		for y = 0, rows - 1, 2 do
 			local ov = (y + 0.5) / rows
 			local py = if side then b.y1 - ov * lenY else (if ri == 1 then b.y1 else b.y0)
@@ -172,28 +163,20 @@ function Livery.paint(b, spec, size: number, team, yield)
 					for k = 1, #patches do
 						local p = patches[k]
 						local s = p[3]
-						local n = noise(sz * s + seedf * k, sa * s * 1.15 + k * 9.1, ri * 0.0 + k * 3.7) + 0.42 * noise(sz * s * 2.3, sa * s * 2.3 + k * 4.3, seedf)
+						local n = noise(sz * s + seedf * k, sa * s * 1.15 + k * 9.1, ri * 0.0 + k * 3.7) + 0.16 * noise(sz * s * 2.3, sa * s * 2.3 + k * 4.3, seedf)
 						if n > p[2] then
 							local c = p[1]
 							r, g, bl = c[1], c[2], c[3]
 						end
 					end
 				end
-				-- streaks follow airflow on aircraft and gravity on armour
-				local st = if air then noise(z * 0.5, a * 9, 5.5) else noise(z * 7, a * 0.8, 5.5)
-				local fine = noise(z * 11, a * 11, 1.5)
-				local m = 1 + st * 0.075 * wear + fine * 0.05 * wear
-				if air and z > b.z1 - lenZ * 0.24 and not side then -- exhaust soot
-					m *= 1 - 0.18 * (z - (b.z1 - lenZ * 0.24)) / (lenZ * 0.24)
+				-- light from above, painted in: sides fade towards the ground, decks towards the edge
+				local m = if side then 1.12 - 0.3 * ov * ov elseif ri == 2 then 0.9 else 1.08 - 0.08 * ov
+				-- squadron colour on wing, fin and turret tips
+				if team and ((not side and air and ov > 0.94) or (side and air and ov < 0.07 and z > b.z1 - lenZ * 0.4)) then
+					r, g, bl = team[1], team[2], team[3]
 				end
 				r, g, bl = r * m, g * m, bl * m
-				local rr = R0 + st * 0.08 + fine * 0.07
-				if dustAmt > 0 then
-					local low = if side then clamp(1 - (py - b.y0) / (lenY * 0.62), 0, 1) else (if ri == 2 then 1 else 0.24)
-					local q = clamp(low * 1.15 + noise(z * 1.7, a * 1.9, 8.2) * 0.75, 0, 1) * dustAmt
-					r, g, bl = r + (dust[1] - r) * q, g + (dust[2] - g) * q, bl + (dust[3] - bl) * q
-					rr += (0.95 - rr) * q
-				end
 				for dy = 0, 1 do
 					if y + dy < rows then
 						local i0 = (v0 + y + dy) * W + x
@@ -202,24 +185,16 @@ function Livery.paint(b, spec, size: number, team, yield)
 							local s = (r8(shade, i) - 128) / 128
 							local h = r8(height, i)
 							local k = 1 + s
-							local rough2, metal = rr, M0
 							if h < 100 then
-								k *= if h < 60 then 0.6 else 0.74
-								rough2 += 0.15
-							elseif h > 138 then
-								k *= 0.93
-							elseif size >= 1024 and fine > 0.56 and wear > 0.6 and not isUnder and noise(z * 3, a * 3, 2.2) > 0.28 then
-								k *= 1.16
-								metal = 0.7
-								rough2 = 0.4
+								k *= if h < 60 then 0.7 else 0.82
 							end
 							local o = i * 4
 							w8(color, o, clamp(r * k, 0, 255))
 							w8(color, o + 1, clamp(g * k, 0, 255))
 							w8(color, o + 2, clamp(bl * k, 0, 255))
 							w8(color, o + 3, 255)
-							w8(rough, o, clamp(rough2 * 255, 12, 255))
-							w8(rough, o + 1, clamp(metal * 255, 0, 255))
+							w8(rough, o, floor(R0 * 255))
+							w8(rough, o + 1, 0)
 							w8(rough, o + 2, 0)
 							w8(rough, o + 3, 255)
 						end
@@ -242,10 +217,10 @@ function Livery.paint(b, spec, size: number, team, yield)
 
 		-- team recognition band, so friend and foe read at a glance -------------
 		if team then
-			local z0, z1 = b.z1 - lenZ * 0.2, b.z1 - lenZ * 0.165
+			local z0, z1 = b.z1 - lenZ * 0.21, b.z1 - lenZ * 0.155
 			for y = 0, rows - 1 do
 				for x = floor((z0 - b.z0) * pxZ), floor((z1 - b.z0) * pxZ) do
-					put(x, y, team, 0.82)
+					put(x, y, team, 1)
 				end
 			end
 		end

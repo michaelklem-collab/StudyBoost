@@ -101,6 +101,7 @@ end
 function P.stop()
 	if view then
 		view.sim = nil
+		view.bare = false
 		view.own = false
 		view:hide("pilot", false)
 		view:hide("gun", false)
@@ -543,6 +544,7 @@ function P.render(dt: number)
 	if zoom then
 		delta *= 0.4
 	end
+	view.bare = fp or h.sight == true -- no outline when looking out of the vehicle
 	h.weapon, h.lead, h.ccip, h.target, h.lockT, h.locked, h.designate, h.range = nil, nil, nil, nil, 0, false, h.designate, nil
 	h.fp, h.zoom, h.view, h.sim, h.instructor, h.aim, h.driver, h.sight = fp, zoom, view, sim, instructor, nil, P.driver, false
 	if not P.driver or view.dead then

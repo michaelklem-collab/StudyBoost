@@ -261,7 +261,7 @@ function S.scene(E, path, range: number?)
 	local w = E.world()
 	local N, span = 220, 5200
 	local near = {}
-	local TONE = { Grass = { 104, 118, 66 }, LeafyGrass = { 84, 100, 54 }, Ground = { 128, 110, 78 }, Mud = { 96, 82, 60 }, Sand = { 196, 174, 128 }, Sandstone = { 160, 128, 92 }, Rock = { 112, 108, 102 }, Slate = { 96, 98, 100 }, Snow = { 232, 238, 244 }, Ice = { 170, 196, 208 }, Asphalt = { 62, 64, 66 } }
+	local TONE = require("../src/shared/Style").ground(w.def.biome)
 	local hs, cs = {}, {}
 	for j = 0, N do
 		for i = 0, N do

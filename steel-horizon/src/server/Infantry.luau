@@ -8,7 +8,7 @@ local Weapons = require(script.Parent.WeaponService)
 local I = {}
 I.onDied = nil -- (player, humanoid)
 
-local UNIFORM = { Volk = { Color3.fromRGB(74, 82, 58), Color3.fromRGB(52, 56, 42) }, Sokol = { Color3.fromRGB(116, 108, 84), Color3.fromRGB(70, 72, 74) } }
+local UNIFORM = { Volk = { Color3.fromRGB(118, 134, 72), Color3.fromRGB(80, 90, 54) }, Sokol = { Color3.fromRGB(196, 170, 112), Color3.fromRGB(96, 104, 116) } }
 
 function I.ragdoll(char)
 	local hum = char:FindFirstChildOfClass("Humanoid")
@@ -45,7 +45,7 @@ local function dress(char, team: string)
 			local boots = string.find(c.Name, "Foot") or string.find(c.Name, "Hand")
 			if not head then
 				c.Color = if boots then Color3.fromRGB(34, 32, 30) elseif string.find(c.Name, "Leg") then u[1]:Lerp(Color3.new(), 0.12) else u[1]
-				c.Material = Enum.Material.Fabric
+				c.Material = Enum.Material.SmoothPlastic
 			end
 		end
 	end

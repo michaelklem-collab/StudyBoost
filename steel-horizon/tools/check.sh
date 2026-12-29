@@ -20,6 +20,7 @@ t="lune run tools"
 	for m in Countryside Siberia City Mountains Airbase Desert Coast; do echo "job world-$m $t/test-world $m"; done
 	for r in "1 9" "10 18" "19 27" "28 36" "37 45" "46 54" "55 62" "63 70"; do echo "job fleet-${r/ /-} $t/test-fleet $r"; done
 	echo "job fleet-boats env BOATS=1 $t/test-fleet 1 99 Coast"
+	echo "job layout $t/test-layout"
 	echo "job foot $t/test-foot"
 	echo "job crash $t/test-crash"
 	echo "job damage $t/test-damage"

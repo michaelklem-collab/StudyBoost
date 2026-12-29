@@ -25,7 +25,7 @@ local function make(class: string, parent, props)
 	return i
 end
 
-local sky = make("Sky", Lighting, { SunAngularSize = 11, MoonAngularSize = 9, StarCount = 4200, CelestialBodiesShown = true })
+local sky = make("Sky", Lighting, { SunAngularSize = 18, MoonAngularSize = 9, StarCount = 4200, CelestialBodiesShown = true })
 local atmo = make("Atmosphere", Lighting, { Density = 0.3, Offset = 0.2, Glare = 0.3, Haze = 1.5 })
 local bloom = make("BloomEffect", Lighting, { Intensity = 0.55, Size = 30, Threshold = 1.35 })
 local rays = make("SunRaysEffect", Lighting, { Intensity = 0.07, Spread = 0.75 })
@@ -126,30 +126,31 @@ function K.update(frame: number)
 	ViewFx.night, ViewFx.wet, ViewFx.humidity = night, cur[10] > 0.5, math.clamp(def.sky.clouds + cur[1], 0, 1)
 	local tint = Color3.fromRGB(def.sky.tint[1], def.sky.tint[2], def.sky.tint[3])
 	local dim = cur[9]
-	Lighting.Brightness = (0.25 + 2.7 * day) * (1 - dim * 0.72)
-	Lighting.Ambient = rgb(22, 24, 30):Lerp(rgb(58, 62, 70), day)
-	Lighting.OutdoorAmbient = rgb(30, 36, 52):Lerp(rgb(118, 124, 134), day):Lerp(rgb(150, 122, 108), golden * 0.35)
+	Lighting.Brightness = (0.3 + 2.9 * day) * (1 - dim * 0.72)
+	-- shadows are blue and never black: that is most of what makes a scene look drawn
+	Lighting.Ambient = rgb(34, 38, 62):Lerp(rgb(92, 100, 124), day)
+	Lighting.OutdoorAmbient = rgb(46, 56, 96):Lerp(rgb(140, 156, 188), day):Lerp(rgb(190, 146, 140), golden * 0.35)
 	Lighting.ColorShift_Top = Color3.new():Lerp(rgb(255, 176, 104), golden * 0.55 * (1 - dim))
 	Lighting.ColorShift_Bottom = rgb(20, 24, 30)
 	Lighting.ExposureCompensation = 0.06 + golden * 0.12 + night * 0.35 - dim * 0.05
-	Lighting.ShadowSoftness = 0.12 + dim * 0.7
+	Lighting.ShadowSoftness = 0.28 + dim * 0.6
 	Lighting.GlobalShadows = q.shadows
 	local cam = workspace.CurrentCamera.CFrame.Position
 	local thin = 1 - math.clamp((cam.Y - 300) / 3200, 0, 0.72) -- clear air up high
-	atmo.Density = cur[4] * (0.35 + 0.65 * thin)
-	atmo.Haze = (def.sky.haze + cur[3]) * thin
+	atmo.Density = cur[4] * 0.85 * (0.35 + 0.65 * thin)
+	atmo.Haze = (def.sky.haze * 0.45 + cur[3]) * thin
 	atmo.Offset = 0.1 + 0.3 * (1 - dim) * (1 - cur[4])
 	atmo.Glare = golden * 0.9 * (1 - dim)
-	atmo.Color = rgb(188, 198, 210):Lerp(tint, 0.45):Lerp(rgb(255, 188, 140), golden * 0.55 * (1 - dim)):Lerp(rgb(206, 176, 128), math.min(cur[8] * 1.1, 0.9)):Lerp(rgb(26, 32, 48), night * 0.92)
-	atmo.Decay = rgb(98, 112, 132):Lerp(rgb(226, 108, 62), golden * 0.8 * (1 - dim)):Lerp(rgb(168, 128, 80), cur[8] * 0.8):Lerp(rgb(12, 16, 28), night * 0.9)
+	atmo.Color = rgb(150, 206, 250):Lerp(tint, 0.2):Lerp(rgb(255, 188, 140), golden * 0.55 * (1 - dim)):Lerp(rgb(206, 176, 128), math.min(cur[8] * 1.1, 0.9)):Lerp(rgb(26, 32, 48), night * 0.92)
+	atmo.Decay = rgb(92, 160, 232):Lerp(rgb(255, 128, 84), golden * 0.8 * (1 - dim)):Lerp(rgb(168, 128, 80), cur[8] * 0.8):Lerp(rgb(12, 16, 28), night * 0.9)
 	clouds.Enabled = q.clouds
 	clouds.Cover = math.clamp(def.sky.clouds + cur[1], 0, 1)
 	clouds.Density = math.clamp(def.sky.density + cur[2], 0, 1)
 	clouds.Color = rgb(255, 255, 255):Lerp(rgb(255, 206, 172), golden * 0.7):Lerp(rgb(112, 118, 128), dim):Lerp(rgb(36, 42, 58), night * 0.85)
 	rays.Intensity = (0.05 + golden * 0.14) * (1 - dim) * day
 	bloom.Intensity = 0.4 + golden * 0.3 + night * 0.4
-	grade.Contrast = 0.07 + golden * 0.03 - cur[4] * 0.06
-	grade.Saturation = (if def.biome == "snow" then -0.12 elseif def.biome == "desert" then -0.02 else 0.04) - dim * 0.2 + K.greyout * -1
+	grade.Contrast = 0.12 + golden * 0.03 - cur[4] * 0.06
+	grade.Saturation = (if def.biome == "snow" then 0.06 else 0.12) - dim * 0.2 + K.greyout * -1
 	grade.TintColor = Color3.new(1, 1, 1):Lerp(rgb(255, 238, 220), golden * 0.6):Lerp(rgb(214, 226, 255), night * 0.5):Lerp(rgb(255, 168, 150), K.redout)
 	grade.Brightness = -K.greyout * 0.42
 	-- wind

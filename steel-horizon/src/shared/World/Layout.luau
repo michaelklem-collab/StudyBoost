@@ -13,6 +13,121 @@ local function rng(seed)
 	end
 end
 
+-- ground plan of a structure: what a vehicle would bump into, as a rectangle in its own axes
+local STREET = { ["Road sign"] = true, Checkpoint = true, Wreck = true, Bridge = true, ["Lamp post"] = true, Pylon = true }
+local function plan(shape)
+	if shape.plan == nil then
+		local x0, x1, z0, z1 = 1e9, -1e9, 1e9, -1e9
+		for _, p in shape.parts do
+			if (p.kind == "wall" or p.kind == "fuel" or p.kind == "solid" or shape.name == "Fence" or shape.name == "Czech hedgehog") and p.size.Y > 1.2 and p.cf.Y - p.size.Y / 2 < 9 then
+				for a = -1, 1, 2 do
+					for b = -1, 1, 2 do
+						local q = p.cf * Vector3.new(p.size.X / 2 * a, 0, p.size.Z / 2 * b)
+						x0, x1, z0, z1 = math.min(x0, q.X), math.max(x1, q.X), math.min(z0, q.Z), math.max(z1, q.Z)
+					end
+				end
+			end
+		end
+		shape.plan = if x1 > x0 and not STREET[shape.name] then { x0 = x0, x1 = x1, z0 = z0, z1 = z1 } else false
+	end
+	return shape.plan
+end
+
+-- Roads were there first. Whatever a district put on a carriageway moves to the nearest free
+-- plot beside it, and so does what stands inside a neighbour. What finds none is left out.
+local function clearRoads(w, list, first)
+	local boxes = {}
+	for i = first, #list do
+		local s = list[i]
+		local p = plan(s.shape)
+		local street = s.shape.street
+		if p or street then
+			local r = p or street
+			local c = s.cf * Vector3.new((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2)
+			local ax = s.cf:VectorToWorldSpace(Vector3.new(1, 0, 0))
+			table.insert(boxes, { s = s, fixed = not p or s.shape.name == "Jetty", x = c.X, z = c.Z, ux = ax.X, uz = ax.Z, hx = (r.x1 - r.x0) / 2, hz = (r.z1 - r.z0) / 2 })
+		end
+	end
+	local function onRoad(b, x, z)
+		for i = -3, 3 do
+			for j = -2, 2 do
+				local a, c = b.hx * i / 3, b.hz * j / 2
+				local px, pz = x + b.ux * a - b.uz * c, z + b.uz * a + b.ux * c
+				local o = w.overlay[floor(px / 4 + 0.5) * 65536 + floor(pz / 4 + 0.5)]
+				if o and o[3] < 19 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	-- separating axes, with a little room to walk between
+	local function touching(b, x, z, o, room)
+		local dx, dz = o.x - x, o.z - z
+		local cos, sin = math.abs(b.ux * o.ux + b.uz * o.uz), math.abs(b.ux * o.uz - b.uz * o.ux)
+		return math.abs(dx * b.ux + dz * b.uz) < b.hx + o.hx * cos + o.hz * sin + room
+			and math.abs(dz * b.ux - dx * b.uz) < b.hz + o.hx * sin + o.hz * cos + room
+			and math.abs(dx * o.ux + dz * o.uz) < o.hx + b.hx * cos + b.hz * sin + room
+			and math.abs(dz * o.ux - dx * o.uz) < o.hz + b.hx * sin + b.hz * cos + room
+	end
+	local gone = {}
+	for i, b in boxes do
+		local bad = not b.fixed and onRoad(b, b.x, b.z)
+		if not b.fixed and not bad then -- or into its neighbour
+			for j = 1, i - 1 do
+				local o = boxes[j]
+				bad = bad or (not o.fixed and not gone[o.s] and math.abs(o.x - b.x) < 260 and math.abs(o.z - b.z) < 260 and touching(b, b.x, b.z, o, -1))
+			end
+		end
+		if bad then
+			local near = {}
+			for _, o in boxes do
+				if o ~= b and not gone[o.s] and math.abs(o.x - b.x) < 420 and math.abs(o.z - b.z) < 420 then
+					table.insert(near, o)
+				end
+			end
+			local size = math.max(b.hx, b.hz)
+			local home = false
+			for step = 1, 22 do
+				for dir = 0, 15 do
+					local x, z = b.x + math.sin(dir * math.pi / 8) * step * 8, b.z + math.cos(dir * math.pi / 8) * step * 8
+					local ok = not onRoad(b, x, z)
+					for k = -1, 1 do -- level ground only
+						ok = ok and math.abs((w:height(x + b.ux * b.hx * k, z + b.uz * b.hx * k)) - b.s.cf.Y) < 2.5
+					end
+					for _, q in w.def.zones do -- the flag stands free
+						ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > (size + 22) ^ 2
+					end
+					if ok then
+						for _, o in near do
+							if touching(b, x, z, o, 3) then
+								ok = false
+								break
+							end
+						end
+					end
+					if ok then
+						b.s.cf = CFrame.new(x - b.x, 0, z - b.z) * b.s.cf
+						b.x, b.z, home = x, z, true
+						break
+					end
+				end
+				if home then
+					break
+				end
+			end
+			if not home then
+				gone[b.s] = true
+			end
+		end
+	end
+	for i = #list, first, -1 do
+		if gone[list[i]] then
+			table.remove(list, i)
+		end
+	end
+end
+
 function L.build(w)
 	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {} } }, zones = {} }
 	local def = w.def
@@ -31,6 +146,12 @@ function L.build(w)
 	local function put(st, x, z, yaw, y, lift)
 		local gy = y or (w:height(x, z))
 		table.insert(out.structures, { shape = st, cf = CFrame.new(x, gy + (lift or 0), z) * CFrame.Angles(0, rad(yaw or 0), 0) })
+	end
+
+	-- a dwelling in the manner of the country
+	local arid = def.biome == "desert"
+	local function home(k)
+		return if arid then shape("adobe", k % 12) else shape("cottage", k % 24, snow)
 	end
 
 	-- home bases ------------------------------------------------------------
@@ -127,6 +248,7 @@ function L.build(w)
 	end
 
 	-- objective areas -----------------------------------------------------------
+	local settled = #out.structures + 1
 	for _, z in def.zones do
 		local X, Z, Y = z.x, z.z, z.y0
 		local size = z.size
@@ -159,6 +281,24 @@ function L.build(w)
 			end
 			place(shape("sandbags", 7), -40, 0, 90)
 			place(shape("sandbags", 7), 40, 0, -90)
+			-- shops at the crossing, a second row of homes with sheds behind
+			for i = -1, 1, 2 do
+				place(shape("shop", floor(R(0, 5.99)), snow), i * 112, -118 - i * 14, 0)
+			end
+			for i = -3, 3 do
+				local dx = i * 46
+				if math.abs(dx) < size * 0.6 then
+					if i ~= 0 then
+						place(home(floor(R(0, 23.99))), dx + R(-3, 3), 116 + R(-3, 3), 180)
+					end
+					if R() > 0.4 then
+						place(shape("hut", floor(R(0, 3.99)), snow), dx + 23, 206, 180)
+					end
+					if R() > 0.3 then
+						place(home(floor(R(0, 23.99))), dx, -206 + R(-4, 4), 0)
+					end
+				end
+			end
 		elseif kind == "city" then
 			-- blocks on a street grid; middle cross street kept clear for armour
 			local step = 170
@@ -182,7 +322,11 @@ function L.build(w)
 				for gz = -2, 2 do
 					if math.max(math.abs(gx), math.abs(gz)) == 2 and R() > 0.12 then
 						local cx, cz = gx * step, gz * step
-						place(shape("block", 3 + floor(R(0, 1.99)), if R() > 0.6 then 9 else 5, floor(R(0, 4.99))), cx, cz + R(-20, 20), if R() > 0.5 then 90 else 0)
+						if R() > 0.5 then
+							place(shape("office", 3 + floor(R(0, 4.99)), floor(R(0, 3.99))), cx, cz, if R() > 0.5 then 90 else 0)
+						else
+							place(shape("block", 3 + floor(R(0, 1.99)), if R() > 0.6 then 9 else 5, floor(R(0, 4.99))), cx, cz + R(-20, 20), if R() > 0.5 then 90 else 0)
+						end
 						if R() > 0.6 then
 							place(shape("lamp"), cx + 60, cz + 60, 45)
 						end
@@ -203,6 +347,7 @@ function L.build(w)
 			for i = 0, 5 do
 				place(shape("hedgehog"), -60 + i * 24, 82, i * 37)
 			end
+			place(shape("monument"), -36, 0, 0)
 		elseif kind == "factory" or kind == "powerplant" then
 			place(shape("slab", 300, 260, { 118, 116, 110 }), 0, 0, 0)
 			place(shape("factory"), -10, -80, 0)
@@ -211,6 +356,11 @@ function L.build(w)
 			for i = 0, 5 do
 				place(shape("container", i), 40 + (i % 3) * 11, 10 + floor(i / 3) * 24, R(-6, 6))
 			end
+			for i = 0, 3 do -- offices and stores along the yard
+				place(shape("hut", i, snow), -128 + i * 24, 26, 180)
+			end
+			place(shape("block", 3, 5, 2), 190, 0, 90)
+			place(shape("waterTower"), 128, 40, 0)
 			if kind == "powerplant" then
 				place(shape("coolingTower"), -180, -110, 0)
 				place(shape("coolingTower"), -180, 20, 0)
@@ -229,12 +379,18 @@ function L.build(w)
 			place(shape("guardTower"), size * 0.45, -size * 0.3, 0)
 			place(shape("bunker"), 0, 40, 0)
 			place(shape("crates", 11), 40, 0, 30)
+			for i = 0, 3 do
+				place(shape("hut", i, snow), -size * 0.42, -30 + i * 20, 90)
+			end
 		elseif kind == "radar" then
 			place(shape("radar"), 0, -50, 0)
 			place(shape("dome", 22), 62, 10, 0)
 			place(shape("dome", 16), -62, 20, 0)
 			place(shape("sandbags", 9), 0, 40, 180)
 			place(shape("guardTower"), -90, -70, 0)
+			place(shape("barracks", snow), 0, 96, 180)
+			place(shape("hut", 0, snow), 74, 62, -90)
+			place(shape("hut", 2, snow), -74, 62, 90)
 		elseif kind == "silo" then
 			for i = 0, 3 do
 				place(shape("silo"), -70 + (i % 2) * 140, -70 + floor(i / 2) * 140, i * 90)
@@ -252,6 +408,8 @@ function L.build(w)
 			place(shape("warehouse", 0), 0, 90, 180)
 			place(shape("sandbags", 7), -50, 30, 120)
 			place(shape("guardTower"), 110, 60, 0)
+			place(shape("barracks", snow), -10, 172, 180)
+			place(shape("hut", 1, snow), 96, 100, -90)
 		elseif kind == "bridge" then
 			local len = z.gap * 2 + 60
 			put(shape("bridge", len, 60), X, Z, 0, Y, -1.4)
@@ -272,6 +430,8 @@ function L.build(w)
 			for i = 0, 7 do
 				place(shape("hedgehog"), R(-120, 120), R(-120, 120), R(0, 360))
 			end
+			place(shape("hut", 0, snow), -104, 10, 90)
+			place(shape("hut", 2, snow), 112, -70, -90)
 			if kind == "testsite" then
 				place(shape("guardTower"), -120, 110, 0)
 				place(shape("warehouse", 1), 0, -140, 0)
@@ -280,6 +440,8 @@ function L.build(w)
 			place(shape("tower"), 0, -40, 0)
 			place(shape("barracks", snow), 80, -40, 0)
 			place(shape("warehouse", 2), -90, -40, 0)
+			place(shape("hut", 1, snow), 0, -84, 0)
+			place(shape("hut", 3, snow), 24, -84, 0)
 		elseif kind == "runway" then
 			put(shape("runway", 2600, 140), X, Z, 0, Y)
 			put(shape("slab", 2400, 60, nil, "Asphalt"), X, Z + 170, 0, Y)
@@ -300,6 +462,11 @@ function L.build(w)
 			place(shape("warehouse", 1), -110, 60, 90)
 			for i = 0, 17 do
 				place(shape("container", i % 5), -30 + (i % 6) * 11, 20 + floor(i / 6) * 25, 0)
+			end
+			place(shape("block", 3, 5, 1), -110, 170, 90)
+			place(shape("shop", 1, snow), -40, 176, 180)
+			for i = 0, 2 do
+				place(shape("hut", i, snow), -60 + i * 24, -176, 0)
 			end
 			put(shape("ship", 260), X + 330, Z - 20, 0, def.sea)
 			put(shape("slab", 260, 40, { 116, 112, 104 }), X + 230, Z + 170, 0, Y)
@@ -337,8 +504,67 @@ function L.build(w)
 			place(shape("sandbags", 7), 16, 34, 180)
 		end
 	end
-	for _, q in w.lots do
-		put(shape("townhouse", 3 + floor(q.k * 2.99), floor(q.k * 977) % 6), q.x, q.z, q.yaw, q.y)
+	-- streets
+	for i, q in w.lots do
+		local k = floor(q.k * 9973)
+		if def.urban then
+			local wide = q.row == 2 and k % 5 < 2
+			for j, o in w.lots do -- a tower needs more elbow room than a town house
+				wide = wide and (i == j or (o.x - q.x) ^ 2 + (o.z - q.z) ^ 2 > 82 ^ 2)
+			end
+			if wide then
+				put(shape("office", 3 + k % 4, k // 5 % 4), q.x, q.z, q.yaw, q.y)
+			elseif q.row == 1 and k % 6 == 0 then
+				put(shape("shop", k // 6 % 6, snow), q.x, q.z, q.yaw, q.y)
+			else
+				put(shape("townhouse", 3 + floor(q.k * 2.99), k % 6), q.x, q.z, q.yaw, q.y)
+			end
+		elseif q.row == 2 and k % 3 == 0 then
+			put(shape("hut", k // 3 % 4, snow), q.x, q.z, q.yaw, q.y)
+		elseif q.row == 1 and k % 7 == 0 then
+			put(shape("shop", k // 7 % 6, snow), q.x, q.z, q.yaw, q.y)
+		else
+			put(home(k), q.x, q.z, q.yaw, q.y)
+		end
+	end
+	-- settlements off the beaten track: a small industrial park or a hamlet round a green
+	for i, q in w.hamlets do
+		local function place(sh, dx, dz, yaw)
+			put(sh, q.x + dx, q.z + dz, yaw, q.y)
+		end
+		if def.urban or i % 4 == 0 then
+			if def.urban then
+				place(shape("office", 4 + i % 4, i % 4), -62, -40, 0)
+				place(shape("office", 3 + i % 3, (i + 1) % 4), 62, -40, 0)
+				place(shape("shop", i, snow), 0, -52, 0)
+			else
+				place(shape("warehouse", i % 3), -56, -46, 0)
+				place(shape("warehouse", (i + 1) % 3), 56, -46, 0)
+				place(shape("waterTower"), 0, -60, 0)
+			end
+			for j = -2, 2 do
+				place(if j % 2 == 0 then home(i * 5 + j + 2) else shape("hut", j + 2, snow), j * 42, 56, 180)
+			end
+			place(shape("crates", 8), 20, 12, 30)
+		else
+			for j = -2, 2 do
+				if j ~= 0 then
+					place(home(floor(R(0, 23.99))), j * 42 + R(-3, 3), -54 + R(-4, 4), 0)
+				end
+				if R() > 0.2 then
+					place(home(floor(R(0, 23.99))), j * 42 + R(-3, 3), 54 + R(-4, 4), 180)
+				end
+			end
+			if i % 4 == 1 then
+				place(if snow or arid then shape("waterTower") else shape("windmill"), 0, -58, 0)
+			elseif i % 4 == 2 then
+				place(shape("shop", i, snow), 0, -56, 0)
+			else
+				place(shape("barn", i % 3, snow), 0, -50, 0)
+			end
+			place(if arid then shape("sandbags", 9) else shape("hay", 4), -30, 4, 0)
+			place(shape("wreck", 1 + i % 3), 34, 2, 40)
+		end
 	end
 	if def.urban then
 		for ri, r in w.roads do
@@ -424,12 +650,17 @@ function L.build(w)
 			if ri % 2 == 1 and not def.urban then
 				local x, z = p[1] + nx * 56, p[2] + nz * 56
 				local h, pad = w:height(x, z)
-				if h > w.sea + 6 and pad < 0.5 then
+				local free = h > w.sea + 6 and pad < 0.5
+				for _, o in w.lots do
+					free = free and (o.x - x) ^ 2 + (o.z - z) ^ 2 > 34 ^ 2
+				end
+				if free then
 					put(shape("pylon"), x, z, math.deg(math.atan2(dx, dz)))
 				end
 			end
 		end
 	end
+	clearRoads(w, out.structures, settled)
 	return out
 end
 

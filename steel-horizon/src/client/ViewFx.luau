@@ -17,7 +17,7 @@ X.humidity = 0.5
 X.wet = false
 X.night = 0
 
-local DUST = { Grass = rgb(134, 122, 98), LeafyGrass = rgb(124, 116, 92), Ground = rgb(142, 122, 94), Mud = rgb(96, 82, 64), Sand = rgb(206, 184, 142), Sandstone = rgb(190, 152, 116), Snow = rgb(236, 240, 244), Ice = rgb(226, 236, 242), Rock = rgb(140, 136, 128), Slate = rgb(128, 126, 122), Asphalt = rgb(120, 118, 114), Concrete = rgb(168, 164, 156), Water = rgb(232, 240, 244) }
+local DUST = { Grass = rgb(164, 150, 123), LeafyGrass = rgb(152, 143, 117), Ground = rgb(173, 150, 119), Mud = rgb(121, 105, 85), Sand = rgb(244, 220, 173), Sandstone = rgb(226, 184, 143), Snow = rgb(250, 250, 250), Ice = rgb(250, 250, 250), Rock = rgb(170, 166, 157), Slate = rgb(157, 155, 150), Asphalt = rgb(148, 146, 141), Concrete = rgb(202, 197, 188), Water = rgb(250, 250, 250) }
 
 local function flame()
 	-- unit-length plume with shock diamonds; scaled per frame
@@ -67,13 +67,13 @@ local function start(view)
 		return at, a
 	end
 	-- damage smoke and fire live on the hull of everything
-	fx.smoke = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(46, 42, 40), rgb(92, 88, 84)), size = seq(2.4, 8, 14), alpha = seq(0.3, 0.5, 1), life = { 1.6, 3.4 }, speed = { 3, 9 }, spread = 30, drag = 1, acc = Vector3.new(0, 7, 0), rate = 1, on = false })
-	fx.fire = Fx.emitter(hull, { tex = Fx.TEX.fire, color = hue(rgb(255, 210, 130), rgb(255, 110, 36), rgb(80, 30, 16)), size = seq(3.4, 4.4, 1), alpha = seq(0.15, 0.3, 1), life = { 0.35, 0.8 }, speed = { 5, 15 }, spread = 24, drag = 1, acc = Vector3.new(0, 14, 0), light = 0.9, bright = 5, rate = 1, on = false })
+	fx.smoke = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(58, 56, 66), rgb(128, 128, 140)), size = seq(2.4, 8, 14), alpha = seq(0.3, 0.5, 1), life = { 1.6, 3.4 }, speed = { 3, 9 }, spread = 30, drag = 1, acc = Vector3.new(0, 7, 0), rate = 1, on = false })
+	fx.fire = Fx.emitter(hull, { tex = Fx.TEX.fire, color = hue(rgb(255, 228, 110), rgb(255, 128, 34), rgb(210, 50, 24)), size = seq(3.4, 4.4, 1), alpha = seq(0.15, 0.3, 1), life = { 0.35, 0.8 }, speed = { 5, 15 }, spread = 24, drag = 1, acc = Vector3.new(0, 14, 0), light = 0.9, bright = 5, rate = 1, on = false })
 	fx.stump = Instance.new("Attachment")
 	fx.stump.Parent = hull
 	if d.air then
-		fx.stumpFire = Fx.emitter(fx.stump, { tex = Fx.TEX.fire, color = hue(rgb(255, 226, 140), rgb(255, 128, 40), rgb(90, 34, 18)), size = seq(3, 5, 1), alpha = seq(0.05, 0.25, 1), life = { 0.3, 0.7 }, speed = { 4, 12 }, spread = 30, drag = 1, light = 0.9, bright = 5, rate = 46 * Settings.q().fx, on = false })
-		fx.stumpSmoke = Fx.emitter(fx.stump, { tex = Fx.TEX.puff, color = hue(rgb(44, 40, 40), rgb(96, 92, 90)), size = seq(2.4, 9, 15), alpha = seq(0.2, 0.45, 1), life = { 1.8, 3.6 }, speed = { 2, 7 }, spread = 24, drag = 1, acc = Vector3.new(0, 5, 0), rate = 30 * Settings.q().fx, on = false })
+		fx.stumpFire = Fx.emitter(fx.stump, { tex = Fx.TEX.fire, color = hue(rgb(255, 226, 140), rgb(255, 128, 40), rgb(210, 50, 24)), size = seq(3, 5, 1), alpha = seq(0.05, 0.25, 1), life = { 0.3, 0.7 }, speed = { 4, 12 }, spread = 30, drag = 1, light = 0.9, bright = 5, rate = 46 * Settings.q().fx, on = false })
+		fx.stumpSmoke = Fx.emitter(fx.stump, { tex = Fx.TEX.puff, color = hue(rgb(58, 56, 66), rgb(128, 128, 140)), size = seq(2.4, 9, 15), alpha = seq(0.2, 0.45, 1), life = { 1.8, 3.6 }, speed = { 2, 7 }, spread = 24, drag = 1, acc = Vector3.new(0, 5, 0), rate = 30 * Settings.q().fx, on = false })
 		fx.leak = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(240, 244, 248)), size = seq(0.8, 2.4, 4), alpha = seq(0.45, 0.7, 1), life = { 0.8, 1.6 }, speed = { 0, 3 }, spread = 8, drag = 1, rate = 40 * Settings.q().fx, on = false })
 	end
 	if d.class == "jet" then

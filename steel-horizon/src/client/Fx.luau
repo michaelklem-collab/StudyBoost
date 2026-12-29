@@ -77,23 +77,23 @@ end
 Fx.emitter = emitter
 Fx.TEX = { smoke = SMOKE, fire = FIRE, spark = SPARK, core = CORE, puff = PUFF, shock = SHOCK }
 
-local grey, dark, ash = rgb(120, 116, 110), rgb(38, 35, 32), rgb(72, 68, 64)
+local grey, dark, ash = rgb(164, 166, 176), rgb(54, 52, 62), rgb(104, 104, 116)
 -- one-shot recipes. sizes are for radius 1 and scale with the blast
 local BURST = {
 	big = {
-		{ tex = CORE, color = hue(rgb(255, 244, 214), rgb(255, 170, 70), rgb(150, 50, 16)), size = seq(0.3, 1.1, 1.3), alpha = seq(0, 0.1, 1), life = { 0.3, 0.6 }, speed = { 0.6, 1.8 }, drag = 4, light = 1, bright = 6, n = 14, z = 2 },
-		{ tex = FIRE, color = hue(rgb(255, 214, 140), rgb(255, 120, 40), rgb(60, 24, 14)), size = seq(0.35, 1.0, 0.9), alpha = seq(0.05, 0.35, 1), life = { 0.55, 1.15 }, speed = { 0.8, 2.6 }, drag = 3.4, acc = 0.9, light = 0.9, bright = 4, n = 22, z = 1 },
-		{ tex = PUFF, color = hue(rgb(90, 66, 48), dark, ash, grey), size = seq(0.5, 1.4, 2.0, 2.5), alpha = seq(0.12, 0.25, 0.62, 1), life = { 2.6, 5.5 }, speed = { 0.5, 1.7 }, drag = 1.9, acc = 0.34, light = 0, n = 26, rot = 14 },
+		{ tex = CORE, color = hue(rgb(255, 250, 206), rgb(255, 196, 60), rgb(255, 92, 28)), size = seq(0.3, 1.1, 1.3), alpha = seq(0, 0.1, 1), life = { 0.3, 0.6 }, speed = { 0.6, 1.8 }, drag = 4, light = 1, bright = 6, n = 14, z = 2 },
+		{ tex = FIRE, color = hue(rgb(255, 224, 110), rgb(255, 132, 36), rgb(206, 48, 24)), size = seq(0.35, 1.0, 0.9), alpha = seq(0.05, 0.35, 1), life = { 0.55, 1.15 }, speed = { 0.8, 2.6 }, drag = 3.4, acc = 0.9, light = 0.9, bright = 4, n = 22, z = 1 },
+		{ tex = PUFF, color = hue(rgb(214, 104, 48), dark, ash, grey), size = seq(0.5, 1.4, 2.0, 2.5), alpha = seq(0.12, 0.25, 0.62, 1), life = { 2.6, 5.5 }, speed = { 0.5, 1.7 }, drag = 1.9, acc = 0.34, light = 0, n = 26, rot = 14 },
 		{ tex = SPARK, color = hue(rgb(255, 226, 150), rgb(255, 110, 30)), size = seq(0.05, 0.03, 0), alpha = seq(0, 0, 1), life = { 0.5, 1.4 }, speed = { 3, 7.5 }, drag = 1.1, acc = -2.6, light = 1, bright = 8, n = 34 },
 		{ tex = SHOCK, color = hue(rgb(255, 250, 240)), size = seq(0.4, 3.4), alpha = seq(0.55, 1), life = { 0.22, 0.26 }, speed = { 0, 0 }, light = 0.6, n = 1, z = 1 },
 	},
 	dirt = {
-		{ tex = PUFF, color = hue(rgb(98, 82, 62), rgb(122, 108, 88), rgb(150, 140, 124)), size = seq(0.3, 1.1, 1.8), alpha = seq(0.1, 0.45, 1), life = { 1.4, 3.6 }, speed = { 1.4, 4.4 }, spread = 34, drag = 2.2, acc = -0.8, n = 24 },
-		{ tex = PUFF, color = hue(rgb(140, 126, 104)), size = seq(0.5, 1.9), alpha = seq(0.45, 1), life = { 1.2, 2.4 }, speed = { 2.4, 3.6 }, spread = 90, drag = 2.8, n = 14 },
+		{ tex = PUFF, color = hue(rgb(150, 110, 70), rgb(178, 142, 100), rgb(204, 178, 140)), size = seq(0.3, 1.1, 1.8), alpha = seq(0.1, 0.45, 1), life = { 1.4, 3.6 }, speed = { 1.4, 4.4 }, spread = 34, drag = 2.2, acc = -0.8, n = 24 },
+		{ tex = PUFF, color = hue(rgb(196, 166, 124)), size = seq(0.5, 1.9), alpha = seq(0.45, 1), life = { 1.2, 2.4 }, speed = { 2.4, 3.6 }, spread = 90, drag = 2.8, n = 14 },
 	},
 	air = {
-		{ tex = CORE, color = hue(rgb(255, 240, 200), rgb(255, 150, 60)), size = seq(0.3, 1.1), alpha = seq(0, 1), life = { 0.2, 0.38 }, speed = { 0.5, 1.4 }, drag = 4, light = 1, bright = 6, n = 9, z = 2 },
-		{ tex = PUFF, color = hue(rgb(56, 52, 50), rgb(104, 102, 100)), size = seq(0.4, 1.0, 1.4), alpha = seq(0.15, 0.5, 1), life = { 1.6, 3.4 }, speed = { 0.4, 1.7 }, drag = 2.4, n = 16 },
+		{ tex = CORE, color = hue(rgb(255, 246, 190), rgb(255, 158, 44)), size = seq(0.3, 1.1), alpha = seq(0, 1), life = { 0.2, 0.38 }, speed = { 0.5, 1.4 }, drag = 4, light = 1, bright = 6, n = 9, z = 2 },
+		{ tex = PUFF, color = hue(rgb(74, 72, 84), rgb(140, 142, 154)), size = seq(0.4, 1.0, 1.4), alpha = seq(0.15, 0.5, 1), life = { 1.6, 3.4 }, speed = { 0.4, 1.7 }, drag = 2.4, n = 16 },
 		{ tex = SPARK, color = hue(rgb(255, 220, 140), rgb(255, 110, 30)), size = seq(0.06, 0), alpha = seq(0, 1), life = { 0.3, 0.9 }, speed = { 3, 8 }, drag = 1.4, acc = -1.6, light = 1, bright = 8, n = 24 },
 	},
 	metal = {
@@ -104,7 +104,7 @@ local BURST = {
 		{ tex = SPARK, color = hue(rgb(255, 250, 220), rgb(255, 170, 70)), size = seq(0.7, 0.3, 0), alpha = seq(0, 0, 1), life = { 0.2, 0.6 }, speed = { 50, 130 }, spread = 24, drag = 2, acc = -50, light = 1, bright = 10, n = 9, abs = true },
 	},
 	soil = {
-		{ tex = PUFF, color = hue(rgb(112, 96, 74), rgb(146, 134, 114)), size = seq(0.8, 3.2, 4.4), alpha = seq(0.15, 0.5, 1), life = { 0.45, 1.3 }, speed = { 9, 30 }, spread = 16, drag = 3, acc = -34, n = 8, abs = true },
+		{ tex = PUFF, color = hue(rgb(160, 122, 80), rgb(196, 164, 122)), size = seq(0.8, 3.2, 4.4), alpha = seq(0.15, 0.5, 1), life = { 0.45, 1.3 }, speed = { 9, 30 }, spread = 16, drag = 3, acc = -34, n = 8, abs = true },
 	},
 	concrete = {
 		{ tex = PUFF, color = hue(rgb(168, 164, 156), rgb(196, 192, 184)), size = seq(0.6, 2.8, 4), alpha = seq(0.2, 0.55, 1), life = { 0.4, 1.2 }, speed = { 6, 22 }, spread = 32, drag = 3.4, acc = -12, n = 7, abs = true },
@@ -125,7 +125,7 @@ local BURST = {
 	},
 	cannon = {
 		{ tex = CORE, color = hue(rgb(255, 244, 206), rgb(255, 160, 70)), size = seq(1.4, 4.2, 1.5), alpha = seq(0, 0.2, 1), life = { 0.07, 0.15 }, speed = { 26, 90 }, spread = 13, light = 1, bright = 10, n = 9, z = 2 },
-		{ tex = FIRE, color = hue(rgb(255, 190, 110), rgb(160, 60, 20)), size = seq(1.4, 4.4), alpha = seq(0.1, 1), life = { 0.12, 0.3 }, speed = { 24, 90 }, spread = 17, drag = 5, light = 0.9, bright = 5, n = 10 },
+		{ tex = FIRE, color = hue(rgb(255, 206, 90), rgb(236, 82, 28)), size = seq(1.4, 4.4), alpha = seq(0.1, 1), life = { 0.12, 0.3 }, speed = { 24, 90 }, spread = 17, drag = 5, light = 0.9, bright = 5, n = 10 },
 		{ tex = PUFF, color = hue(rgb(178, 172, 162), rgb(206, 202, 196)), size = seq(1.6, 7, 11), alpha = seq(0.35, 0.62, 1), life = { 0.8, 2.4 }, speed = { 12, 66 }, spread = 24, drag = 4.6, n = 18 },
 	},
 	launch = {
@@ -286,7 +286,7 @@ function Fx.scatter(pos: Vector3, n: number, power: number)
 		local d = rand:NextUnitVector()
 		d = Vector3.new(d.X, math.abs(d.Y) + 0.5, d.Z)
 		local s = rand:NextNumber(0.5, 1.8)
-		Fx.chunk(CFrame.new(pos + d * 2), Vector3.new(s, s * 0.7, s * 1.2), rgb(74, 62, 48), Enum.Material.Ground, d * rand:NextNumber(24, 54) * (power / 14) ^ 0.4, rand:NextNumber(2, 4))
+		Fx.chunk(CFrame.new(pos + d * 2), Vector3.new(s, s * 0.7, s * 1.2), rgb(146, 108, 70), Enum.Material.SmoothPlastic, d * rand:NextNumber(24, 54) * (power / 14) ^ 0.4, rand:NextNumber(2, 4))
 	end
 end
 
@@ -300,7 +300,7 @@ function Fx.crash(pos: Vector3, power: number, color: Color3, vel: Vector3)
 			local d = rand:NextUnitVector()
 			d = Vector3.new(d.X, math.abs(d.Y) + 0.3, d.Z)
 			local s = rand:NextNumber(0.4, 1.5) * (0.7 + k * 0.6)
-			Fx.chunk(CFrame.new(pos + d * 2) * CFrame.Angles(d.X * 3, d.Y * 3, 0), Vector3.new(s * 1.6, 0.14, s), if rand:NextNumber() < 0.6 then color else rgb(44, 45, 46), Enum.Material.Metal, vel * 0.35 + d * rand:NextNumber(14, 34) * (0.6 + k), rand:NextNumber(3, 6))
+			Fx.chunk(CFrame.new(pos + d * 2) * CFrame.Angles(d.X * 3, d.Y * 3, 0), Vector3.new(s * 1.6, 0.14, s), if rand:NextNumber() < 0.6 then color else rgb(58, 60, 70), Enum.Material.SmoothPlastic, vel * 0.35 + d * rand:NextNumber(14, 34) * (0.6 + k), rand:NextNumber(3, 6))
 		end
 	end
 	Fx.shake(pos, 0.25 + k * 0.6)

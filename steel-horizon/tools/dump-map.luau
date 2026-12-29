@@ -4,10 +4,11 @@ local L = require("./env")
 local World = L.require("src/shared/World/World")
 local Layout = L.require("src/shared/World/Layout")
 local out = process.args[1]
-local COL = { Asphalt = { 74, 75, 78 }, Grass = { 98, 118, 62 }, LeafyGrass = { 84, 108, 52 }, Ground = { 118, 102, 76 }, Sand = { 196, 176, 128 }, Snow = { 232, 238, 246 }, Rock = { 112, 108, 102 }, Slate = { 120, 118, 114 }, Sandstone = { 172, 138, 98 }, Mud = { 88, 74, 56 }, Ice = { 170, 200, 220 } }
+local Style = L.require("src/shared/Style")
 for i = 2, #process.args do
 	local id = process.args[i]
 	local w = World.new(id)
+	local COL = Style.ground(w.def.biome)
 	local n = 640
 	local span = tonumber(process.env.SPAN or "5120")
 	local ox, oz = tonumber(process.env.OX or "0"), tonumber(process.env.OZ or "0")

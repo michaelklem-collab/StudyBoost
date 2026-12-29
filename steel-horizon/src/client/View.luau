@@ -118,11 +118,16 @@ function V.new(model)
 	return v
 end
 
+local CLEAR = { glass = true, hudGlass = true, burner = true, rotorDisc = true, rotor = true, bladeTip = true }
 function V:assemble(t)
 	self.program = program(t, self.rig, self.d)
 	self.world = table.create(#t.nodes, ID)
 	self.holder = Instance.new("Folder")
 	self.holder.Name = self.type
+	-- everything opaque sits in one model, so that a single outline runs around the vehicle
+	self.shell = Instance.new("Model")
+	self.shell.Name = "Shell"
+	self.shell.Parent = self.holder
 	self.items = {}
 	for i, n in t.nodes do
 		for _, q in n.parts do
@@ -132,8 +137,9 @@ function V:assemble(t)
 				p.Color = Color3.new(1, 1, 1)
 			end
 			p.CFrame = self.root.CFrame
-			p.Parent = self.holder
-			table.insert(self.items, { part = p, node = i, offset = q.offset, mat = q.mat, small = q.small, base = p.Transparency, name = n.name })
+			local home = if p.Transparency > 0.05 or CLEAR[q.mat] then self.holder else self.shell
+			p.Parent = home
+			table.insert(self.items, { home = home, part = p, node = i, offset = q.offset, mat = q.mat, small = q.small, base = p.Transparency, name = n.name })
 		end
 	end
 	-- paint arrives after the geometry, and again if a sharper version is made
@@ -191,6 +197,9 @@ function V:hide(name: string, on: boolean)
 				Factory.each(it.part, function(p)
 					p.LocalTransparencyModifier = if on then 1 else 0
 				end)
+				if it.home == self.shell and it.part.Parent then -- no outline around what is not there
+					it.part.Parent = if on then self.holder else self.shell
+				end
 			end
 		end
 	end
@@ -272,8 +281,8 @@ function V:trackLinks(on: boolean)
 		if not linkBase then
 			linkBase = Instance.new("Part")
 			linkBase.Anchored, linkBase.CanCollide, linkBase.CanQuery, linkBase.CanTouch, linkBase.CastShadow = true, false, false, false, false
-			linkBase.Material = Enum.Material.CorrodedMetal
-			linkBase.Color = Color3.fromRGB(66, 62, 58)
+			linkBase.Material = Enum.Material.SmoothPlastic
+			linkBase.Color = Color3.fromRGB(78, 76, 80)
 		end
 		for _, side in { "L", "R" } do
 			local tr = trackTable(self.template.tracks[side])
@@ -372,7 +381,7 @@ function V:frame(dt: number, cam: Vector3, look: Vector3)
 		self.lastNear = near
 		for _, it in self.items do
 			if it.small then
-				it.part.Parent = if near then self.holder else nil
+				it.part.Parent = if not near then nil elseif self.hidden[it.name] then self.holder else it.home
 			end
 		end
 	end
@@ -465,7 +474,42 @@ function V:frame(dt: number, cam: Vector3, look: Vector3)
 	end
 end
 
+-- Dark outlines around the nearest vehicles. Each one costs a little, so there is a limit.
+local ringAt = 0
+local function outlines()
+	local limit = if Settings.get("outlines") then Settings.q().outlines else 0
+	local list = {}
+	for v in V.list do
+		if v.ready and v.seen ~= false and (v.dist or 1e9) < 420 and not v.bare and not v.burnt then
+			table.insert(list, v)
+		elseif v.ring then
+			v.ring.Enabled = false
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.dist < b.dist
+	end)
+	for i, v in list do
+		if i <= limit and not v.ring then
+			local h = Instance.new("Highlight")
+			h.FillTransparency, h.OutlineTransparency = 1, 0.1
+			h.OutlineColor = Color3.fromRGB(22, 26, 38)
+			h.DepthMode = Enum.HighlightDepthMode.Occluded
+			h.Adornee = v.shell
+			h.Parent = v.holder
+			v.ring = h
+		end
+		if v.ring then
+			v.ring.Enabled = i <= limit
+		end
+	end
+end
+
 function V.updateAll(dt: number, cam: Vector3)
+	if os.clock() > ringAt then
+		ringAt = os.clock() + 0.25
+		outlines()
+	end
 	local look = workspace.CurrentCamera.CFrame.LookVector
 	count = 0
 	for v in V.list do

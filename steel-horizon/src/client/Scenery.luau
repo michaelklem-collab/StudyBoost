@@ -10,6 +10,7 @@ local Config = require(Shared.Config)
 local World = require(Shared.World.World)
 local Factory = require(script.Parent.Factory)
 local Settings = require(script.Parent.Settings)
+local Style = require(Shared.Style)
 local N = {}
 N.world = nil
 local folder = Instance.new("Folder")
@@ -68,7 +69,10 @@ RECIPE.spruceSnow = function(M, P, V)
 	end
 end
 
-local GREEN = { alpine = rgb(52, 74, 52), snow = rgb(56, 72, 60), steppe = rgb(96, 106, 58), desert = rgb(128, 122, 82), temperate = rgb(76, 98, 50) }
+local function leafy(k: string): Color3
+	local c = Style.LEAF[k]
+	return rgb(c[1], c[2], c[3])
+end
 local chunks = {} -- [key] = {trees = {[id]=entry}, level}
 local felled = {}
 local falling = {}
@@ -93,8 +97,8 @@ local function grow(chunk)
 				part.Size *= t.s
 				part.CastShadow = shade and q.mat ~= "dark"
 				if q.mat == "leaf" or q.mat == "needle" then
-					local base = if q.mat == "needle" then (if biome == "alpine" or biome == "snow" then GREEN[biome] else rgb(50, 74, 48)) else GREEN[biome]
-					part.Color = base:Lerp(rgb(146, 132, 62), (t.s * 7.3 % 1) * 0.22):Lerp(Color3.new(), (t.yaw * 3.1 % 1) * 0.16)
+					local base = leafy(if q.mat == "needle" and biome ~= "alpine" and biome ~= "snow" then "needle" else biome)
+					part.Color = base:Lerp(rgb(214, 206, 84), (t.s * 7.3 % 1) * 0.26):Lerp(rgb(24, 70, 60), (t.yaw * 3.1 % 1) * 0.18)
 				end
 				local o = CFrame.new(q.offset.Position * t.s) * q.offset.Rotation
 				e.parts[i] = { part = part, offset = o }
@@ -231,7 +235,9 @@ function N.update(dt: number, cam: Vector3)
 end
 
 local ringParts = {}
-local TINT = { Asphalt = rgb(74, 75, 78), Grass = rgb(98, 118, 62), LeafyGrass = rgb(84, 108, 52), Ground = rgb(118, 102, 76), Sand = rgb(196, 176, 128), Snow = rgb(232, 238, 246), Rock = rgb(112, 108, 102), Slate = rgb(120, 118, 114), Sandstone = rgb(172, 138, 98), Mud = rgb(88, 74, 56), Ice = rgb(170, 200, 220) }
+local function tone(c): Color3
+	return rgb(c[1], c[2], c[3])
+end
 -- A quarter of the battlefield as one coarse coloured mesh lying just under the real ground.
 -- Terrain only has to stream in around the player; pilots still see land to the horizon.
 local STEP = 112
@@ -255,7 +261,8 @@ local function inner(quarter: number)
 	end
 	local pos, nrm, col, faces = {}, {}, {}, {}
 	local lo, hi = Vector3.one * 1e9, Vector3.one * -1e9
-	local water = workspace.Terrain.WaterColor
+	local water = tone(Style.WATER)
+	local palette = Style.ground(w.def.biome)
 	for i = 0, n do
 		for j = 0, n do
 			local k = (i + 1) * row + j + 1
@@ -268,7 +275,7 @@ local function inner(quarter: number)
 			local gx, gz = (hs[k + row] - hs[k - row]) / (2 * STEP), (hs[k + 1] - hs[k - 1]) / (2 * STEP)
 			table.insert(pos, p)
 			table.insert(nrm, if wet then Vector3.yAxis else Vector3.new(-gx, 1, -gz).Unit)
-			table.insert(col, if wet then water else TINT[w:material(x, z, h, math.sqrt(gx * gx + gz * gz), 0, 0)] or TINT.Grass)
+			table.insert(col, if wet then water else tone(palette[w:material(x, z, h, math.sqrt(gx * gx + gz * gz), 0, 0)] or palette.Grass))
 			if i < n and j < n then
 				local a = i * (n + 1) + j + 1
 				local b = a + n + 1
@@ -384,8 +391,9 @@ function N.horizon()
 		local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
 		local biome = w.def.biome
-		part.Material = if biome == "snow" then Enum.Material.Snow elseif biome == "desert" then Enum.Material.Sand elseif biome == "alpine" then Enum.Material.Rock else Enum.Material.Grass
-		part.Color = if biome == "snow" then rgb(226, 232, 238) elseif biome == "desert" then rgb(204, 180, 138) elseif biome == "alpine" then rgb(104, 110, 98) else rgb(98, 112, 74)
+		local g = Style.ground(biome)
+		part.Material = Enum.Material.SmoothPlastic
+		part.Color = tone(if biome == "snow" then g.Snow elseif biome == "desert" then g.Sand elseif biome == "alpine" then g.Rock else g.LeafyGrass)
 		part.CFrame = CFrame.new((lo + hi) / 2)
 		part.Parent = folder
 		table.insert(ringParts, part)
@@ -409,8 +417,8 @@ function N.horizon()
 						for i = 0, 3 do
 							local p = Instance.new("Part")
 							p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-							p.Material = Enum.Material.Glass
-							p.Color, p.Reflectance = workspace.Terrain.WaterColor, 0.25
+							p.Material = Enum.Material.SmoothPlastic
+							p.Color, p.Reflectance = tone(Style.WATER), 0.12
 							p.Size = Vector3.new(2048, 1, 2048)
 							p.Position = Vector3.new(sx * (H + 1024) + (if sx == 0 then (i % 2 - 0.5) * 4096 else 0), w.sea - 0.9, sz * (H + 1024) + (if sz == 0 then (i % 2 - 0.5) * 4096 else 0))
 							p.Parent = folder

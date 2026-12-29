@@ -7,11 +7,11 @@ local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnable
 
 S.PRESETS = {
 	-- tex: own machine's texture size (others get half); trees: budget; far: small-part range
-	{ name = "Fastest", tex = 256, detail = 0.6, trees = 220, far = 260, fx = 0.25, links = 0, horizon = 14, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 0, debris = 10 },
-	{ name = "Low", tex = 256, detail = 0.6, trees = 420, far = 380, fx = 0.4, links = 0, horizon = 18, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 4, debris = 20 },
-	{ name = "Medium", tex = 512, detail = 1, trees = 800, far = 650, fx = 0.7, links = 70, horizon = 26, clouds = true, blur = false, shadows = true, treeShadow = false, lamps = 8, debris = 45 },
-	{ name = "High", tex = 1024, detail = 1, trees = 1400, far = 1200, fx = 1, links = 160, horizon = 36, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 14, debris = 90 },
-	{ name = "Ultra", tex = 1024, detail = 1, trees = 2300, far = 2400, fx = 1.4, links = 360, horizon = 48, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 24, debris = 160 },
+	{ name = "Fastest", tex = 256, detail = 0.6, trees = 220, far = 260, fx = 0.25, links = 0, horizon = 14, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 0, debris = 10, outlines = 0 },
+	{ name = "Low", tex = 256, detail = 0.6, trees = 420, far = 380, fx = 0.4, links = 0, horizon = 18, clouds = false, blur = false, shadows = false, treeShadow = false, lamps = 4, debris = 20, outlines = 2 },
+	{ name = "Medium", tex = 512, detail = 1, trees = 800, far = 650, fx = 0.7, links = 70, horizon = 26, clouds = true, blur = false, shadows = true, treeShadow = false, lamps = 8, debris = 45, outlines = 5 },
+	{ name = "High", tex = 1024, detail = 1, trees = 1400, far = 1200, fx = 1, links = 160, horizon = 36, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 14, debris = 90, outlines = 9 },
+	{ name = "Ultra", tex = 1024, detail = 1, trees = 2300, far = 2400, fx = 1.4, links = 360, horizon = 48, clouds = true, blur = true, shadows = true, treeShadow = true, lamps = 24, debris = 160, outlines = 14 },
 }
 S.values = {
 	quality = if touch then 2 else 3,
@@ -21,6 +21,7 @@ S.values = {
 	volume = 0.8,
 	radio = true,
 	shake = true,
+	outlines = true, -- drawn edges around vehicles
 	hudScale = if touch then 0.85 else 1,
 	mouseAim = true,
 	fov = 70,

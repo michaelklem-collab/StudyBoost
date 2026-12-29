@@ -32,10 +32,10 @@
       "Terrain": {
         "$className": "Terrain",
         "$properties": {
-          "Decoration": true,
-          "WaterTransparency": 0.35,
-          "WaterReflectance": 0.6,
-          "WaterWaveSize": 0.22,
+          "Decoration": false,
+          "WaterTransparency": 0.25,
+          "WaterReflectance": 0.3,
+          "WaterWaveSize": 0.3,
           "WaterWaveSpeed": 12
         }
       }
@@ -45,8 +45,8 @@
         "Technology": "ShadowMap",
         "GlobalShadows": true,
         "EnvironmentDiffuseScale": 1,
-        "EnvironmentSpecularScale": 1,
-        "ShadowSoftness": 0.18,
+        "EnvironmentSpecularScale": 0.35,
+        "ShadowSoftness": 0.3,
         "Brightness": 2.6,
         "ClockTime": 16.5,
         "GeographicLatitude": 48

@@ -120,6 +120,7 @@ function M.settings()
 	toggle(body, "Invert pitch", "Pull back to climb, for stick and mouse", "invertY")
 	toggle(body, "Radio static", "Click and hiss under command messages", "radio")
 	toggle(body, "Camera shake", nil, "shake")
+	toggle(body, "Vehicle outlines", "Dark edges, as in a drawing", "outlines")
 end
 
 local MANUAL = {
@@ -128,6 +129,7 @@ local MANUAL = {
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
 	{ "BOATS", { { "W A S D", "Drive and steer; a boat only turns well while it is moving" }, { "Mouse", "Guns follow" }, { "LMB", "Fire" }, { "1-4", "Guns, missiles, torpedoes" }, { "Space", "Slow down" }, { "Harbour", "Stop at your own jetties for repairs and ammunition" } } },
 	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "DAMAGE", { { "Parts", "Hits break what they strike: wings, tail, engine, tracks, gun, turret, fuel, crew" }, { "R", "Put out a fire, or repair on the spot. A tank has to stand still for it" }, { "Crew hit", "Somebody else takes the seat after a few seconds" }, { "X", "Step out or eject. Until then you stay aboard, whatever is missing" } } },
 	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
 	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }

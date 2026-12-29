@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Mesh = require(Shared.Geometry.Mesh)
 local Mats = require(Shared.Geometry.Materials)
+local Style = require(Shared.Style)
 local Livery = require(Shared.Geometry.Livery)
 local Registry = require(Shared.Models.Registry)
 local Schemes = require(Shared.Models.Schemes)
@@ -218,7 +219,7 @@ local function build(t)
 	if Mesh.simple then
 		-- each panel takes its colour from a small copy of the real camouflage
 		local clean = table.clone(Schemes[t.id])
-		clean.stars, clean.numbers, clean.panel, clean.wear = nil, nil, 0, 0.3
+		clean.stars, clean.numbers, clean.panel = nil, nil, 0
 		local size = 128
 		local buf = Livery.paint(model.bounds, clean, size, Config.TEAMS[t.team].paint, breathe).color
 		tint = function(p, n)
@@ -237,7 +238,7 @@ local function build(t)
 		local node = { name = name, pivot = Vector3.new(n.pivot.x, n.pivot.y, n.pivot.z) * S, axis = Vector3.new(n.axis.x, n.axis.y, n.axis.z), parent = n.parent and index[n.parent] or 0, gear = n.gear, spin = n.spin, parts = {} }
 		for _, q in nodeParts(n, tint) do
 			if not tint and (q.mat == "body" or q.mat == "era") then
-				q.part.Color = Color3.fromRGB(base[1], base[2], base[3])
+				q.part.Color = Style.color(base[1], base[2], base[3])
 			end
 			if q.span < 1.6 then
 				q.part.CastShadow = false
