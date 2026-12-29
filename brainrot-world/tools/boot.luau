@@ -10,16 +10,18 @@ for _, q in { { "RemoteFunction", "Request" }, { "RemoteEvent", "Sync" }, { "Rem
 	E.parent(E.new(q[1], q[2]), remotes)
 end
 B.remotes = remotes
+E.parent(E.new("Configuration", "Event"), rs)
 B.server = E.side(true)
 local W = B.server.require("src/config/WorldConfig")
 B.W = W
 E.spawnAt = W.SPAWN
 E.world = function()
 	return { sea = -5, height = function(_, x, z)
-		if x > 1200 then
-			for _, q in W.ISLANDS do -- only somebody who is up there stands on an island
+		local w = W.worldAt(roblox.Vector3.new(x, 0, z))
+		if w then
+			for _, q in w.ISLANDS do -- only somebody who is up there stands on an island
 				local p = E.player and E.player.Character and E.player.Character.PrimaryPart
-				if p and p.CFrame.Position.Y > q[2] and ((x - W.MEADOW.X - q[1]) ^ 2 + (z - q[3]) ^ 2) < q[4] ^ 2 then
+				if p and p.CFrame.Position.Y > q[2] and ((x - w.O.X - q[1]) ^ 2 + (z - q[3]) ^ 2) < q[4] ^ 2 then
 					return q[2]
 				end
 			end

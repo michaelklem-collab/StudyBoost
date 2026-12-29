@@ -88,6 +88,12 @@ function U.frame(props, r: number?, stroke: number?)
 	return f
 end
 
+-- light from above on anything coloured
+function U.shine(o, dark: number?)
+	local k = dark or 0.76
+	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(k, k, math.min(1, k + 0.06))), Parent = o })
+end
+
 -- a button with a lip that goes down when pressed. props: Position, Size (offsets), Parent ...
 function U.button(props, text: string, color: Color3, onClick)
 	local size = props.TextSize or 20
@@ -97,6 +103,7 @@ function U.button(props, text: string, color: Color3, onClick)
 	local face = U.text({ Name = "Face", Text = text, TextSize = size, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 1, -5), Parent = b, outline = true })
 	face.BackgroundTransparency, face.BackgroundColor3 = 0, color
 	U.corner(12).Parent = face
+	U.shine(face, 0.8)
 	b.MouseEnter:Connect(function()
 		Audio.play("hover")
 		face.BackgroundColor3 = b.BackgroundColor3:Lerp(U.WHITE, 0.55)
@@ -158,6 +165,7 @@ end
 function U.window(stage, title: string, w: number, h: number, color: Color3?)
 	local win: any = { isOpen = false }
 	local root = U.frame({ Name = "Window", Visible = false, AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U.at(w, h), BackgroundColor3 = color or U.PANEL, Active = true, Parent = stage }, 24, 5)
+	U.shine(root, 0.72)
 	U.frame({ Position = U.at(0, 0), Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = U.DEEP, Parent = root }, 24)
 	U.frame({ Position = U.at(0, 34), Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = U.DEEP, Parent = root })
 	U.text({ Name = "Title", Text = title, FontFace = U.HEAD, TextSize = 36, TextColor3 = U.YELLOW, Position = U.at(24, 10), Size = U.at(w - 120, 42), Parent = root })

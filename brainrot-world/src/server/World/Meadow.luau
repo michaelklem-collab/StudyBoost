@@ -4,40 +4,55 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local W = require(ReplicatedStorage.Config.WorldConfig)
 local K = require(script.Parent.Kit)
-local Hub = require(script.Parent.Hub)
+local T = require(script.Parent.Trail)
 local C, part = K.C, K.part
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
 local rgb = Color3.fromRGB
 local M = {}
 
 function M.build()
+	local w = W.WORLDS.Meadow
 	local f = K.folder("MemeMeadows")
-	local O = W.MEADOW
+	local O = w.O
 	local function p(shape, size, cf, color, o)
 		return part(f, shape, size, CF(O) * cf, color, o)
 	end
 	local function ground(x: number, z: number): Vector3
-		return V3(O.X + x, W.height(O.X + x, O.Z + z), O.Z + z)
+		return T.ground(w, x, z)
 	end
-	p("tube", V3(1400, 8, 1400), CF(0, -3.5, 0), rgb(132, 224, 98), { Name = "Ground" })
-	for i, q in W.HILLS do
-		p("ball", V3(q[3], q[3], q[3]) * 2, CF(q[1], q[4] - q[3], q[2]), if i % 2 == 0 then rgb(118, 214, 92) else rgb(146, 230, 104), { Name = "Hill" })
+	T.land(f, w, {
+		ground = rgb(132, 224, 98),
+		hills = { rgb(118, 214, 92), rgb(150, 232, 104) },
+		ridges = { rgb(96, 196, 96), rgb(110, 206, 130), rgb(84, 184, 120) },
+		edge = function(at, i)
+			if i % 2 == 0 then
+				K.tree(f, at, 2.6, ({ C.pink, C.grass2, rgb(80, 200, 160) })[i % 3 + 1], i % 4 == 0)
+			else
+				K.pine(f, at, 2.7, rgb(70, 184, 130))
+			end
+		end,
+	})
+	T.pads(f, w, C.red, C.purple)
+	T.race(f, w)
+	T.rainbow(f, CF(O + V3(-10, -14, -252)), 190)
+	T.path(f, w, { { 0, 200 }, { 4, 150 }, { -12, 105 }, { 12, 72 } }, { C.cream, C.path, rgb(240, 214, 170) })
+	T.path(f, w, { { 12, 72 }, { 80, 62 }, { 120, 40 } }, { C.cream, C.path, rgb(240, 214, 170) })
+	-- the waterfall at the far end
+	for i = -3, 3 do
+		p("box", V3(5.4, 62, 2), CF(i * 5, 29, -249 + math.abs(i) * 0.7) * A(rad(-3), 0, 0), if i % 2 == 0 then rgb(120, 216, 255) else rgb(206, 244, 255), { mat = "Glass", Transparency = 0.12, ghost = true, CastShadow = false, Name = "Fall" })
 	end
-	-- the valley walls and an invisible fence in front of them
-	for i = 1, 16 do
-		local a = i / 16 * 2 * math.pi
-		local r, h = 120 + i % 3 * 14, 58 + (i * 5) % 4 * 10
-		local d = 262 + math.sqrt(r * r - (r - h) ^ 2)
-		p("ball", V3(r, r, r) * 2, CF(math.sin(a) * d, h - r, math.cos(a) * d), ({ rgb(96, 196, 96), rgb(110, 206, 120), rgb(84, 184, 110) })[i % 3 + 1], { Name = "Ridge" })
-		K.tree(f, O + V3(math.sin(a) * d * 0.93, h - 4 - (1 - 0.93) * d * 0.25, math.cos(a) * d * 0.93), 2.6, ({ C.pink, C.grass2, rgb(80, 200, 160) })[i % 3 + 1], i % 2 == 0)
+	p("tube", V3(56, 1.8, 40), CF(0, 0.4, -236), rgb(214, 206, 230))
+	p("tube", V3(48, 2, 33), CF(0, 0.5, -236), rgb(96, 206, 255), { mat = "Glass", Transparency = 0.1 })
+	for i = 0, 8 do
+		local a = math.pi * i / 8
+		p("ball", V3(9, 6 + i % 3 * 2, 8), CF(math.cos(a) * 28, 1, -236 + math.sin(a) * 20), rgb(190, 180, 210))
+		p("ball", V3(7, 5, 6), CF(math.cos(a) * 17, 1.6, -245 + i % 2 * 2), C.white, { ghost = true, CastShadow = false, Transparency = 0.15 })
 	end
-	for i = 1, 32 do
-		local a = i / 32 * 2 * math.pi
-		p("box", V3(54, 220, 2), CF(math.sin(a) * 254, 100, math.cos(a) * 254) * A(0, a, 0), C.white, { Transparency = 1, CanQuery = false, CastShadow = false, Name = "Fence" })
-	end
+	local mist = p("box", V3(34, 1, 4), CF(0, 4, -243), C.white, { Transparency = 1, ghost = true, CastShadow = false })
+	K.emitter(mist, { Texture = "rbxasset://textures/particles/smoke_main.dds", Rate = 14, Lifetime = NumberRange.new(2, 3), Speed = NumberRange.new(3, 6), Size = NumberSequence.new(5, 11), Transparency = NumberSequence.new(0.65, 1), Color = ColorSequence.new(C.white), LightEmission = 0.4 })
 
 	-- the cereal lake
-	local px, pz, pr = W.POND[1], W.POND[2], W.POND[3]
+	local px, pz, pr = w.POND[1], w.POND[2], w.POND[3]
 	p("tube", V3(pr * 2 + 7, 1.6, pr * 2 + 7), CF(px, 0.4, pz), rgb(90, 170, 255), { Name = "Bowl" })
 	p("tube", V3(pr * 2, 1.7, pr * 2), CF(px, 0.4, pz), rgb(255, 252, 244), { Name = "Milk" })
 	for i = 1, 26 do
@@ -49,13 +64,7 @@ function M.build()
 	p("ball", V3(18, 5, 13), CF(px - 30, 4, pz - 22) * A(0, rad(35), rad(-20)), C.steel, { mat = "Metal" })
 	p("box", V3(60, 1.6, 3), CF(px - 62, 17, pz - 44.5) * A(0, rad(-35), 0) * A(0, 0, rad(-22)), C.steel, { mat = "Metal" })
 
-	-- mushrooms: the first three throw you onto an island
-	for i, q in W.BOUNCERS do
-		local cap = K.mushroom(f, ground(q[1], q[2]), q[3], if i <= #W.ISLANDS then C.red else C.purple, "Bouncer")
-		cap:SetAttribute("Index", i)
-		cap:AddTag("Bouncer")
-	end
-	for i, q in W.ISLANDS do
+	for i, q in w.ISLANDS do
 		p("tube", V3(q[4] * 2, 3, q[4] * 2), CF(q[1], q[2] - 1.5, q[3]), ({ C.pink, C.cyan, C.yellow })[i], { Name = "Island" })
 		p("tube", V3(q[4] * 2 - 3, 0.2, q[4] * 2 - 3), CF(q[1], q[2], q[3]), rgb(146, 230, 104))
 		for k = 1, 5 do
@@ -84,7 +93,7 @@ function M.build()
 	part(f, "tube", V3(1, 16, 1), g * CF(0, 24, 0), C.wood)
 	part(f, "ball", V3(5, 5, 5), g * CF(0, 32, 0), C.grass2)
 	-- a rubber duck on the big hill
-	local hx, hz = W.PROPS.duck[1], W.PROPS.duck[2]
+	local hx, hz = w.PROPS.duck[1], w.PROPS.duck[2]
 	g = CF(ground(hx, hz)) * A(0, rad(-60), 0)
 	part(f, "ball", V3(26, 17, 30), g * CF(0, 7, 0), C.yellow)
 	part(f, "ball", V3(16, 16, 16), g * CF(0, 21, -8), C.yellow)
@@ -109,33 +118,23 @@ function M.build()
 	end
 
 	-- trees, flowers and small mushrooms wherever there is room
-	local n = 0
-	for i = 1, 170 do
-		local r, a = 240 * math.sqrt((i * 0.569840) % 1), i * 2.399963 + 0.9
-		local x, z = math.cos(a) * r, math.sin(a) * r
-		local free = W.clear(x, z, 6)
-		for _, w in W.WILD do
-			if (V3(O.X + x, 0, O.Z + z) - V3(w.X, 0, w.Z)).Magnitude < 13 then
-				free = false
-			end
+	T.scatter(w, 170, 6, 0.9, function(at, n, i)
+		local k = n % 10
+		if k < 3 then
+			K.tree(f, at, 1.1 + (i % 7) * 0.12, ({ rgb(86, 196, 92), rgb(255, 156, 206), rgb(76, 200, 164), rgb(255, 196, 80) })[i % 4 + 1], n % 10 == 0, if i % 4 == 0 then "fruit" else nil)
+		elseif k == 3 then
+			K.pine(f, at, 1.1 + i % 4 * 0.14, rgb(70, 190, 130))
+		elseif k < 7 then
+			K.flower(f, CFrame.lookAt(at, V3(O.X, at.Y, O.Z + 260)) * A(0, math.pi + rad((i * 47) % 100 - 50), 0), 0.6 + (i % 5) * 0.1, ({ C.pink, C.white, C.purple, C.orange, C.cyan })[i % 5 + 1])
+		elseif k < 9 then
+			K.mushroom(f, at, 4.5 + i % 4, ({ C.pink, C.blue, C.orange })[i % 3 + 1])
+		else
+			K.bush(f, at, 1.5, C.grass2, C.pink)
 		end
-		if free then
-			n += 1
-			local at = ground(x, z)
-			if n % 5 < 2 then
-				K.tree(f, at, 1.1 + (i % 7) * 0.12, ({ rgb(86, 196, 92), rgb(255, 156, 206), rgb(76, 200, 164), rgb(255, 196, 80) })[i % 4 + 1], n % 10 == 0)
-			elseif n % 5 < 4 then
-				K.flower(f, CFrame.lookAt(at, V3(O.X, at.Y, O.Z + 260)) * A(0, math.pi + rad((i * 47) % 100 - 50), 0), 0.6 + (i % 5) * 0.1, ({ C.pink, C.white, C.purple, C.orange, C.cyan })[i % 5 + 1])
-			else
-				K.mushroom(f, at, 4.5 + i % 4, ({ C.pink, C.blue, C.orange })[i % 3 + 1])
-			end
-		end
-	end
-	for i, q in { { 120, 60, 130, 3 }, { 200, 130, 150, 3.4 }, { 150, 220, 140, 2.8 }, { 230, 310, 160, 3.6 } } do
-		K.cloud(f, O + V3(math.sin(rad(q[2])) * q[1], q[3], math.cos(rad(q[2])) * q[1]), q[4])
-		_ = i
-	end
-	Hub.portal(f, W.MEADOW_PORTAL * A(0, math.pi, 0), "BACK HOME", rgb(120, 200, 255), "Hub")
+	end)
+	T.scatter(w, 90, 3, 2.6, function(at, _, i)
+		K.bush(f, at, 0.7 + i % 3 * 0.2, ({ rgb(120, 214, 92), rgb(90, 196, 120) })[i % 2 + 1], ({ C.white, C.yellow, C.pink })[i % 3 + 1])
+	end)
 end
 
 return M

@@ -8,6 +8,8 @@ local Config = ReplicatedStorage.Config
 local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
 local FusionConfig = require(Config.FusionConfig)
+local EventConfig = require(Config.EventConfig)
+local MutationConfig = require(Config.MutationConfig)
 local client = script.Parent.Parent
 local Audio = require(client.Audio)
 local Preview = require(client.Preview)
@@ -114,8 +116,8 @@ local function lacks(r): string? -- the first thing that is missing, in words
 			return "You need " .. (n - State.get(m)) .. " more " .. EconomyConfig.MATERIAL[m].Name .. "."
 		end
 	end
-	if State.get("Coins") < r.CoinCost then
-		return "You need " .. State.short(r.CoinCost - State.get("Coins")) .. " more Meme Coins."
+	if State.get("Coins") < EventConfig.cost(r) then
+		return "You need " .. State.short(EventConfig.cost(r) - State.get("Coins")) .. " more Meme Coins."
 	end
 	return nil
 end
@@ -141,7 +143,7 @@ function M.show()
 		if not c or c.lock then
 			p.uid, c = nil, nil
 		end
-		p.view.set(c and c.id)
+		p.view.set(c and c.id, false, c and c.skin)
 		p.view.frame.Position, p.view.frame.Visible = at(6, 10), true
 		p.mark.Visible, p.frame.Take.Visible = c == nil, c ~= nil
 		p.name.Text = if c then CreatureConfig[c.id].Name else "Pick one"
@@ -154,7 +156,8 @@ function M.show()
 	outMark.Visible = recipe == nil
 	outMark.Text = if a and b then "X" else "?"
 	outMark.TextColor3 = if a and b then Ui.RED else Ui.WHITE
-	outView.set(recipe and recipe.OutputCreature)
+	local skin = if recipe then MutationConfig.keep(a.skin, b.skin) else nil
+	outView.set(recipe and recipe.OutputCreature, false, skin)
 	info.Visible = recipe ~= nil
 	rays.Visible = recipe ~= nil
 	newChip.Visible = recipe ~= nil and not d.recipes[recipe.RecipeId]
@@ -168,12 +171,15 @@ function M.show()
 		end
 		rarity.Text, rarityChip.BackgroundColor3 = o.Rarity, color
 		earn.Text = "+" .. o.Coins .. " coins/s"
+		if skin then
+			earn.Text ..= "   " .. MutationConfig[skin].Name .. " finish!"
+		end
 		story.Text = recipe.ResultDescription .. " " .. (if T then "" else o.Personality .. ". ")
 		for _, q in needs do
 			q.frame.Visible = false
 		end
 		need(1, "Level", State.get("Level"), recipe.RequiredLevel)
-		need(2, "Meme Coins", State.get("Coins"), recipe.CoinCost)
+		need(2, if EventConfig.cost(recipe) < recipe.CoinCost then "Coins (HALF!)" else "Meme Coins", State.get("Coins"), EventConfig.cost(recipe))
 		local i = 2
 		for _, m in EconomyConfig.MATERIALS do
 			if recipe.RequiredMaterials[m] then
@@ -215,6 +221,7 @@ function M.show()
 	for i, c in list do
 		local chosen = c.rank == 0
 		table.insert(cards, Card.new(strip, 6 + (i - 1) * (Card.W + 9), 8, c.id, {
+			skin = c.skin,
 			badge = if match[c.id] and not chosen and not c.lock then "MATCH" elseif c.spot then "PARK" else nil,
 			badgeColor = if match[c.id] then Ui.GREEN else Ui.BLUE,
 			picked = chosen,
@@ -264,10 +271,10 @@ local function celebrate(res)
 		make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = at(74, 2200), Rotation = i * 20, BackgroundColor3 = color, BackgroundTransparency = 0.6, Parent = sun })
 	end
 	local v = Preview.new({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, k(-24, -40)), Size = at(k(700, 1000), k(440, 640)), ZIndex = 51, Parent = f }, { alive = true, sway = 38, yaw = 0, zoom = 1.35 })
-	v.set(id)
+	v.set(id, false, res.skin)
 	v.nextAct = 1.6
 	Ui.text({ Text = if res.new then "NEW CREATURE!" else "FUSION COMPLETE!", FontFace = Ui.HEAD, TextSize = k(40, 54), TextColor3 = Ui.YELLOW, TextXAlignment = MID, Position = UDim2.new(0, 0, 0, k(18, 34)), Size = UDim2.new(1, 0, 0, 60), ZIndex = 52, Parent = f })
-	Ui.text({ Text = o.Name, FontFace = Ui.HEAD, TextSize = k(48, 66), TextXAlignment = MID, Position = UDim2.new(0, 0, 1, k(-160, -214)), Size = UDim2.new(1, 0, 0, 66), ZIndex = 52, Parent = f })
+	Ui.text({ Text = MutationConfig.title(o.Name, res.skin), FontFace = Ui.HEAD, TextSize = k(48, 66), TextXAlignment = MID, Position = UDim2.new(0, 0, 1, k(-160, -214)), Size = UDim2.new(1, 0, 0, 66), ZIndex = 52, Parent = f })
 	Ui.text({ Text = o.Rarity .. "  •  +" .. o.Coins .. " coins/s  •  +" .. res.xp .. " XP", TextSize = k(20, 24), TextColor3 = color:Lerp(Ui.WHITE, 0.4), TextXAlignment = MID, Position = UDim2.new(0, 0, 1, k(-100, -142)), Size = UDim2.new(1, 0, 0, 28), ZIndex = 52, Parent = f, outline = true })
 	local function shut()
 		f:Destroy()
@@ -363,13 +370,13 @@ function M.confirm()
 	end
 	local d = State.data
 	local a, b = CreatureConfig[d.creatures[pods[1].uid].id], CreatureConfig[d.creatures[pods[2].uid].id]
-	local list = { State.short(recipe.CoinCost) .. " Meme Coins" }
+	local list = { State.short(EventConfig.cost(recipe)) .. " Meme Coins" }
 	for _, m in EconomyConfig.MATERIALS do
 		if recipe.RequiredMaterials[m] then
 			table.insert(list, recipe.RequiredMaterials[m] .. " " .. EconomyConfig.MATERIAL[m].Name)
 		end
 	end
-	askText.Text = a.Name .. " and " .. b.Name .. " become one " .. CreatureConfig[recipe.OutputCreature].Name .. ". The two are used up, and so are " .. table.concat(list, ", ") .. ". This cannot be undone."
+	askText.Text = a.Name .. " and " .. b.Name .. " become one " .. MutationConfig.title(CreatureConfig[recipe.OutputCreature].Name, MutationConfig.keep(d.creatures[pods[1].uid].skin, d.creatures[pods[2].uid].skin)) .. ". The two are used up, and so are " .. table.concat(list, ", ") .. ". This cannot be undone."
 	ask.Visible = true
 end
 Ui.button({ Name = "Yes", Position = at(290, 196), Size = at(240, 54), TextSize = 24, Parent = ask }, "YES, FUSE!", Ui.PINK, function()
@@ -405,6 +412,10 @@ State.watch({ "Coins", "Goo", "Spark", "Stardust", "Level" }, function()
 	if recipe and not working then
 		M.show()
 	end
+end)
+game:GetService("ReplicatedStorage").Event:GetAttributeChangedSignal("Id"):Connect(function()
+	ask.Visible = false -- the price may have changed
+	M.show()
 end)
 local turn = 0
 RunService.Heartbeat:Connect(function(dt)

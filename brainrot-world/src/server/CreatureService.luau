@@ -7,6 +7,9 @@ local Config = ReplicatedStorage.Config
 local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
 local WorldConfig = require(Config.WorldConfig)
+local MutationConfig = require(Config.MutationConfig)
+local EventConfig = require(Config.EventConfig)
+local Quests = require(script.Parent.RewardService)
 local Data = require(script.Parent.PlayerDataService)
 local Security = require(script.Parent.SecurityService)
 local C = {}
@@ -17,42 +20,49 @@ local wild = {} -- [place] = {part, id, uid, seed, taken = {[player] = true}, un
 local byUid = {}
 C.wild = wild
 local serial = 0
-local total = 0
+local total = {}
 for _, c in CreatureConfig.LIST do
-	total += c.Weight or 0
+	if c.Weight then
+		total[c.World] = (total[c.World] or 0) + c.Weight
+	end
 end
 
-local function pick(): string
-	local x = math.random() * total
+local function pick(world: string): string
+	local x = math.random() * total[world]
 	for _, c in CreatureConfig.LIST do
-		if c.Weight then
+		if c.Weight and c.World == world then
 			x -= c.Weight
 			if x <= 0 then
 				return c.Id
 			end
 		end
 	end
-	return "Dino"
+	return if world == "Candy" then "Donut" else "Dino"
 end
-local function renew(i: number, id: string?)
+local function renew(i: number, id: string?, skin: string?)
 	local w = wild[i]
 	if w.uid then
 		byUid[w.uid] = nil
 	end
 	serial += 1
-	w.uid, w.id, w.seed, w.taken = serial, id or pick(), math.random(1, 97), {}
+	w.uid, w.id, w.seed, w.taken = serial, id or pick(w.world), math.random(1, 97), {}
+	local e = EventConfig.now()
+	w.skin = skin or (if id then nil else MutationConfig.pick(if e and e.Id == "Glitch" then EventConfig.GLITCH_CHANCE else MutationConfig.CHANCE))
 	w.untilAt = os.clock() + math.random(STAY_MIN, STAY_MAX)
 	byUid[w.uid] = w
 	w.part:SetAttribute("Creature", w.id)
+	w.part:SetAttribute("Skin", w.skin)
 	w.part:SetAttribute("Seed", w.seed)
 	w.part:SetAttribute("Uid", w.uid) -- last: clients rebuild when this changes
 end
 C.renew = renew
 
 -- first ones of their kind, encyclopedia rewards and levels are all told in one message
-function C.gained(d, id: string, xp: number): { [string]: any }
+function C.gained(d, id: string, xp: number, skin: string?): { [string]: any }
 	local new = d.seen[id] == 1
 	local gain = xp * (if new then EconomyConfig.NEW_BONUS else 1)
+	local bonus = if skin and d.shiny[id .. "_" .. skin] == 1 then MutationConfig[skin].Bonus else nil
+	d.coins += bonus or 0
 	local level = Data.xp(d, gain)
 	local miles
 	local kinds = Data.count(d.seen)
@@ -62,7 +72,7 @@ function C.gained(d, id: string, xp: number): { [string]: any }
 		d.coins += miles.Coins
 		d.mats.Stardust += miles.Stardust
 	end
-	return { id = id, new = new, xp = gain, level = level, miles = miles }
+	return { id = id, skin = skin, bonus = bonus, new = new, xp = gain, level = level, miles = miles }
 end
 
 local function catch(player, uid: number)
@@ -78,9 +88,19 @@ local function catch(player, uid: number)
 		if Data.count(d.creatures) >= EconomyConfig.BAG then
 			return false, "Your bag is full. Fuse some or let some go."
 		end
-		local got = Data.give(d, w.id)
+		local got = Data.give(d, w.id, w.skin)
 		d.stats.caught += 1
-		local r = C.gained(d, w.id, EconomyConfig.CATCH_XP[CreatureConfig[w.id].Rarity])
+		local r = C.gained(d, w.id, EconomyConfig.CATCH_XP[CreatureConfig[w.id].Rarity], w.skin)
+		Quests.bump(d, "catch")
+		if CreatureConfig.RANK[CreatureConfig[w.id].Rarity] > 1 then
+			Quests.bump(d, "rare")
+		end
+		if w.world == "Candy" then
+			Quests.bump(d, "candy")
+		end
+		if w.skin then
+			Quests.bump(d, "shiny")
+		end
 		r.uid = got
 		return true, r
 	end)
@@ -104,6 +124,10 @@ local function orb(player, i: number)
 	local ok = Data.transact(player, nil, function(d)
 		d.mats[o.kind] += 1
 		d.stats.orbs += 1
+		Quests.bump(d, "orb")
+		if o.kind == "Stardust" then
+			Quests.bump(d, "stardust")
+		end
 		return true
 	end)
 	if ok then
@@ -176,7 +200,7 @@ function C.start()
 		p.Name, p.Size, p.Transparency = "Home", Vector3.one, 1
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
 		p.CFrame = CFrame.new(at)
-		wild[i] = { part = p }
+		wild[i] = { part = p, world = WorldConfig.WILD_WORLD[i] }
 		renew(i)
 		p:AddTag("Wild")
 		p.Parent = folder

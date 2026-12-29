@@ -85,14 +85,9 @@ local function gui(o, out, flow)
 	local alpha = 1 - o.BackgroundTransparency
 	if grad and alpha > 0 then
 		local stops = {}
-		for _, k in grad.Transparency.Keypoints do
-			table.insert(stops, css(if #grad.Color.Keypoints > 2 then grad.Color.Keypoints[1].Value else o.BackgroundColor3, alpha * (1 - k.Value)) .. " " .. n(k.Time * 100) .. "%")
-		end
-		if #grad.Color.Keypoints > 2 then
-			stops = {}
-			for _, k in grad.Color.Keypoints do
-				table.insert(stops, css(k.Value, alpha) .. " " .. n(k.Time * 100) .. "%")
-			end
+		for _, k in grad.Color.Keypoints do -- a gradient multiplies the colour underneath
+			local b, c = o.BackgroundColor3, k.Value
+			table.insert(stops, css({ R = b.R * c.R, G = b.G * c.G, B = b.B * c.B }, alpha) .. " " .. n(k.Time * 100) .. "%")
 		end
 		add("background", string.format("linear-gradient(%sdeg,%s)", n(90 + grad.Rotation), table.concat(stops, ",")))
 	elseif alpha > 0 then
@@ -223,7 +218,24 @@ function S.scene(E, path, range: number?)
 			end
 		end
 	end
-	fs.writeFile(path, serde.encode("json", { cam = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView, parts = parts, signs = signs, views = views, w = E.guiSize.X, h = E.guiSize.Y }))
+	for _, q in E.water or {} do
+		local c = E.workspace.Terrain.WaterColor
+		table.insert(parts, { m = { q.cf:GetComponents() }, s = { q.size.X, q.size.Y, q.size.Z }, c = { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) }, t = 0.45, k = "Water", h = "b" })
+	end
+	local L = E.game:GetService("Lighting")
+	local function c3(c)
+		return { c.R, c.G, c.B }
+	end
+	local haze = L:FindFirstChildOfClass("Atmosphere")
+	local env = { hour = L.ClockTime, ambient = c3(L.OutdoorAmbient), bright = L.Brightness, air = haze and c3(haze.Color), decay = haze and c3(haze.Decay) }
+	local lights = {}
+	for _, l in E.game:GetService("CollectionService"):GetTagged("Lamp") do
+		if l.Enabled and (l.Parent.CFrame.Position - E.workspace.CurrentCamera.CFrame.Position).Magnitude < 260 then
+			local p = l.Parent.CFrame.Position
+			table.insert(lights, { p.X, p.Y, p.Z, l.Color.R, l.Color.G, l.Color.B, l.Range })
+		end
+	end
+	fs.writeFile(path, serde.encode("json", { env = env, lights = lights, cam = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView, parts = parts, signs = signs, views = views, w = E.guiSize.X, h = E.guiSize.Y }))
 	return #parts
 end
 

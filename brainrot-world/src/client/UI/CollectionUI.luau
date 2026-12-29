@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CreatureConfig = require(ReplicatedStorage.Config.CreatureConfig)
 local EconomyConfig = require(ReplicatedStorage.Config.EconomyConfig)
 local FusionConfig = require(ReplicatedStorage.Config.FusionConfig)
+local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
 local client = script.Parent.Parent
 local Audio = require(client.Audio)
 local Preview = require(client.Preview)
@@ -37,7 +38,7 @@ local about = Ui.text({ Name = "About", Text = "", TextSize = 15, TextColor3 = U
 
 local picked: string? = nil
 local sure: string? = nil
-local bw = (SIDE - 36) / 2
+local bw = (SIDE - 40) / 3
 local function tell(ok: boolean, why)
 	if not ok then
 		Audio.play("no")
@@ -45,7 +46,7 @@ local function tell(ok: boolean, why)
 	end
 end
 local base = win.h - 28 - 108
-local place = Ui.button({ Name = "Place", Position = at(12, base), Size = at(bw, 46), TextSize = 17, Parent = side }, "", Ui.GREEN, function()
+local place = Ui.button({ Name = "Place", Position = at(12, base), Size = at(bw, 46), TextSize = 15, Parent = side }, "", Ui.GREEN, function()
 	if picked then
 		local inPark = State.spotOf(picked)
 		local ok, why = State.ask(if inPark then "Unplace" else "Place", picked)
@@ -56,18 +57,29 @@ local place = Ui.button({ Name = "Place", Position = at(12, base), Size = at(bw,
 		end
 	end
 end)
-local fuse = Ui.button({ Name = "Fuse", Position = at(24 + bw, base), Size = at(bw, 46), TextSize = 17, Parent = side }, "FUSE", Ui.PINK, function()
+local buddy = Ui.button({ Name = "Buddy", Position = at(20 + bw, base), Size = at(bw, 46), TextSize = 16, Parent = side }, "", Ui.BLUE, function()
+	if picked then
+		local on = State.data.buddy ~= picked
+		local ok, why = State.ask("Buddy", if on then picked else nil)
+		tell(ok, why)
+		if ok and on then
+			Audio.fanfare(4)
+			M.note(CreatureConfig[State.data.creatures[picked].id].Name .. (if Ui.touch then " is your buddy! Press RIDE." else " is your buddy! Press R to ride."), Ui.BLUE)
+		end
+	end
+end)
+local fuse = Ui.button({ Name = "Fuse", Position = at(28 + bw * 2, base), Size = at(bw, 46), TextSize = 17, Parent = side }, "FUSE", Ui.PINK, function()
 	if picked then
 		M.fuse(picked)
 	end
 end)
-local lock = Ui.button({ Name = "Lock", Position = at(12, base + 52), Size = at(bw, 44), TextSize = 16, Parent = side }, "", Ui.ORANGE, function()
+local lock = Ui.button({ Name = "Lock", Position = at(12, base + 52), Size = at((SIDE - 36) / 2, 44), TextSize = 16, Parent = side }, "", Ui.ORANGE, function()
 	local c = picked and State.data.creatures[picked]
 	if c then
 		tell(State.ask("Lock", picked, c.lock ~= true))
 	end
 end)
-local free = Ui.button({ Name = "Release", Position = at(24 + bw, base + 52), Size = at(bw, 44), TextSize = 16, Parent = side }, "", Ui.GREY, function()
+local free = Ui.button({ Name = "Release", Position = at(24 + (SIDE - 36) / 2, base + 52), Size = at((SIDE - 36) / 2, 44), TextSize = 16, Parent = side }, "", Ui.GREY, function()
 	if not picked then
 		return
 	end
@@ -116,7 +128,7 @@ function M.show()
 	-- the cards are only made again when the bag itself has changed
 	local key = {}
 	for _, c in bag do
-		table.insert(key, c.uid .. (if c.lock then "L" else "") .. (if c.spot then "P" else ""))
+		table.insert(key, c.uid .. (if c.lock then "L" else "") .. (if c.spot then "P" else "") .. (if d.buddy == c.uid then "B" else ""))
 	end
 	local now = table.concat(key, ",")
 	if now ~= shown then
@@ -127,7 +139,7 @@ function M.show()
 		cards = {}
 		for i, c in bag do
 			local px, py = Card.place(i, cols, gap)
-			cards[c.uid] = Card.new(grid, px + 8, py + 8, c.id, { badge = if c.spot then "PARK" else nil, lock = c.lock }, function()
+			cards[c.uid] = Card.new(grid, px + 8, py + 8, c.id, { skin = c.skin, badge = if d.buddy == c.uid then "BUDDY" elseif c.spot then "PARK" else nil, badgeColor = if d.buddy == c.uid then Ui.BLUE else nil, lock = c.lock }, function()
 				picked = c.uid
 				M.show()
 			end)
@@ -141,11 +153,14 @@ function M.show()
 	if picked then
 		local c = d.creatures[picked]
 		local info = CreatureConfig[c.id]
-		view.set(c.id)
+		view.set(c.id, false, c.skin)
 		pic.BackgroundColor3 = CreatureConfig.COLOR[info.Rarity]:Lerp(Ui.WHITE, 0.55)
-		name.Text, about.Text = info.Name, info.Description
+		local full = MutationConfig.title(info.Name, c.skin)
+		name.Text, about.Text = full, info.Description
+		name.TextSize = if #full > 17 then 21 else 26
 		line.Text, line.TextColor3 = info.Rarity .. "  •  +" .. info.Coins .. "/s  •  " .. info.Personality, CreatureConfig.COLOR[info.Rarity]
-		Ui.setButton(place, if State.spotOf(picked) then "TAKE OUT" else "PUT IN PARK", if State.spotOf(picked) then Ui.SOFT else Ui.GREEN)
+		Ui.setButton(place, if State.spotOf(picked) then "TAKE OUT" else "TO PARK", if State.spotOf(picked) then Ui.SOFT else Ui.GREEN)
+		Ui.setButton(buddy, if d.buddy == picked then "GO HOME" else "BUDDY", if d.buddy == picked then Ui.SOFT else Ui.BLUE)
 		Ui.setButton(lock, if c.lock then "UNLOCK" else "LOCK", Ui.ORANGE)
 		Ui.setButton(free, if sure == picked then "SURE?" else "LET GO +" .. EconomyConfig.RELEASE[info.Rarity], if sure == picked then Ui.RED else Ui.GREY)
 		Ui.setButton(fuse, "FUSE", if FusionConfig.PARTNERS[c.id] and not c.lock then Ui.PINK else Ui.GREY)

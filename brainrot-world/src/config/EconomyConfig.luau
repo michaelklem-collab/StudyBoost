@@ -37,6 +37,10 @@ function E.levelPay(level: number): number
 	return 40 * level
 end
 E.RELEASE = { Common = 5, Rare = 20, Epic = 60, Legendary = 200, Mythic = 400 } -- coins for letting one go
+-- a buddy walks behind you and carries you: how fast, by rarity. Walking is 28
+E.WALK, E.JUMP, E.RIDE_JUMP = 28, 11, 15
+E.RIDE = { Common = 34, Rare = 37, Epic = 40, Legendary = 44, Mythic = 48 }
+E.RIDE_SCALE = 1.45 -- size of a creature that carries somebody
 E.HOLD = { Common = 0.5, Rare = 1, Epic = 1.8, Legendary = 2.6 } -- seconds to make friends
 
 -- encyclopedia: rewards for how many kinds have been discovered
@@ -45,7 +49,11 @@ E.MILESTONES = {
 	{ at = 10, Coins = 500, Stardust = 2 },
 	{ at = 16, Coins = 1500, Stardust = 4 },
 	{ at = 22, Coins = 4000, Stardust = 6 },
-	{ at = 28, Coins = 12000, Stardust = 12 },
+	{ at = 28, Coins = 8000, Stardust = 10 },
+	{ at = 35, Coins = 14000, Stardust = 14 },
+	{ at = 42, Coins = 22000, Stardust = 18 },
+	{ at = 50, Coins = 35000, Stardust = 24 },
+	{ at = 58, Coins = 80000, Stardust = 40 },
 }
 
 return E

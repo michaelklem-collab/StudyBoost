@@ -34,6 +34,7 @@ local function paint(i: number)
 	for k = 1, #W.SPOTS do
 		local uid = d and d.spots[tostring(k)]
 		local c = uid and d.creatures[uid]
+		p.spots[k]:SetAttribute("Skin", if c then c.skin else nil)
 		p.spots[k]:SetAttribute("Creature", if c then c.id else nil)
 		p.pads[k].Color = if d and k <= d.slots then p.tint else GREY
 	end
@@ -74,7 +75,16 @@ local PLACES = {
 		return W.LAB_STAND
 	end,
 	Meadow = function()
-		return W.MEADOW_SPAWN
+		return W.WORLDS.Meadow.SPAWN
+	end,
+	Candy = function(player)
+		if (player:GetAttribute("Level") or 1) < W.WORLDS.Candy.Level then
+			return nil, "Candy Catastrophe opens at level " .. W.WORLDS.Candy.Level .. "."
+		end
+		return W.WORLDS.Candy.SPAWN
+	end,
+	Arena = function() -- in front of the fountain, where events happen
+		return CFrame.new(0, 4, 40) * CFrame.Angles(0, math.pi, 0)
 	end,
 	Park = function(player)
 		local i = P.of(player)
@@ -83,11 +93,14 @@ local PLACES = {
 }
 local function travel(player, where: string)
 	local f = PLACES[where]
-	local to = f and f(player)
+	local to, why
+	if f then
+		to, why = f(player)
+	end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not to then
-		return false, "There is no such place."
+		return false, why or "There is no such place."
 	end
 	if not (hum and hum.Health > 0 and char.PrimaryPart) then
 		return false, "One moment."

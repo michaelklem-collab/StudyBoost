@@ -7,6 +7,7 @@ local Snap = require("./snapshot")
 local E, W, ok = B.E, B.W, B.ok
 local V3, CF = roblox.Vector3.new, roblox.CFrame
 local touch = process.env.TOUCH ~= nil
+local CC = B.server.require("src/config/CreatureConfig")
 local Data, Creatures = B.svc("PlayerDataService"), B.svc("CreatureService")
 local ann = B.join("Ann", 11)
 local bob = B.join("Bob", 12)
@@ -79,9 +80,9 @@ look(V3(-40, 24, 40), V3(8, 13, -44))
 shot("lab")
 
 -- through the portal
-ann.Character:PivotTo(CF.new(W.PORTAL.Position + UP))
+ann.Character:PivotTo(CF.new(W.PORTALS.Meadow.Position + UP))
 B.wait(2)
-ok((ann.Character.PrimaryPart.CFrame.Position - W.MEADOW_SPAWN.Position).Magnitude < 12, "the portal leads to the meadow", ann.Character.PrimaryPart.CFrame.Position)
+ok((ann.Character.PrimaryPart.CFrame.Position - W.WORLDS.Meadow.SPAWN.Position).Magnitude < 12, "the portal leads to the meadow", ann.Character.PrimaryPart.CFrame.Position)
 behind(ann, V3(-0.1, 0, -1).Unit, 14, 9)
 B.wait(1)
 shot("meadow")
@@ -128,7 +129,7 @@ end
 ok(Data.data(ann).mats.Goo >= 3, "three goo collected by walking", Data.data(ann).mats.Goo)
 
 -- a red mushroom throws you up to an island
-local q, isl = W.BOUNCERS[1], W.ISLANDS[1]
+local q, isl = W.WORLDS.Meadow.BOUNCERS[1], W.WORLDS.Meadow.ISLANDS[1]
 local foot = W.MEADOW + V3(q[1], 0, q[2])
 B.at(ann, V3(foot.X, W.height(foot.X, foot.Z) + q[3] * 0.8 + 3, foot.Z))
 local top = 0
@@ -255,7 +256,7 @@ local miss = 0
 for _, c in find(PG.EncyclopediaUI, "Grid"):GetChildren() do
 	miss += if c.Name == "Card" then 1 else 0
 end
-ok(miss == 28 - Data.count(Data.data(ann).seen), "the filter shows what is missing", miss)
+ok(miss == #CC.LIST - Data.count(Data.data(ann).seen), "the filter shows what is missing", miss)
 press("EncyclopediaUI", "FilterAll")
 find(PG.EncyclopediaUI, "Search").Text = "dino"
 B.wait(0.2)
@@ -326,5 +327,5 @@ for _, o in E.workspace:GetDescendants() do
 	parts += if o:IsA("BasePart") then 1 else 0
 end
 print("  parts in the world: " .. parts)
-ok(parts < 6000, "not too many parts", parts)
+ok(parts < 12000, "not too many parts", parts)
 B.finish("play" .. (if touch then " (phone)" else ""))

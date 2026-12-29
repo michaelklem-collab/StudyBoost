@@ -17,16 +17,27 @@ With Rojo: `rojo build -o BrainrotWorld.rbxl` or `rojo serve`.
 
 | Stage | State |
 | --- | --- |
-| 1 Map, plots, movement | done |
-| 2 Creatures and collection | done: 16 wild creatures in Meme Meadows, bag, index |
-| 3 Fusion machine | done: 12 recipes, always shown before you confirm |
+| 1 Map, plots, movement | done: plaza on an island, Meme Meadows, Candy Catastrophe (level 5), day and night |
+| 2 Creatures and collection | done: 28 wild creatures in two worlds, bag, index |
+| 3 Fusion machine | done: 30 recipes, always shown before you confirm |
 | 4 Park building | not started (creatures can be placed, the park can grow) |
 | 5 NPC visitors | not started (creatures earn coins by themselves for now) |
-| 6 Evolution, mutations | not started |
-| 7 Events and social features | not started |
-| 8 Saving and security | the core is done, because fusion needs it |
+| 6 Evolution, mutations | 8 shiny finishes are in (found in the wild, kept when fusing, only looks); evolution is not |
+| 7 Events and social features | 5 events, races with a best-times board, quests, gifts and buddies to ride are in; votes and showcases are not |
+| 8 Saving and security | the core is done, and covers everything above |
 | 9 Premium shop | not started: nothing in the game costs Robux |
 | 10 Launch | not started |
+
+## Things to do in the game
+
+- **Shiny ones**: 1 in 24 wild creatures has a rare finish. Fuse it and the finish stays.
+- **Buddy**: pick one in the bag. It follows you, and R (or the RIDE button) puts you on its back.
+- **Races**: one track in each world, ten gates, three medals.
+- **Events** (`EventConfig`): the first after 2.5 minutes, then every 10 minutes. Giant Invasion,
+  Rainbow World, Glitch Storm, Fusion Festival, Cosmic Parade.
+- **Quests and gifts** (`RewardConfig`): three quests at a time, a gift for each day, gifts for playing.
+
+"Pretty graphics" in the MORE window can be switched off on slow phones.
 
 Everything was tested with the scripts in `tools/`, in a stand-in for the Roblox engine. It has not
 been tested on Roblox servers or on a real phone yet.
@@ -39,7 +50,7 @@ been tested on Roblox servers or on a real phone yet.
 - `src/client` screens in `UI/`, world effects in the controllers
 - `tools/check.sh` runs all checks (needs [Lune](https://lune-org.github.io/docs))
 
-A new fusion needs three things: a shape in `Creatures`, an entry in `CreatureConfig` and a recipe in
+A new fusion needs three things: a shape in `Creatures` or `CandyCreatures`, an entry in `CreatureConfig` and a recipe in
 `FusionConfig`. The machine, the index and the tests pick it up from there.
 
 Creature models live in `ReplicatedStorage` as code and not in `ServerStorage`, because every

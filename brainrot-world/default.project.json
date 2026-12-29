@@ -10,7 +10,8 @@
         "Request": { "$className": "RemoteFunction" },
         "Sync": { "$className": "RemoteEvent" },
         "Notify": { "$className": "RemoteEvent" }
-      }
+      },
+      "Event": { "$className": "Configuration" }
     },
     "ServerScriptService": {
       "Server": { "$path": "src/server" }
@@ -41,10 +42,10 @@
     },
     "Lighting": {
       "$properties": {
-        "Technology": "ShadowMap",
+        "Technology": "Future",
         "GlobalShadows": true,
-        "EnvironmentDiffuseScale": 0.6,
-        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.75,
+        "EnvironmentSpecularScale": 0.6,
         "ShadowSoftness": 0.4,
         "Brightness": 2.4,
         "Ambient": [0.45, 0.45, 0.55],

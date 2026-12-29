@@ -13,8 +13,15 @@ end
 
 local function island()
 	local f = K.folder("MainHub")
-	part(f, "box", V3(2040, 2, 2040), CF(0, -7, 0), C.water, { Name = "Sea" })
-	part(f, "tube", V3(W.ISLAND * 2 + 44, 6, W.ISLAND * 2 + 44), CF(0, -4.4, 0), Color3.fromRGB(255, 226, 160), { Name = "Beach" })
+	-- real water over a turquoise floor, getting deeper in steps
+	part(f, "box", V3(2048, 2, 2048), CF(0, -15, 0), Color3.fromRGB(40, 140, 214), { Name = "Sea" })
+	for x = -3, 3, 2 do -- in pieces, because one call may only fill so much
+		for z = -3, 3, 2 do
+			workspace.Terrain:FillBlock(CF(x * 256, -8, z * 256), V3(512, 12, 512), Enum.Material.Water)
+		end
+	end
+	part(f, "tube", V3(W.ISLAND * 2 + 190, 6, W.ISLAND * 2 + 190), CF(0, -11.6, 0), Color3.fromRGB(110, 224, 226), { Name = "Shallows" })
+	part(f, "tube", V3(W.ISLAND * 2 + 44, 12, W.ISLAND * 2 + 44), CF(0, -8, 0), Color3.fromRGB(255, 226, 160), { Name = "Beach" })
 	part(f, "tube", V3(W.ISLAND * 2, 8, W.ISLAND * 2), CF(0, -4, 0), C.grass, { Name = "Grass" })
 	part(f, "tube", V3(W.PLAZA * 2 + 12, 1.2, W.PLAZA * 2 + 12), CF(0, 0, 0), C.purple, { Name = "Kerb" })
 	part(f, "tube", V3(W.PLAZA * 2, 2, W.PLAZA * 2), CF(0, 0, 0), C.cream, { Name = "Plaza" })
@@ -35,11 +42,24 @@ local function island()
 		part(f, "box", V3(16, 0.6, W.PLOT_RING - W.PLOT / 2 - W.PLAZA + 6), CF(polar(mid, a, 0.1)) * A(0, rad(a), 0), C.path, { Name = "Path" })
 		for k = -1, 1, 2 do
 			K.lamp(f, polar(W.PLAZA + 26, a + k * 5.5), ({ C.yellow, C.pink, C.cyan, C.lime })[i % 4 + 1])
+			K.garland(f, polar(W.PLAZA + 26, a + k * 5.5, 13), polar(W.PLAZA + 26, a + k * 22.5, 17), 9, 4)
 		end
 		-- a little wood between two parks
 		local b = i * 360 / W.MAX_PLAYERS
 		for k, q in { { 212, -5, 1.2 }, { 238, 6, 1.7 }, { 262, -4, 1.4 }, { 292, 3, 1.9 }, { 176, 1.5, 1 }, { 318, -7, 1.5 }, { 316, 11, 1.2 } } do
-			K.tree(f, polar(q[1], b + q[2]), q[3], ({ C.grass2, Color3.fromRGB(255, 150, 200), Color3.fromRGB(80, 200, 160) })[(i + k) % 3 + 1], k == 2)
+			local tint = ({ C.grass2, Color3.fromRGB(255, 150, 200), Color3.fromRGB(80, 200, 160) })[(i + k) % 3 + 1]
+			if k == 4 or k == 6 then
+				K.pine(f, polar(q[1], b + q[2]), q[3], Color3.fromRGB(70, 190, 130))
+			else
+				K.tree(f, polar(q[1], b + q[2]), q[3], tint, k == 2, if (i + k) % 3 == 0 then "fruit" else nil)
+			end
+		end
+		for k, q in { { 128, -8 }, { 128, 8 }, { 160, -4 }, { 196, 6 }, { 224, -8 }, { 254, 8 } } do
+			K.bush(f, polar(q[1], b + q[2]), 1.1 + k % 3 * 0.25, C.grass2, ({ C.pink, C.white, C.yellow })[(i + k) % 3 + 1])
+		end
+		for k = -1, 1, 2 do
+			K.palm(f, polar(332, b + k * 9, -2), 1.35 + (i % 3) * 0.12, i * 1.3 + k)
+			K.bed(f, CF(polar(W.PLAZA + 3, b + k * 8, 0.4)) * A(0, rad(b + k * 8), 0), 14, { C.pink, C.white, C.purple, C.yellow })
 		end
 		K.flower(f, CF(polar(150, b)) * A(0, rad(b + 180), 0), 1.1, ({ C.pink, C.white, C.orange, C.cyan })[i % 4 + 1])
 		K.flower(f, CF(polar(141, b + 4)) * A(0, rad(b + 170), 0), 0.75, ({ C.purple, C.red, C.white, C.pink })[i % 4 + 1])
@@ -53,12 +73,34 @@ local function island()
 			part(f, "ball", V3(d, d * 0.7, d), CF(polar(W.ISLAND + 8, a + 3, -1)), Color3.fromRGB(190, 180, 200), { ghost = true })
 		end
 	end
+	for k, q in { { 250, 200, 96, 2.2, C.pink, C.yellow }, { 330, 320, 120, 2.6, C.cyan, C.white }, { 400, 130, 130, 3, C.purple, C.orange } } do
+		K.balloon(f, polar(q[1], q[2], q[3]), q[4], q[5], q[6])
+		_ = k
+	end
+	-- the fountain behind the spawn, with a golden guest on top
+	local mid = W.ARENA
+	part(f, "tube", V3(30, 2.4, 30), CF(mid + V3(0, 1.2, 0)), C.white)
+	part(f, "tube", V3(26, 0.4, 26), CF(mid + V3(0, 2.3, 0)), Color3.fromRGB(96, 214, 255), { mat = "Glass", Transparency = 0.15 })
+	part(f, "tube", V3(31, 0.7, 31), CF(mid + V3(0, 0.5, 0)), C.purple)
+	part(f, "tube", V3(7, 6, 7), CF(mid + V3(0, 4.5, 0)), C.white)
+	part(f, "tube", V3(15, 1.2, 15), CF(mid + V3(0, 7.6, 0)), C.yellow)
+	for i = 0, 11 do
+		local cf = CF(mid + V3(0, 8, 0)) * A(0, rad(i * 30), 0)
+		local jet = part(f, "ball", V3(0.9, 6.4, 0.9), cf * CF(0, -2.6, 8.4) * A(rad(-16), 0, 0), Color3.fromRGB(170, 236, 255), { mat = "Glass", Transparency = 0.35, ghost = true, CastShadow = false })
+		if i % 3 == 0 then
+			K.emitter(jet, { Rate = 9, Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(2, 4), Size = NumberSequence.new(0.7, 0), Color = ColorSequence.new(Color3.fromRGB(210, 246, 255)), Acceleration = V3(0, -14, 0), SpreadAngle = Vector2.new(50, 50) })
+		end
+	end
+	local guest = part(f, "box", V3(1, 1, 1), CF(mid + V3(0, 8.2, 0)), C.white, { Transparency = 1, ghost = true, CastShadow = false, Name = "Statue" })
+	guest:SetAttribute("Skin", "Gold")
+	guest:SetAttribute("Creature", "Galaxicorn")
+	guest:AddTag("Statue")
 	for i, q in { { 420, 30, 120, 3.4 }, { 520, 95, 150, 4.2 }, { 460, 160, 110, 3 }, { 560, 215, 160, 4.4 }, { 480, 280, 130, 3.6 }, { 600, 335, 170, 4.6 } } do
 		K.cloud(f, polar(q[1], q[2], q[3]), q[4])
 		_ = i
 	end
 	-- pedestals: what fusion can do, for everybody who arrives. The creatures are drawn by the clients
-	local show = { { "LavaPenguin", -62, 62 }, { "SharkVision", 62, 62 }, { "AstroCat", -72, 14 }, { "Dinoster", 58, -34 } }
+	local show = { { "MechaDrake", -62, 62 }, { "SharkVision", 62, 62 }, { "AstroCat", -62, -34 }, { "Dragonana", 62, -34 } }
 	for _, q in show do
 		local at = V3(q[2], 1, q[3])
 		part(f, "tube", V3(17, 1.4, 17), CF(at + V3(0, 0.7, 0)), C.purple)
@@ -166,6 +208,8 @@ function H.portal(parent: Instance, cf: CFrame, title: string, color: Color3, to
 	local d = part(parent, "tube", V3(20, 0.8, 20), mid * A(math.pi / 2, 0, 0), color, { mat = "Neon", Transparency = 0.15, ghost = true, CastShadow = false, Name = "Disc" })
 	d:SetAttribute("To", to)
 	d:AddTag("Portal")
+	K.emitter(d, { Rate = 16, Lifetime = NumberRange.new(1, 1.8), Speed = NumberRange.new(2, 5), Size = NumberSequence.new(1.3, 0), Color = ColorSequence.new(color:Lerp(C.white, 0.4)), LightEmission = 0.8, SpreadAngle = Vector2.new(180, 180) })
+	K.glow(d, color, 40, 2)
 	part(parent, "tube", V3(12, 0.9, 12), mid * A(math.pi / 2, 0, 0), color:Lerp(C.white, 0.6), { mat = "Neon", Transparency = 0.2, ghost = true, CastShadow = false })
 	part(parent, "box", V3(30, 6.4, 1.4), cf * CF(0, 28, -0.4), C.ink)
 	K.big(parent, cf * CF(0, 27.8, 0.4), 30, 6.4, title, 3.3, C.white)
@@ -206,7 +250,13 @@ local function plots()
 				p("tube", V3(4.2, 2, 4.2), CF(s * 10, 3 + k * 5, -h), tint)
 			end
 			p("ball", V3(5, 5, 5), CF(s * 10, 18.5, -h), C.yellow, { mat = "Neon" })
-			K.tree(m, (at * CF(s * 36, 0.2, 35)).Position, 0.95, C.grass2)
+			K.tree(m, (at * CF(s * 36, 0.2, 35)).Position, 0.95, C.grass2, false, "fruit")
+			K.bed(m, at * CF(s * 25, 0.2, -h + 4), 22, { tint, C.white })
+			K.bush(m, (at * CF(s * 38, 0.2, 14)).Position, 1, C.grass2, tint)
+			for k, c in { tint, C.white, C.yellow } do
+				p("ball", V3(3, 3.6, 3), CF(s * (15 + k * 1.6), 22 + (k % 2) * 3, -h), c, { ghost = true, CastShadow = false })
+				p("tube", V3(0.15, 5 + (k % 2) * 3, 0.15), CF(s * (15 + k * 1.6), 18.4 + (k % 2) * 1.5, -h), C.white, { ghost = true, CastShadow = false })
+			end
 			K.lamp(m, (at * CF(s * 37, 0.2, -36)).Position, C.yellow)
 		end
 		p("box", V3(28, 7, 1.6), CF(0, 21, -h), tint)
@@ -247,7 +297,9 @@ function H.build()
 	island()
 	lab()
 	plots()
-	H.portal(K.folder("DimensionPortals"), W.PORTAL, "MEME MEADOWS", Color3.fromRGB(110, 255, 140), "Meadow")
+	local f = K.folder("DimensionPortals")
+	H.portal(f, W.PORTALS.Meadow, "MEME MEADOWS", Color3.fromRGB(110, 255, 140), "Meadow")
+	H.portal(f, W.PORTALS.Candy, "CANDY  -  LEVEL " .. W.WORLDS.Candy.Level, Color3.fromRGB(255, 130, 210), "Candy")
 end
 
 return H

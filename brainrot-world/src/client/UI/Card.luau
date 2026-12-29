@@ -2,20 +2,26 @@
 -- One creature as a card: a picture on its rarity colour, its name, and small badges.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CreatureConfig = require(ReplicatedStorage.Config.CreatureConfig)
+local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
 local Preview = require(script.Parent.Parent.Preview)
 local Ui = require(script.Parent.Parent.Ui)
 local C = { W = 118, H = 132 }
 
--- opts: sub (second line), badge (text), badgeColor, shadow (unknown), dim, picked
+-- opts: skin (finish), sub (second line), badge (text), badgeColor, shadow (unknown), dim, picked
 function C.new(parent, x: number, y: number, id: string, opts, onClick)
 	opts = opts or {}
 	local info = CreatureConfig[id]
 	local color = CreatureConfig.COLOR[info.Rarity]
 	local b = Ui.button({ Name = "Card", Position = Ui.at(x, y), Size = Ui.at(C.W, C.H), Parent = parent }, "", if opts.shadow then Ui.GREY else color, onClick)
 	b.Face.UIStroke:Destroy()
-	Ui.frame({ Position = Ui.at(6, 6), Size = Ui.at(C.W - 12, 82), BackgroundColor3 = if opts.shadow then Ui.SOFT else color:Lerp(Ui.WHITE, 0.62), Parent = b.Face }, 9)
+	local back = Ui.frame({ Position = Ui.at(6, 6), Size = Ui.at(C.W - 12, 82), BackgroundColor3 = if opts.shadow then Ui.SOFT else color:Lerp(Ui.WHITE, 0.62), Parent = b.Face }, 9)
+	Ui.shine(back, 0.84)
 	local v = Preview.new({ Position = Ui.at(8, 4), Size = Ui.at(C.W - 16, 84), Parent = b.Face })
-	v.set(id, opts.shadow)
+	v.set(id, opts.shadow, opts.skin)
+	if opts.skin then
+		local m = MutationConfig[opts.skin]
+		Ui.chip(b.Face, C.W / 2 - 38, 70, 76, string.upper(m.Name), m.Color, 11)
+	end
 	Ui.text({ Text = if opts.shadow then "???" else info.Name, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = Ui.at(2, 89), Size = Ui.at(C.W - 4, 18), Parent = b.Face, outline = true })
 	Ui.text({ Text = opts.sub or if opts.shadow then info.Rarity else "+" .. info.Coins .. "/s", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Position = Ui.at(2, 106), Size = Ui.at(C.W - 4, 17), Parent = b.Face, outline = true })
 	if opts.badge then

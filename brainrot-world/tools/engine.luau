@@ -653,6 +653,10 @@ end
 function methods:CanSetNetworkOwnership()
 	return self.Anchored == false and under(self, E.workspace)
 end
+function methods:FillBlock(cf, size, material) -- water is all we need; the snapshot draws it
+	E.water = E.water or {}
+	table.insert(E.water, { cf = cf, size = size, material = material })
+end
 function methods:Emit(n)
 	assert(type(n) == "number")
 end
@@ -839,10 +843,24 @@ function methods:LoadCharacterAsync()
 	end
 	local m = new("Model", self._p.Name)
 	local prev
-	for _, n in { "HumanoidRootPart", "UpperTorso", "Head", "RightHand", "LeftHand", "RightFoot", "LeftFoot", "LeftUpperLeg", "RightUpperLeg" } do
+	local shirt, skin, legs = Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 205, 160), Color3.fromRGB(52, 74, 150)
+	for _, q in {
+		{ "HumanoidRootPart", 2, 2, 1, 0, 0, 0, shirt },
+		{ "UpperTorso", 2, 2, 1, 0, 0, 0, shirt },
+		{ "Head", 1.25, 1.25, 1.25, 0, 1.65, 0, skin },
+		{ "RightHand", 0.95, 2, 0.95, 1.5, 0, 0, skin },
+		{ "LeftHand", 0.95, 2, 0.95, -1.5, 0, 0, skin },
+		{ "RightFoot", 0.98, 0.5, 1.1, 0.5, -2.75, 0, legs },
+		{ "LeftFoot", 0.98, 0.5, 1.1, -0.5, -2.75, 0, legs },
+		{ "LeftUpperLeg", 0.96, 1.6, 0.96, -0.5, -1.75, 0, legs },
+		{ "RightUpperLeg", 0.96, 1.6, 0.96, 0.5, -1.75, 0, legs },
+	} do
+		local n = q[1]
 		local p = new("Part", n)
-		p.Size = Vector3.new(2, 2, 1)
-		p.CFrame = CFrame.new(0, if n == "Head" then 1.6 else 0, 0)
+		p.Size = Vector3.new(q[2], q[3], q[4])
+		p.CFrame = CFrame.new(q[5], q[6], q[7])
+		p.Color = q[8]
+		p.Transparency = if n == "HumanoidRootPart" then 1 else 0
 		setParent(p, m)
 		if prev then
 			local j = new("Motor6D", if n == "Head" then "Neck" else n)
@@ -854,10 +872,20 @@ function methods:LoadCharacterAsync()
 		end
 	end
 	local h = new("Humanoid")
-	h.Health, h.MaxHealth = 100, 100
+	h.Health, h.MaxHealth, h.HipHeight, h.WalkSpeed, h.JumpHeight = 100, 100, 2, 28, 11
 	setParent(h, m)
 	setParent(m, E.workspace)
 	self.Character = m
+end
+-- the legs of somebody who rides go forward (on Roblox the sit animation does that)
+function E.sit(player, on)
+	local c = player.Character
+	local root = c.PrimaryPart.CFrame
+	for _, side in { "Left", "Right" } do
+		local x = if side == "Left" then -0.65 else 0.65
+		c:FindFirstChild(side .. "UpperLeg").CFrame = root * (if on then CFrame.new(x, -0.7, -1.2) * CFrame.Angles(math.rad(80), 0, 0) else CFrame.new(x, -1.75, 0))
+		c:FindFirstChild(side .. "Foot").CFrame = root * (if on then CFrame.new(x, -0.9, -2.1) * CFrame.Angles(math.rad(80), 0, 0) else CFrame.new(x, -2.75, 0))
+	end
 end
 -- asset service
 E.meshes, E.images, E.tRender, E.tSim = 0, 0, 0, 0
@@ -1456,7 +1484,7 @@ function E.step(dt)
 				end
 				o._p.AssemblyLinearVelocity = v - Vector3.new(0, 196.2 * dt, 0)
 				local wd = world()
-				local g = wd and math.max(wd:height(p.X, p.Z), wd.sea) + 3 or p.Y
+				local g = wd and math.max(wd:height(p.X, p.Z), wd.sea) + 1 + (m:FindFirstChildOfClass("Humanoid").HipHeight or 2) or p.Y
 				if p.Y < g then
 					p = Vector3.new(p.X, g, p.Z)
 					o._p.AssemblyLinearVelocity = if walk then Vector3.new(v.X, 0, v.Z) else Vector3.zero

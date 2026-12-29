@@ -7,12 +7,16 @@ local EconomyConfig = require(Config.EconomyConfig)
 local CreatureConfig = require(Config.CreatureConfig)
 local FusionConfig = require(Config.FusionConfig)
 local W = require(Config.WorldConfig)
+local EventConfig = require(Config.EventConfig)
+local MutationConfig = require(Config.MutationConfig)
 local client = script.Parent.Parent
 local Audio = require(client.Audio)
 local Preview = require(client.Preview)
 local State = require(client.State)
 local Ui = require(client.Ui)
 local World = require(client.WorldController)
+local EventView = require(client.EventView)
+local Rewards = require(script.Parent.RewardsUI)
 local H: any = { open = nil } -- open(name) is set by the UIController
 local gui, stage = Ui.screen("MainHUD", 10)
 local _, over = Ui.screen("Messages", 90) -- above every window
@@ -47,9 +51,9 @@ State.watch({ "Coins", "Income", "Level", "XP", "XPNeed", "Goo", "Spark", "Stard
 end)
 
 -- bottom: the big buttons -------------------------------------------------------------------------------
-local BUTTONS = { { "Travel", "GO TO", Ui.BLUE }, { "Collection", "BAG", Ui.ORANGE }, { "Fusion", "FUSION", Ui.PINK }, { "Encyclopedia", "INDEX", Ui.GREEN }, { "Settings", "MORE", Ui.SOFT } }
+local BUTTONS = { { "Travel", "GO TO", Ui.BLUE }, { "Collection", "BAG", Ui.ORANGE }, { "Fusion", "FUSION", Ui.PINK }, { "Encyclopedia", "INDEX", Ui.GREEN }, { "Rewards", "GIFTS", Ui.YELLOW:Lerp(Ui.ORANGE, 0.35) }, { "Settings", "MORE", Ui.SOFT } }
 local small, big, tall = if Ui.touch then 96 else 104, if Ui.touch then 124 else 140, if Ui.touch then 56 else 60
-local width = small * 4 + big + 10 * 4
+local width = small * 5 + big + 10 * 5
 local dock = make("Frame", { Name = "Dock", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = at(width, tall + 14), Parent = stage })
 local x = 0
 for _, q in BUTTONS do
@@ -62,10 +66,12 @@ for _, q in BUTTONS do
 end
 local ready = Ui.chip(dock, small * 2 + 20 + big - 40, -8, 50, "", Ui.RED, 13)
 ready.Parent.Visible = false
+local gift = Ui.chip(dock, small * 4 + big + 40 - 20, 2, 28, "", Ui.RED, 14)
+gift.Parent.Visible = false
 
 -- where to go -------------------------------------------------------------------------------------------
-local menu = Ui.frame({ Name = "TravelMenu", Visible = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.5, -width / 2, 1, -tall - 24), Size = at(204, 236), BackgroundColor3 = Ui.PANEL, Parent = stage }, 18, 4)
-for i, q in { { "Meadow", "MEME MEADOWS", Ui.GREEN }, { "Lab", "FUSION LAB", Ui.PINK }, { "Park", "MY PARK", Ui.ORANGE }, { "Hub", "PLAZA", Ui.BLUE } } do
+local menu = Ui.frame({ Name = "TravelMenu", Visible = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.5, -width / 2, 1, -tall - 24), Size = at(204, 290), BackgroundColor3 = Ui.PANEL, Parent = stage }, 18, 4)
+for i, q in { { "Meadow", "MEME MEADOWS", Ui.GREEN }, { "Candy", "CANDY LAND", Ui.PINK:Lerp(Ui.WHITE, 0.25) }, { "Lab", "FUSION LAB", Ui.PINK }, { "Park", "MY PARK", Ui.ORANGE }, { "Hub", "PLAZA", Ui.BLUE } } do
 	Ui.button({ Name = q[1], Position = at(12, 12 + (i - 1) * 54), Size = at(180, 48), TextSize = 18, Parent = menu }, q[2], q[3], function()
 		menu.Visible = false
 		World.travel(q[1])
@@ -85,7 +91,7 @@ function H.note(text: string, color: Color3?)
 		(table.remove(notes, 5) :: any):Destroy()
 	end
 	for i, n in notes do
-		n.Position = UDim2.new(0.5, 0, 0, 100 + (i - 1) * 42)
+		n.Position = UDim2.new(0.5, 0, 0, 142 + (i - 1) * 42)
 	end
 	task.delay(2.6, function()
 		local i = table.find(notes, f)
@@ -119,13 +125,17 @@ function H.reveal(res)
 	local f = Ui.frame({ Name = "Friend", AnchorPoint = Vector2.new(1, 0.5), Size = at(270, 238), BackgroundColor3 = color, Parent = stage }, 20, 4)
 	Ui.frame({ Position = at(8, 8), Size = at(254, 144), BackgroundColor3 = color:Lerp(Ui.WHITE, 0.6), Parent = f }, 14)
 	local v = Preview.new({ Position = at(40, 4), Size = at(190, 150), Parent = f }, { alive = true })
-	v.set(res.id)
+	v.set(res.id, false, res.skin)
 	v.nextAct = 1.2
-	Ui.text({ Text = info.Name, FontFace = Ui.HEAD, TextSize = 27, TextXAlignment = MID, Position = at(0, 156), Size = at(270, 30), Parent = f })
+	local full = MutationConfig.title(info.Name, res.skin)
+	Ui.text({ Text = full, FontFace = Ui.HEAD, TextSize = if #full > 16 then 21 else 27, TextXAlignment = MID, Position = at(0, 156), Size = at(270, 30), Parent = f })
 	Ui.text({ Text = info.Rarity .. "  •  +" .. info.Coins .. "/s  •  +" .. res.xp .. " XP", TextSize = 16, TextXAlignment = MID, Position = at(0, 186), Size = at(270, 20), Parent = f, outline = true })
 	Ui.text({ Text = if res.new then "New in your index!" else "It is in your bag.", TextSize = 16, TextColor3 = if res.new then Ui.YELLOW else Ui.WHITE, TextXAlignment = MID, Position = at(0, 207), Size = at(270, 20), Parent = f, outline = true })
 	if res.new then
 		Ui.chip(f, -14, -10, 66, "NEW!", Ui.RED, 18)
+	end
+	if res.skin then
+		Ui.chip(f, 160, -10, 118, "SHINY!", MutationConfig[res.skin].Color, 18)
 	end
 	Audio.fanfare(CreatureConfig.RANK[info.Rarity] + (if res.new then 3 else 1))
 	Ui.animate(f, 0.4, function(k)
@@ -143,9 +153,101 @@ function H.extra(res)
 	if res.level then
 		H.note("LEVEL " .. res.level .. "!  +" .. State.short(EconomyConfig.levelPay(res.level)) .. " Meme Coins", Ui.BLUE)
 	end
+	if res.bonus then
+		H.note("First " .. MutationConfig.title(CreatureConfig[res.id].Name, res.skin) .. "!  +" .. State.short(res.bonus) .. " Meme Coins", MutationConfig[res.skin].Color)
+	end
 	if res.miles then
 		H.note(res.miles.at .. " kinds discovered!  +" .. State.short(res.miles.Coins) .. " coins, +" .. res.miles.Stardust .. " Stardust", Ui.PINK)
 	end
+end
+
+-- what a quest, a gift, a star or a giant paid
+function H.gain(res)
+	local out = {}
+	if (res.Coins or 0) > 0 then
+		table.insert(out, "+" .. State.short(res.Coins) .. " coins")
+	end
+	for _, m in EconomyConfig.MATERIALS do
+		if res[m] then
+			table.insert(out, "+" .. res[m] .. " " .. EconomyConfig.MATERIAL[m].Name)
+		end
+	end
+	if #out > 0 then
+		H.note(table.concat(out, "   "), Ui.YELLOW)
+	end
+	H.extra(res)
+end
+
+-- riding ----------------------------------------------------------------------------------------------------
+local me = game:GetService("Players").LocalPlayer
+local rideButton = Ui.button({ Name = "Ride", Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(0.5, width / 2, 1, -tall - 28), Size = at(small, 50), TextSize = 21, Parent = stage }, "RIDE", Ui.BLUE, function()
+	H.ride()
+end)
+function H.ride()
+	local ok, why = State.ask("Ride", me:GetAttribute("Riding") ~= true)
+	if ok then
+		Audio.play("bounce", 1.2, 0.6)
+	else
+		Audio.play("no")
+		H.note(why, Ui.RED)
+	end
+end
+local sitting: any = nil
+State.watch({ "Buddy", "Riding" }, function()
+	local on = me:GetAttribute("Riding") == true
+	rideButton.Visible = me:GetAttribute("Buddy") ~= nil
+	Ui.setButton(rideButton, if on then "GET OFF" else "RIDE", if on then Ui.SOFT else Ui.BLUE)
+	-- sit down on it, with the animation every character brings along
+	if sitting then
+		sitting:Stop()
+		sitting = nil
+	end
+	local char = me.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local anim = char and char:FindFirstChild("Animate")
+	local sit = anim and anim:FindFirstChild("sit")
+	local a = sit and sit:FindFirstChildOfClass("Animation")
+	local player_ = hum and hum:FindFirstChildOfClass("Animator")
+	if on and a and player_ then
+		local ran, track = pcall(player_.LoadAnimation, player_, a)
+		if ran then
+			track.Priority, track.Looped = Enum.AnimationPriority.Action, true
+			track:Play()
+			sitting = track
+		end
+	end
+end)
+
+-- what is going on, and what comes next --------------------------------------------------------------------------
+local news = Ui.frame({ Name = "News", Position = at(16, if Ui.touch then 188 else 198), Size = at(250, 104), BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.15, Parent = stage }, 16, 3)
+local newsTitle = Ui.text({ Name = "Title", Text = "", FontFace = Ui.HEAD, TextSize = 19, Position = at(14, 8), Size = at(222, 20), Parent = news })
+local newsText = Ui.text({ Name = "What", Text = "", TextSize = 15, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = at(14, 30), Size = at(224, 36), Parent = news })
+local join = Ui.button({ Name = "Join", Position = at(130, 64), Size = at(108, 34), TextSize = 17, Parent = news }, "JOIN", Ui.GREEN, function()
+	local e = EventConfig.now()
+	if e then
+		World.travel(if e.Id == "Glitch" then "Meadow" elseif e.Id == "Festival" then "Lab" else "Arena")
+	end
+end)
+local newsTime = Ui.text({ Name = "Time", Text = "", FontFace = Ui.HEAD, TextSize = 22, TextColor3 = Ui.YELLOW, Position = at(14, 68), Size = at(110, 28), Parent = news })
+local function clock(s: number): string
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+local function showNews()
+	local e = EventConfig.now()
+	local next_ = EventConfig[game:GetService("ReplicatedStorage").Event:GetAttribute("NextId") or ""]
+	news.Visible = not H.quiet and (e ~= nil or next_ ~= nil)
+	news.Size = at(250, if e then 104 else 62)
+	news.BackgroundColor3 = if e then e.Color:Lerp(Ui.INK, 0.35) else Ui.INK
+	join.Visible, newsText.Visible = e ~= nil, e ~= nil
+	if e then
+		newsTitle.Text, newsTitle.TextColor3, newsText.Text, newsTime.Text = e.Name, Ui.YELLOW, e.Text, clock(EventView.left())
+		newsTime.Position = at(14, 68)
+	elseif next_ then
+		newsTitle.Text, newsTitle.TextColor3, newsTime.Text = next_.Name, next_.Color:Lerp(Ui.WHITE, 0.3), "in " .. clock(EventView.untilNext())
+		newsTime.Position = at(14, 28)
+	end
+	local n = Rewards.waiting()
+	gift.Parent.Visible, gift.Text = n > 0, tostring(n)
 end
 
 -- the next step: worked out from what the player already has -----------------------------------------------------
@@ -177,13 +279,13 @@ local function missing(r): string?
 	return nil
 end
 function H.canFuse(r): boolean
-	return State.get("Level") >= r.RequiredLevel and State.get("Coins") >= r.CoinCost and not missing(r)
+	return State.get("Level") >= r.RequiredLevel and State.get("Coins") >= EventConfig.cost(r) and not missing(r)
 end
-local PORTAL, LAB = W.PORTAL.Position + Vector3.new(0, 14, 0), W.LAB.Position + Vector3.new(0, 10, 20)
+local PORTAL, LAB = W.PORTALS.Meadow.Position + Vector3.new(0, 14, 0), W.LAB.Position + Vector3.new(0, 10, 20)
 local function nextStep(d): (string?, Vector3?)
 	local plot = W.PLOTS[State.get("Plot")]
 	local bank = plot and (plot * W.BANK).Position + Vector3.new(0, 17, 0)
-	local away = World.inMeadow()
+	local away = World.world() ~= nil
 	local r = H.pair(State.get("Level"))
 	if d.stats.caught == 0 then
 		return if away then "Walk up to a creature and hold E to make friends." else "Walk into the portal to Meme Meadows.", if away then nil else PORTAL
@@ -202,6 +304,10 @@ local function nextStep(d): (string?, Vector3?)
 		return "There is room in your park. Put more creatures there!", nil
 	elseif r and H.canFuse(r) then
 		return "You can make " .. (if d.recipes[r.RecipeId] then CreatureConfig[r.OutputCreature].Name else "something new") .. ". Go to the lab!", if away then nil else LAB
+	elseif d.buddy == "" then
+		return "Choose a BUDDY in your bag. You can ride it!", nil
+	elseif d.stats.races == 0 then
+		return "Win a race! The start is close to where you arrive in the Meadows.", if away then W.WORLDS.Meadow.RACE.gates[1] + Vector3.new(0, 24, 0) else PORTAL
 	elseif EconomyConfig.EXPAND[d.slots] and State.get("Coins") >= EconomyConfig.EXPAND[d.slots] then
 		return "You can afford a bigger park. See your BAG.", nil
 	elseif State.count(d.seen) < #CreatureConfig.LIST then
@@ -216,6 +322,7 @@ function H.refresh()
 	end
 	local text, where = nextStep(d)
 	step.Visible = text ~= nil and not H.quiet
+	showNews()
 	stepText.Text = if Ui.touch then string.gsub(text or "", "hold E", "hold the button") else text or ""
 	World.point(where)
 	local r = H.pair()
@@ -241,6 +348,7 @@ end)
 function H.setQuiet(on: boolean, all: boolean?)
 	H.quiet = on
 	dock.Visible = not on
+	rideButton.Visible = not on and me:GetAttribute("Buddy") ~= nil
 	gui.Enabled = not all
 	H.refresh()
 end

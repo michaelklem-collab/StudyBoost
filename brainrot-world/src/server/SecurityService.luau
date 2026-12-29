@@ -94,7 +94,13 @@ end
 function S.distance(player, at: Vector3): number
 	local char = player.Character
 	local root = char and char.PrimaryPart
-	return if root then (root.Position - at).Magnitude else math.huge
+	if not root then
+		return math.huge
+	end
+	-- somebody who rides sits high up; what counts is where they would stand
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local up = if hum and player:GetAttribute("Riding") then math.clamp(hum.HipHeight - 2, 0, 14) else 0
+	return (root.Position - Vector3.new(0, up, 0) - at).Magnitude
 end
 
 function S.start()

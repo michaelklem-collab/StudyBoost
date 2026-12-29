@@ -13,6 +13,7 @@ local Audio = require(script.Parent.Audio)
 local CreatureView = require(script.Parent.CreatureView)
 local State = require(script.Parent.State)
 local Ui = require(script.Parent.Ui)
+local RaceView = require(script.Parent.RaceView)
 local player = Players.LocalPlayer
 local M: any = { note = nil, reveal = nil, openFusion = nil, fade = nil }
 local V3, CF = Vector3.new, CFrame.new
@@ -57,7 +58,7 @@ local function buildOrbs()
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
 		p.CFrame = CF(o.at)
 		p.Parent = f
-		orbs[i] = { part = p, at = o.at, back = 0, kind = o.kind }
+		orbs[i] = { part = p, at = o.at, back = 0, kind = o.kind, world = W.worldAt(o.at).Id }
 	end
 end
 local function pickUp(i: number, o)
@@ -75,17 +76,21 @@ end
 
 -- bouncing ---------------------------------------------------------------------------------------
 -- first straight up beside the island, then over its edge and down onto it
+function M.foot(r): number -- how high the middle of the body is over the ground; more on a creature
+	local h = r.Parent and r.Parent:FindFirstChildOfClass("Humanoid")
+	return (if h then h.HipHeight else 2) + r.Size.Y / 2
+end
 local flight -- {from = {x, z}, to = {x, y, z}?, left}
 local function bounce(i: number)
 	local r = root()
 	if not r or flight then
 		return
 	end
-	local q, to = W.BOUNCERS[i], W.ISLANDS[i]
-	local O = W.MEADOW
-	local rise = if to then O.Y + to[2] + 24 - r.Position.Y else 46
+	local q = W.PADS[i]
+	local to = q.to
+	local rise = if to then to.Y + 24 - r.Position.Y else 46
 	local up = math.sqrt(2 * workspace.Gravity * rise)
-	flight = { x = O.X + q[1], z = O.Z + q[2], to = to and V3(O.X + to[1], O.Y + to[2], O.Z + to[3]), left = if to then up / workspace.Gravity + 0.8 else 0.3 }
+	flight = { x = q.x, z = q.z, to = to, foot = M.foot(r), left = if to then up / workspace.Gravity + 0.8 else 0.3 }
 	r.AssemblyLinearVelocity = V3(0, up, 0)
 	Audio.play("bounce")
 end
@@ -93,11 +98,18 @@ local function fly(r, dt: number)
 	local f = flight
 	f.left -= dt
 	local v, p, to = r.AssemblyLinearVelocity, r.Position, f.to
-	if f.left <= 0 or (to and v.Y < 0 and p.Y < to.Y + 4) then
+	if f.left <= 0 or (to and v.Y < 0 and p.Y < to.Y + f.foot + 1) then
 		flight = nil
+		if to then
+			for k, q in M.islands do
+				if (q - to).Magnitude < 1 then
+					task.delay(0.4, State.ask, "Landed", k)
+				end
+			end
+		end
 	elseif to and p.Y > to.Y + 5 then -- the time that is left until the feet touch the ground
 		local g = workspace.Gravity
-		local time_ = (v.Y + math.sqrt(math.max(1, v.Y * v.Y + 2 * g * (p.Y - to.Y - 3)))) / g
+		local time_ = (v.Y + math.sqrt(math.max(1, v.Y * v.Y + 2 * g * (p.Y - to.Y - f.foot)))) / g
 		r.AssemblyLinearVelocity = V3((to.X - p.X) / math.max(time_, 0.1), v.Y, (to.Z - p.Z) / math.max(time_, 0.1))
 	elseif to then
 		r.AssemblyLinearVelocity = V3((f.x - p.X) * 6, v.Y, (f.z - p.Z) * 6)
@@ -118,13 +130,35 @@ local target: Vector3? = nil
 function M.point(at: Vector3?)
 	target = at
 end
-function M.inMeadow(): boolean
+function M.world() -- the dimension we are in, or nil
 	local r = root()
-	return r ~= nil and (r.Position - W.MEADOW).Magnitude < 700
+	return r and W.worldAt(r.Position)
+end
+M.islands = {}
+for _, id in W.WORLD_ORDER do
+	for _, q in W.WORLDS[id].ISLANDS do
+		table.insert(M.islands, W.WORLDS[id].O + V3(q[1], q[2], q[3]))
+	end
 end
 
 function M.start()
 	buildOrbs()
+	-- buttons on things can be reached from the back of a creature too
+	local function reach(q)
+		if q:IsA("ProximityPrompt") then
+			local base = q:GetAttribute("Reach") or q.MaxActivationDistance
+			q:SetAttribute("Reach", base)
+			q.MaxActivationDistance = base + (if player:GetAttribute("Riding") then 9 else 0)
+		end
+	end
+	local function all()
+		for _, q in workspace:GetDescendants() do
+			reach(q)
+		end
+	end
+	workspace.DescendantAdded:Connect(reach)
+	player:GetAttributeChangedSignal("Riding"):Connect(all)
+	all()
 	CreatureView.onPrompt = function(u)
 		if u.asking then
 			return
@@ -143,6 +177,8 @@ function M.start()
 	ProximityPromptService.PromptTriggered:Connect(function(q)
 		if q.Name == "Fuse" then
 			M.openFusion()
+		elseif q.Name == "Race" then
+			RaceView.begin(q.Parent:GetAttribute("World"))
 		elseif q.Name == "Collect" then
 			if q.Parent:GetAttribute("Plot") ~= player:GetAttribute("Plot") then
 				M.note("That is somebody else's piggy bank!", Ui.RED)
@@ -187,23 +223,28 @@ function M.start()
 			return
 		end
 		local at = r.Position
-		if M.inMeadow() then
-			for i, q in W.BOUNCERS do
-				local p = W.MEADOW + V3(q[1], 0, q[2])
-				local top = W.height(p.X, p.Z) + q[3] * 0.8
-				if (V3(at.X, 0, at.Z) - V3(p.X, 0, p.Z)).Magnitude < q[3] * 0.42 and at.Y > top - 1 and at.Y < top + 5 and r.AssemblyLinearVelocity.Y < 5 then
+		local here = W.worldAt(at)
+		if here then
+			local feet = at.Y - M.foot(r)
+			for i, q in W.PADS do
+				local far = math.sqrt((at.X - q.x) ^ 2 + (at.Z - q.z) ^ 2)
+				if far > q.size then
+					continue
+				end
+				local top = W.height(q.x, q.z) + q.size * 0.8
+				if far < q.size * 0.42 and feet > top - 4 and feet < top + 2 and r.AssemblyLinearVelocity.Y < 5 then
 					bounce(i)
 				end
 			end
 			for i, o in orbs do
-				local d = (o.at - at).Magnitude
-				if o.back > os.clock() then
+				local d = (o.at - V3(at.X, feet + 3, at.Z)).Magnitude
+				if o.back > os.clock() or o.world ~= here.Id then
 					continue
 				end
 				if o.part.Transparency == 1 then
 					o.part.Transparency = 0
 				end
-				if d < 7 then
+				if d < 6 + M.foot(r) / 3 then
 					task.spawn(pickUp, i, o)
 				elseif (o.at - eye).Magnitude < 160 then
 					o.part.CFrame = CF(o.at + V3(0, math.sin(t * 2.4 + i) * 0.5, 0)) * CFrame.Angles(t * 1.3 + i, t * 1.7, 0)
@@ -224,13 +265,14 @@ function M.start()
 		end
 		if slow > 0.2 then
 			slow = 0
-			arrow.Enabled = target ~= nil and (target - at).Magnitude > 16 and (target - at).Magnitude < 900
-			if target then
-				arrowPart.CFrame = CF(target)
-				arrowText.Text = math.floor((target - at).Magnitude / 3) .. " m"
+			local to = RaceView.target or target
+			arrow.Enabled = to ~= nil and (to - at).Magnitude > 16 and (to - at).Magnitude < 900
+			if to then
+				arrowPart.CFrame = CF(to)
+				arrowText.Text = math.floor((to - at).Magnitude / 3) .. " m"
 			end
 		end
-		if target then
+		if RaceView.target or target then
 			arrow.StudsOffsetWorldSpace = V3(0, 3 + math.abs(math.sin(t * 4)) * 1.6, 0)
 		end
 	end)

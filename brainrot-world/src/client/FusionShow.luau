@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local W = require(ReplicatedStorage.Config.WorldConfig)
 local CreatureConfig = require(ReplicatedStorage.Config.CreatureConfig)
+local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
 local Rig = require(ReplicatedStorage.Shared.Rig)
 local Audio = require(script.Parent.Audio)
 local Ui = require(script.Parent.Ui)
@@ -23,14 +24,20 @@ local function spark(parent, color: Color3, n: number, speed: number)
 	e:Emit(n)
 end
 
-local function play(who: string, a: string, b: string, out: string)
+-- "" stands for no finish
+local function real(skins, i: number): string?
+	local s = skins and skins[i]
+	return if MutationConfig.isSkin(s) then s else nil
+end
+
+local function play(who: string, a: string, b: string, out: string, skins)
 	local f = Instance.new("Folder")
 	f.Name = "FusionShow"
 	f.Parent = workspace
 	local at = W.LAB
 	local pods = { at * CFrame.new(W.POD_A) * TURN, at * CFrame.new(W.POD_B) * TURN }
 	local core = at * CFrame.new(0, 18, -8)
-	local rigs = { Rig.new(a, f, 1.25), Rig.new(b, f, 1.25) }
+	local rigs = { Rig.new(a, f, 1.25, MutationConfig.paint(skins[1])), Rig.new(b, f, 1.25, MutationConfig.paint(skins[2])) }
 	local result
 	local t = 0
 	local flash = Instance.new("Part")
@@ -61,13 +68,13 @@ local function play(who: string, a: string, b: string, out: string)
 					p:Destroy()
 				end
 			end
-			result = Rig.new(out, f, 1.9)
+			result = Rig.new(out, f, 1.9, MutationConfig.paint(MutationConfig.keep(skins[1], skins[2])))
 			result:act()
 			Audio.play("boom")
 			Audio.fanfare(8)
 			spark(flash, CreatureConfig.COLOR[CreatureConfig[out].Rarity], 60, 46)
 			local g = Ui.make("BillboardGui", { Name = "Result", Adornee = flash, AlwaysOnTop = true, Size = UDim2.fromOffset(420, 70), StudsOffsetWorldSpace = Vector3.new(0, 7, 0), MaxDistance = 260, LightInfluence = 0, Parent = f })
-			Ui.text({ Text = CreatureConfig[out].Name, FontFace = Ui.HEAD, TextSize = 40, TextColor3 = CreatureConfig.COLOR[CreatureConfig[out].Rarity], TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 42), Parent = g })
+			Ui.text({ Text = MutationConfig.title(CreatureConfig[out].Name, MutationConfig.keep(skins[1], skins[2])), FontFace = Ui.HEAD, TextSize = 40, TextColor3 = CreatureConfig.COLOR[CreatureConfig[out].Rarity], TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 42), Parent = g })
 			Ui.text({ Text = "made by " .. who, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 22), Parent = g, outline = true })
 		end
 		if result then
@@ -86,21 +93,21 @@ local function play(who: string, a: string, b: string, out: string)
 end
 
 function F.start()
-	ReplicatedStorage.Remotes.Notify.OnClientEvent:Connect(function(kind: string, _, who: string, a: string, b: string, out: string)
+	ReplicatedStorage.Remotes.Notify.OnClientEvent:Connect(function(kind: string, _, who: string, a: string, b: string, out: string, skins)
 		if kind ~= "Fusion" or #queue > 2 then
 			return
 		end
 		if (workspace.CurrentCamera.CFrame.Position - W.LAB.Position).Magnitude > 400 then
 			return
 		end
-		table.insert(queue, { who, a, b, out })
+		table.insert(queue, { who, a, b, out, { [1] = real(skins, 1), [2] = real(skins, 2) } })
 		if busy then
 			return
 		end
 		busy = true
 		while queue[1] do
 			local q = table.remove(queue, 1)
-			play(q[1], q[2], q[3], q[4])
+			play(q[1], q[2], q[3], q[4], q[5])
 		end
 		busy = false
 	end)

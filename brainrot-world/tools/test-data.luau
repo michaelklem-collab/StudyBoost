@@ -8,7 +8,7 @@ local EC = B.server.require("src/config/EconomyConfig")
 local KEY = "BrainrotWorld_v1/p_"
 
 -- the tables themselves -----------------------------------------------------------------------
-ok(#CC.LIST == 28 and #FC.LIST == 12, "28 creatures and 12 recipes")
+ok(#CC.LIST == 58 and #FC.LIST == 30, "58 creatures and 30 recipes")
 for _, r in FC.LIST do
 	local a, b, o = CC[r.InputCreatureA], CC[r.InputCreatureB], CC[r.OutputCreature]
 	ok(a and b and o and a ~= b, r.RecipeId .. " names real creatures")

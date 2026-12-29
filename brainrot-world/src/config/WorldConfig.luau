@@ -14,7 +14,8 @@ W.POD_A, W.POD_B, W.CORE = V3(-21, 2.4, 6), V3(21, 2.4, 6), V3(0, 4, -8)
 W.LAB_RANGE = 62 -- how close somebody has to be to use it
 W.LAB_STAND = CFrame.new(0, 4, 0) -- where the LAB button puts you
 
-W.PORTAL = CFrame.new(88, 1, 14) * CFrame.Angles(0, math.rad(-99), 0) -- its front looks at the plaza
+-- the portals; their fronts look at the plaza
+W.PORTALS = { Meadow = CFrame.new(88, 1, 14) * CFrame.Angles(0, math.rad(-99), 0), Candy = CFrame.new(-88, 1, 14) * CFrame.Angles(0, math.rad(99), 0) }
 W.PLOT, W.PLOT_RING = 84, 246
 W.PLOTS = {}
 for i = 1, W.MAX_PLAYERS do
@@ -30,23 +31,70 @@ end
 W.BANK = CFrame.new(0, 0, -33)
 W.GATE = CFrame.new(0, 3.5, -50) * CFrame.Angles(0, math.pi, 0) -- in front of the gate, looking in
 
--- Meme Meadows
-W.MEADOW = V3(2400, 0, 0)
-W.MEADOW_R = 250
-W.MEADOW_SPAWN = CFrame.new(2400, 4, 214)
-W.MEADOW_PORTAL = CFrame.new(2400, 0.5, 232)
--- hills are the tops of buried balls: x, z, radius, height over the ground
-W.HILLS = { { -120, -70, 150, 26 }, { 95, -125, 170, 34 }, { 140, 60, 130, 20 }, { -150, 95, 120, 18 }, { 5, -205, 110, 16 }, { -40, 60, 90, 9 } }
-W.POND = { 30, 20, 44 } -- x, z, radius
--- bouncy mushrooms (x, z, size) and the islands they reach (x, height, z, radius)
-W.BOUNCERS = { { -62, -8, 15 }, { 68, -52, 15 }, { 150, 128, 15 }, { -95, 160, 13 }, { -8, -120, 13 } }
-W.ISLANDS = { { -84, 58, -30, 21 }, { 92, 70, -66, 23 }, { 172, 60, 104, 19 } }
+W.ARENA = V3(0, 1, 92) -- where giants land: right in the fountain
+W.STAR_REACH = 16
+-- the i-th falling star of a Rainbow World: where it lands on the plaza
+function W.star(seed: number, i: number): Vector3
+	local a = (i * 2.399963 + seed) % (2 * math.pi)
+	local r = 44 + ((i * 0.618 + seed * 0.37) % 1) * 62
+	if math.sin(a) * r > 66 and math.abs(math.cos(a) * r) < 24 then -- not into the fountain
+		r = 52
+	end
+	return V3(math.cos(a) * r, 4, math.sin(a) * r)
+end
+-- the k-th walker of a Cosmic Parade after t seconds: a slow circle round the plaza
+function W.parade(k: number, t: number): (CFrame, number)
+	local a = t * 0.075 - k * 0.24
+	local p = V3(math.sin(a) * 84, 1, math.cos(a) * 84)
+	return CFrame.lookAt(p, p + V3(math.cos(a), 0, -math.sin(a))), t * 1.7 + k * 0.4
+end
 
--- height of the ground in the meadow at world x, z
+-- The dimensions. Numbers in a world are relative to its O.
+--   HILLS     tops of buried balls: x, z, radius, height over the ground
+--   POND      x, z, radius
+--   BOUNCERS  x, z, size; the first ones throw you onto ISLANDS (x, height, z, radius)
+--   PROPS     big things standing about: x, z, radius kept free round them
+W.WORLDS = {
+	Meadow = {
+		Name = "Meme Meadows", Level = 1, O = V3(2400, 0, 0),
+		HILLS = { { -120, -70, 150, 26 }, { 95, -125, 170, 34 }, { 140, 60, 130, 20 }, { -150, 95, 120, 18 }, { 5, -205, 110, 16 }, { -40, 60, 90, 9 } },
+		POND = { 30, 20, 44 },
+		BOUNCERS = { { -62, -8, 15 }, { 68, -52, 15 }, { 150, 128, 15 }, { -95, 160, 13 }, { -8, -120, 13 } },
+		ISLANDS = { { -84, 58, -30, 21 }, { 92, 70, -66, 23 }, { 172, 60, 104, 19 } },
+		PROPS = { pencil = { -60, 130, 36 }, sandwich = { -175, 20, 26 }, duck = { -94, -64, 28 }, spoon = { -32, -24, 34 }, rock1 = { 100, 175, 14 }, rock2 = { -200, -60, 16 }, rock3 = { 205, -30, 14 }, rock4 = { 40, -175, 14 }, fall = { 0, -236, 34 } },
+	},
+	Candy = {
+		Name = "Candy Catastrophe", Level = 5, O = V3(-2400, 0, 0),
+		HILLS = { { 120, -80, 150, 28 }, { -110, -110, 160, 32 }, { -150, 60, 130, 20 }, { 140, 100, 120, 16 }, { 0, -210, 110, 18 }, { 30, 90, 80, 7 } },
+		POND = { -30, 0, 46 },
+		BOUNCERS = { { 58, -20, 15 }, { -90, -52, 15 }, { -140, 120, 15 }, { 95, 165, 13 }, { 10, -125, 13 } },
+		ISLANDS = { { 82, 60, -46, 21 }, { -116, 70, -70, 23 }, { -164, 62, 98, 19 } },
+		PROPS = { house = { 130, 20, 34 }, cake = { -150, -165, 34 }, cone = { 60, 128, 22 }, donut = { -70, 90, 24 }, teapot = { 160, -130, 24 }, bridge = { -30, 0, 60 } },
+	},
+}
+for id, w in W.WORLDS do
+	w.Id = id
+	w.SPAWN = CFrame.new(w.O + V3(0, 4, 214))
+	w.RETURN = CFrame.new(w.O + V3(0, 0.5, 232))
+end
+W.WORLD_ORDER = { "Meadow", "Candy" }
+W.WORLD_R = 250
+W.MEADOW = W.WORLDS.Meadow.O
+
+function W.worldAt(p: Vector3)
+	for _, w in W.WORLDS do
+		if math.abs(p.X - w.O.X) < 700 then
+			return w
+		end
+	end
+	return nil
+end
+-- height of the ground in a dimension at world x, z
 function W.height(x: number, z: number): number
+	local w = if x > 0 then W.WORLDS.Meadow else W.WORLDS.Candy
 	local h = 0.5
-	for _, q in W.HILLS do
-		local dx, dz = x - W.MEADOW.X - q[1], z - W.MEADOW.Z - q[2]
+	for _, q in w.HILLS do
+		local dx, dz = x - w.O.X - q[1], z - w.O.Z - q[2]
 		local d2 = dx * dx + dz * dz
 		if d2 < q[3] * q[3] then
 			h = math.max(h, math.sqrt(q[3] * q[3] - d2) - (q[3] - q[4]))
@@ -54,19 +102,21 @@ function W.height(x: number, z: number): number
 	end
 	return h
 end
--- big things standing about: x, z, radius kept free round them
-W.PROPS = { pencil = { -60, 130, 36 }, sandwich = { -175, 20, 26 }, duck = { -94, -64, 28 }, spoon = { -32, -24, 34 }, rock1 = { 100, 175, 14 }, rock2 = { -200, -60, 16 }, rock3 = { 205, -30, 14 }, rock4 = { 40, -175, 14 } }
-local function clear(x: number, z: number, room: number): boolean -- free of water, mushrooms and the arrival place
-	if math.sqrt((x - W.POND[1]) ^ 2 + (z - W.POND[2]) ^ 2) < W.POND[3] + room then
+-- free of water, mushrooms, big things and the arrival place
+local function clear(w, x: number, z: number, room: number): boolean
+	local function near(q, r: number): boolean
+		return (x - q[1]) ^ 2 + (z - q[2]) ^ 2 < r * r
+	end
+	if near(w.POND, w.POND[3] + room) then
 		return false
 	end
-	for _, q in W.BOUNCERS do
-		if math.sqrt((x - q[1]) ^ 2 + (z - q[2]) ^ 2) < q[3] + room then
+	for _, q in w.BOUNCERS do
+		if near(q, q[3] + room) then
 			return false
 		end
 	end
-	for _, q in W.PROPS do
-		if math.sqrt((x - q[1]) ^ 2 + (z - q[2]) ^ 2) < q[3] + room / 2 then
+	for _, q in w.PROPS do
+		if near(q, q[3] + room / 2) then
 			return false
 		end
 	end
@@ -74,37 +124,77 @@ local function clear(x: number, z: number, room: number): boolean -- free of wat
 end
 W.clear = clear
 
+-- the race in every dimension: a start and gates all the way round. RACE.gates are points on the
+-- ground; the last one is the start again
+W.GATE_R = 11
+for _, w in W.WORLDS do
+	local side = if w.Id == "Meadow" then 1 else -1
+	local list = {}
+	local function add(x: number, z: number)
+		table.insert(list, V3(w.O.X + x, W.height(w.O.X + x, w.O.Z + z), w.O.Z + z))
+	end
+	add(side * 52, 186)
+	for i = 1, 9 do
+		local a = math.rad(i * 36) * side + math.rad(16) * side
+		for k = 0, 40 do -- the first free spot, starting in the middle of the band
+			local r = 160 + (i % 3 - 1) * 28 + (if k % 2 == 0 then k else -k) * 2
+			local x, z = math.sin(a) * r, math.cos(a) * r
+			if r < 225 and clear(w, x, z, 9) then
+				add(x, z)
+				break
+			end
+		end
+	end
+	table.insert(list, list[1])
+	w.RACE = { gates = list }
+	for i = 1, #list - 1 do
+		w.PROPS["gate" .. i] = { list[i].X - w.O.X, list[i].Z - w.O.Z, if i == 1 then 16 else 10 }
+	end
+end
+
 -- places spread evenly over a disc; the same on every machine
-local function spread(n: number, r: number, turn: number, room: number)
+local function spread(w, n: number, r: number, turn: number, room: number)
 	local out = {}
 	local i = 0
 	while #out < n do
 		i += 1
 		local d, a = r * math.sqrt((i * 0.754877) % 1), i * 2.399963 + turn
 		local x, z = math.cos(a) * d, math.sin(a) * d
-		if clear(x, z, room) then
-			table.insert(out, V3(W.MEADOW.X + x, W.height(W.MEADOW.X + x, W.MEADOW.Z + z), W.MEADOW.Z + z))
+		if clear(w, x, z, room) then
+			table.insert(out, V3(w.O.X + x, W.height(w.O.X + x, w.O.Z + z), w.O.Z + z))
 		end
 	end
 	return out
 end
-W.WILD = spread(20, 215, 0.4, 14)
-for _, q in W.ISLANDS do -- one lives on every floating island
-	table.insert(W.WILD, W.MEADOW + V3(q[1], q[2], q[3]))
-end
-W.ORBS = {}
-for i, p in spread(42, 228, 2.1, 3) do
-	table.insert(W.ORBS, { at = p + V3(0, 3, 0), kind = if i % 3 == 0 then "Spark" else "Goo" })
-end
-for _, q in W.ISLANDS do
-	for k = 0, 2 do
-		local a = k * 2.094
-		table.insert(W.ORBS, { at = W.MEADOW + V3(q[1] + math.cos(a) * q[4] * 0.7, q[2] + 3, q[3] + math.sin(a) * q[4] * 0.7), kind = if k == 0 then "Stardust" else "Spark" })
+W.WILD, W.WILD_WORLD, W.ORBS, W.PADS = {}, {}, {}, {}
+for _, id in W.WORLD_ORDER do
+	local w = W.WORLDS[id]
+	local O = w.O
+	for _, p in spread(w, 20, 215, 0.4, 14) do
+		table.insert(W.WILD, p)
+		table.insert(W.WILD_WORLD, id)
 	end
-end
-for _, q in { 1, 2, 3 } do -- and one on the top of each big hill
-	local h = W.HILLS[q]
-	table.insert(W.ORBS, { at = W.MEADOW + V3(h[1], h[4] + 3, h[2]), kind = "Stardust" })
+	for _, q in w.ISLANDS do -- one lives on every floating island
+		table.insert(W.WILD, O + V3(q[1], q[2], q[3]))
+		table.insert(W.WILD_WORLD, id)
+	end
+	for i, p in spread(w, 42, 228, 2.1, 3) do
+		table.insert(W.ORBS, { at = p + V3(0, 3, 0), kind = if i % 3 == 0 then "Spark" else "Goo" })
+	end
+	for _, q in w.ISLANDS do
+		for k = 0, 2 do
+			local a = k * 2.094
+			table.insert(W.ORBS, { at = O + V3(q[1] + math.cos(a) * q[4] * 0.7, q[2] + 3, q[3] + math.sin(a) * q[4] * 0.7), kind = if k == 0 then "Stardust" else "Spark" })
+		end
+	end
+	for k = 1, 3 do -- and one on the top of each big hill
+		local h = w.HILLS[k]
+		table.insert(W.ORBS, { at = O + V3(h[1], h[4] + 3, h[2]), kind = "Stardust" })
+	end
+	for i, q in w.BOUNCERS do
+		local to = w.ISLANDS[i]
+		table.insert(W.PADS, { x = O.X + q[1], z = O.Z + q[2], size = q[3], to = to and O + V3(to[1], to[2], to[3]) })
+	end
 end
 
 -- Where a wild creature is right now: it wanders round its home in little hops. Everybody

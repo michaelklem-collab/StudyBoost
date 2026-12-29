@@ -10,15 +10,18 @@ local Collection = require(script.Parent.UI.CollectionUI)
 local Encyclopedia = require(script.Parent.UI.EncyclopediaUI)
 local Fusion = require(script.Parent.UI.FusionUI)
 local Settings = require(script.Parent.UI.SettingsUI)
+local Rewards = require(script.Parent.UI.RewardsUI)
+local EventView = require(script.Parent.EventView)
+local RaceView = require(script.Parent.RaceView)
 local C = {}
 local function quiet()
 	local any = false
-	for _, w in { Collection.win, Encyclopedia.win, Settings.win } do
+	for _, w in { Collection.win, Encyclopedia.win, Settings.win, Rewards.win } do
 		any = any or w.isOpen
 	end
 	Hud.setQuiet(any or Fusion.isOpen(), Fusion.isOpen())
 end
-local windows = { Collection = Collection.win, Encyclopedia = Encyclopedia.win, Settings = Settings.win }
+local windows = { Collection = Collection.win, Encyclopedia = Encyclopedia.win, Settings = Settings.win, Rewards = Rewards.win }
 
 function C.closeAll(except: string?)
 	for name, w in windows do
@@ -71,7 +74,8 @@ function C.start()
 	Collection.fuse = C.fusion
 	World.openFusion = C.fusion
 	World.reveal, World.fade = Hud.reveal, Hud.fade
-	Fusion.extra = Hud.extra
+	Fusion.extra, RaceView.extra = Hud.extra, Hud.extra
+	Rewards.gain, EventView.gain, Rewards.reveal = Hud.gain, Hud.gain, Hud.reveal
 	Fusion.onOpen, Fusion.onClose = quiet, quiet
 	for _, w in windows do
 		local show = w.onOpen
@@ -83,7 +87,7 @@ function C.start()
 		end
 		w.onClose = quiet
 	end
-	for _, m in { World, Collection, Fusion, Settings } do
+	for _, m in { World, Collection, Fusion, Settings, Rewards, EventView, RaceView } do
 		m.note = Hud.note
 	end
 end

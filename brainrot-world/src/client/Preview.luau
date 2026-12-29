@@ -4,6 +4,7 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Rig = require(ReplicatedStorage.Shared.Rig)
+local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
 local Ui = require(script.Parent.Ui)
 local P = {}
 local moving = {} -- [view] = true
@@ -20,11 +21,11 @@ function P.new(props, opts)
 	cam.Parent = frame
 	frame.CurrentCamera = cam
 	local v: any = { frame = frame, id = nil, rig = nil, t = 0, sway = opts.sway or 14, yaw = opts.yaw or 24, alive = opts.alive, nextAct = 2 }
-	function v.set(id: string?, shadow: boolean?)
-		if v.id == id and v.shadow == shadow then
+	function v.set(id: string?, shadow: boolean?, skin: string?)
+		if v.id == id and v.shadow == shadow and v.skin == skin then
 			return
 		end
-		v.id, v.shadow = id, shadow
+		v.id, v.shadow, v.skin = id, shadow, skin
 		if v.model then
 			v.model:Destroy()
 			v.model, v.rig = nil, nil
@@ -35,10 +36,10 @@ function P.new(props, opts)
 		v.model = Instance.new("Model")
 		v.rig = Rig.new(id, v.model, 1, if shadow then function()
 			return DARK, "SmoothPlastic", 0
-		end else nil)
+		end else MutationConfig.paint(skin))
 		v.model.Parent = frame
 		local h = v.rig.height
-		local d = math.max(h, 5.6) * (opts.zoom or 1) / 1.2 * (if opts.alive then 3.05 else 2.7)
+		local d = math.max(h, 5.6, v.rig.recipe.wide * 1.7) * (opts.zoom or 1) / 1.2 * (if opts.alive then 3.05 else 2.7)
 		cam.CFrame = CFrame.lookAt(Vector3.new(0, h * 0.5 + d * 0.14, -d), Vector3.new(0, h * 0.48, 0))
 		v.rig:show(CFrame.Angles(0, math.rad(-v.yaw), 0), 0.6, 0)
 	end

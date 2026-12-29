@@ -55,7 +55,7 @@ end
 function S.bag()
 	local out = {}
 	for uid, c in if S.data then S.data.creatures else {} do
-		table.insert(out, { uid = uid, id = c.id, info = CreatureConfig[c.id], lock = c.lock == true, spot = S.spotOf(uid), n = tonumber(string.sub(uid, 2)) })
+		table.insert(out, { uid = uid, id = c.id, info = CreatureConfig[c.id], skin = c.skin, lock = c.lock == true, spot = S.spotOf(uid), n = tonumber(string.sub(uid, 2)) })
 	end
 	table.sort(out, function(a, b)
 		if a.id ~= b.id then

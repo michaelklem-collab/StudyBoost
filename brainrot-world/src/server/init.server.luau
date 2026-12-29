@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 require(script.World.Hub).build()
 require(script.World.Meadow).build()
+require(script.World.Candy).build()
 
 local function effect(class: string, props)
 	local e = Instance.new(class) :: any
@@ -12,16 +13,30 @@ local function effect(class: string, props)
 	end
 	e.Parent = Lighting
 end
-effect("Atmosphere", { Density = 0.22, Offset = 0.1, Color = Color3.fromRGB(206, 232, 255), Decay = Color3.fromRGB(150, 190, 255), Glare = 0, Haze = 1.1 })
-effect("BloomEffect", { Intensity = 0.35, Size = 18, Threshold = 1.6 })
-effect("ColorCorrectionEffect", { Saturation = 0.12, Contrast = 0.04 })
+-- how all this looks in the end is decided on the clients (Sky), hour by hour
+effect("Atmosphere", { Density = 0.24, Offset = 0.15, Color = Color3.fromRGB(206, 232, 255), Decay = Color3.fromRGB(150, 190, 255), Glare = 0.2, Haze = 1.2 })
+effect("BloomEffect", { Intensity = 0.5, Size = 22, Threshold = 1.5 })
+effect("ColorCorrectionEffect", { Saturation = 0.16, Contrast = 0.07 })
+effect("SunRaysEffect", { Intensity = 0.07, Spread = 0.7 })
+effect("DepthOfFieldEffect", { FarIntensity = 0.12, FocusDistance = 60, InFocusRadius = 150, NearIntensity = 0 })
+local t = workspace.Terrain
+t.WaterColor, t.WaterTransparency, t.WaterReflectance = Color3.fromRGB(40, 176, 236), 0.55, 0.35
+t.WaterWaveSize, t.WaterWaveSpeed = 0.22, 9
+local sky = t:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+sky.Cover, sky.Density, sky.Color = 0.52, 0.5, Color3.fromRGB(255, 255, 255)
+sky.Parent = t
 
 local Security = require(script.SecurityService)
 local Data = require(script.PlayerDataService)
-require(script.CreatureService).start()
+local Creatures = require(script.CreatureService)
+require(script.RewardService).start(Creatures.gained)
+Creatures.start()
 require(script.FusionService).start()
 require(script.ParkService).start()
 require(script.EconomyService).start()
+require(script.BuddyService).start()
+require(script.RaceService).start()
+require(script.EventService).start()
 
 -- the list in the corner of the screen
 local function board(player)

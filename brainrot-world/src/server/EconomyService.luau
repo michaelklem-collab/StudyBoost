@@ -9,6 +9,8 @@ local W = require(Config.WorldConfig)
 local Data = require(script.Parent.PlayerDataService)
 local Park = require(script.Parent.ParkService)
 local Security = require(script.Parent.SecurityService)
+local Quests = require(script.Parent.RewardService)
+local EventConfig = require(Config.EventConfig)
 local E = {}
 
 function E.limit(income: number): number
@@ -31,6 +33,7 @@ local function collect(player)
 		d.bank -= n
 		d.coins += n
 		d.stats.earned += n
+		Quests.bump(d, "collect")
 		return true, n
 	end)
 end
@@ -50,7 +53,7 @@ local function expand(player)
 	end)
 end
 
-local PREF = { music = true, sound = true }
+local PREF = { music = true, sound = true, nice = true }
 local function pref(player, name: string, on: boolean)
 	if not PREF[name] then
 		return false, "Bad request."
@@ -71,7 +74,8 @@ function E.start()
 			for _, player in Players:GetPlayers() do
 				local d = Data.data(player)
 				if d then
-					local income = Park.income(d)
+					local e = EventConfig.now()
+					local income = Park.income(d) * (if e and e.Id == "Parade" then 2 else 1)
 					Data.fill(player, income * dt, E.limit(income))
 					d = Data.data(player)
 					player:SetAttribute("Income", income)

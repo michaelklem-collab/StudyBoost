@@ -14,6 +14,8 @@ local Config = ReplicatedStorage.Config
 local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
 local FusionConfig = require(Config.FusionConfig)
+local MutationConfig = require(Config.MutationConfig)
+local RewardConfig = require(Config.RewardConfig)
 local P = {}
 
 local STORE, VERSION = "BrainrotWorld_v1", 1
@@ -55,8 +57,14 @@ local function fresh()
 		spots = {}, -- ["3"] = "c12"
 		bank = 0,
 		miles = 0, -- encyclopedia rewards received
-		stats = { caught = 0, fused = 0, orbs = 0, earned = 0 },
-		prefs = { music = true, sound = true },
+		buddy = "", -- "c12": the creature that walks behind its owner
+		shiny = {}, -- ["Cat_Gold"] = how many ever
+		race = {}, -- [world] = best time in milliseconds
+		quests = {}, -- three of {id, n}
+		daily = { day = 0, streak = 0 }, -- the last day a gift was taken, days since 1970
+		gifts = { day = 0, secs = 0, got = 0 }, -- today: seconds played, gifts taken
+		stats = { caught = 0, fused = 0, orbs = 0, earned = 0, quests = 0, races = 0, bonks = 0, stars = 0 },
+		prefs = { music = true, sound = true, nice = true },
 	}
 end
 P.fresh = fresh
@@ -78,10 +86,7 @@ local MIGRATE = {}
 -- whatever is in the store becomes a complete, sane document
 local function clean(raw)
 	local d = fresh()
-	if type(raw) ~= "table" then
-		return d
-	end
-	raw = deep(raw)
+	raw = if type(raw) == "table" then deep(raw) else {}
 	while MIGRATE[raw.v or 1] do
 		raw = MIGRATE[raw.v or 1](raw)
 	end
@@ -96,7 +101,7 @@ local function clean(raw)
 	for uid, c in tab("creatures") do
 		local n = type(uid) == "string" and tonumber(string.match(uid, "^c(%d+)$"))
 		if n and type(c) == "table" and CreatureConfig[c.id] and CreatureConfig[c.id].Id then
-			d.creatures[uid] = { id = c.id, stage = int(c.stage, 1, 3), skin = if type(c.skin) == "string" then c.skin else nil, lock = if c.lock == true then true else nil }
+			d.creatures[uid] = { id = c.id, stage = int(c.stage, 1, 3), skin = if MutationConfig.isSkin(c.skin) then c.skin else nil, lock = if c.lock == true then true else nil }
 			d.serial = math.max(d.serial, n)
 		end
 	end
@@ -121,6 +126,31 @@ local function clean(raw)
 	end
 	d.bank = math.max(0, if type(raw.bank) == "number" and raw.bank == raw.bank then math.min(raw.bank, 1e12) else 0)
 	d.miles = int(raw.miles, 0, #EconomyConfig.MILESTONES)
+	d.buddy = if type(raw.buddy) == "string" and d.creatures[raw.buddy] then raw.buddy else ""
+	for k, n in tab("shiny") do
+		local id, skin = string.match(tostring(k), "^(%w+)_(%w+)$")
+		if id and CreatureConfig[id] and CreatureConfig[id].Id and MutationConfig.isSkin(skin) then
+			d.shiny[k] = int(n, 1)
+		end
+	end
+	for _, w in { "Meadow", "Candy" } do
+		local ms = tab("race")[w]
+		if type(ms) == "number" and ms > 1000 then
+			d.race[w] = int(ms)
+		end
+	end
+	for _, q in tab("quests") do
+		if type(q) == "table" and RewardConfig.QUEST[q.id] and #d.quests < 3 then
+			table.insert(d.quests, { id = q.id, n = int(q.n, 0, RewardConfig.QUEST[q.id].Need) })
+		end
+	end
+	for i, id in RewardConfig.START do
+		if #d.quests < i then
+			table.insert(d.quests, { id = id, n = 0 })
+		end
+	end
+	d.daily = { day = int(tab("daily").day), streak = int(tab("daily").streak) }
+	d.gifts = { day = int(tab("gifts").day), secs = int(tab("gifts").secs), got = int(tab("gifts").got, 0, #RewardConfig.GIFTS) }
 	for k in d.stats do
 		d.stats[k] = int(tab("stats")[k])
 	end
@@ -153,6 +183,9 @@ local function wrong(d, before): string?
 	end
 	if n > EconomyConfig.BAG then
 		return "too many creatures"
+	end
+	if d.buddy ~= "" and not d.creatures[d.buddy] then
+		return "buddy"
 	end
 	local used = {}
 	for i, uid in d.spots do
@@ -213,15 +246,22 @@ function P.transact(player, nonce: string?, change): (boolean, any)
 end
 
 -- helpers for use inside a transaction
-function P.give(d, id: string): string -- a new creature with a number nobody ever had
+function P.give(d, id: string, skin: string?): string -- a new creature with a number nobody ever had
 	d.serial += 1
 	local uid = "c" .. d.serial
-	d.creatures[uid] = { id = id, stage = 1 }
+	d.creatures[uid] = { id = id, stage = 1, skin = skin }
 	d.seen[id] = (d.seen[id] or 0) + 1
+	if skin then
+		local k = id .. "_" .. skin
+		d.shiny[k] = (d.shiny[k] or 0) + 1
+	end
 	return uid
 end
 function P.take(d, uid: string) -- out of the bag and out of the park
 	d.creatures[uid] = nil
+	if d.buddy == uid then
+		d.buddy = ""
+	end
 	for i, u in d.spots do
 		if u == uid then
 			d.spots[i] = nil
@@ -264,7 +304,7 @@ function P.push(player)
 	-- the bigger lists only when something in them has changed
 	if s.shown ~= d then
 		s.shown = d
-		ReplicatedStorage.Remotes.Sync:FireClient(player, { creatures = d.creatures, seen = d.seen, recipes = d.recipes, slots = d.slots, spots = d.spots, miles = d.miles, stats = d.stats, prefs = d.prefs, temp = s.temp })
+		ReplicatedStorage.Remotes.Sync:FireClient(player, { creatures = d.creatures, seen = d.seen, recipes = d.recipes, slots = d.slots, spots = d.spots, miles = d.miles, stats = d.stats, prefs = d.prefs, buddy = d.buddy, shiny = d.shiny, race = d.race, quests = d.quests, daily = d.daily, giftsGot = d.gifts.got, temp = s.temp })
 	end
 end
 function P.data(player)
@@ -278,6 +318,23 @@ function P.fill(player, amount: number, limit: number)
 		s.data.bank = math.min(limit, s.data.bank + amount)
 		s.dirty = true
 	end
+end
+
+-- seconds played today, counted the same way
+function P.played(player, seconds: number, today: number): number
+	local s = live[player]
+	if not (s and s.ready and not s.busy) then
+		return 0
+	end
+	local g = s.data.gifts
+	if today > g.day then
+		g.day, g.secs, g.got = today, 0, 0
+		s.shown = nil
+		P.push(player)
+	end
+	g.secs += seconds
+	s.dirty = true
+	return g.secs
 end
 
 -- loading and saving ------------------------------------------------------------------------------------
@@ -330,7 +387,7 @@ local function load(player, s)
 		return
 	end
 	if not s.data then -- play on, but never write over what could not be read
-		s.data, s.temp = fresh(), true
+		s.data, s.temp = clean(nil), true
 		warn("no saved data for " .. player.Name .. "; this visit is not saved")
 	end
 	s.ready = true

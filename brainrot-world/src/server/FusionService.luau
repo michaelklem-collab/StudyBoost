@@ -8,9 +8,12 @@ local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
 local FusionConfig = require(Config.FusionConfig)
 local WorldConfig = require(Config.WorldConfig)
+local MutationConfig = require(Config.MutationConfig)
+local EventConfig = require(Config.EventConfig)
 local Creatures = require(script.Parent.CreatureService)
 local Data = require(script.Parent.PlayerDataService)
 local Security = require(script.Parent.SecurityService)
+local Quests = require(script.Parent.RewardService)
 local F = {}
 
 -- what stops this fusion, or nil. d is the player's document
@@ -40,8 +43,9 @@ function F.check(d, a: string, b: string, recipeId: string)
 			return nil, string.format("You need %d more %s.", n - (d.mats[m] or 0), EconomyConfig.MATERIAL[m].Name)
 		end
 	end
-	if d.coins < r.CoinCost then
-		return nil, string.format("You need %d more Meme Coins.", r.CoinCost - d.coins)
+	local cost = EventConfig.cost(r)
+	if d.coins < cost then
+		return nil, string.format("You need %d more Meme Coins.", cost - d.coins)
 	end
 	return r, nil
 end
@@ -51,29 +55,36 @@ local function fuse(player, a: string, b: string, recipeId: string, nonce: strin
 		return false, "Come closer to the fusion machine."
 	end
 	local fresh = false
+	local skins
 	local ok, res = Data.transact(player, nonce, function(d)
 		local r, why = F.check(d, a, b, recipeId)
 		if not r then
 			return false, why
 		end
 		fresh = true
+		skins = { [1] = d.creatures[a].skin or "", [2] = d.creatures[b].skin or "" }
+		local skin = MutationConfig.keep(d.creatures[a].skin, d.creatures[b].skin)
 		Data.take(d, a)
 		Data.take(d, b)
-		d.coins -= r.CoinCost
+		d.coins -= EventConfig.cost(r)
 		for m, n in r.RequiredMaterials do
 			d.mats[m] -= n
 		end
-		local uid = Data.give(d, r.OutputCreature)
+		local uid = Data.give(d, r.OutputCreature, skin)
 		d.recipes[r.RecipeId] = (d.recipes[r.RecipeId] or 0) + 1
 		d.stats.fused += 1
-		local out = Creatures.gained(d, r.OutputCreature, EconomyConfig.FUSE_XP[CreatureConfig[r.OutputCreature].Rarity])
+		local out = Creatures.gained(d, r.OutputCreature, EconomyConfig.FUSE_XP[CreatureConfig[r.OutputCreature].Rarity], skin)
+		Quests.bump(d, "fuse")
+		if out.new then
+			Quests.bump(d, "discover")
+		end
 		out.uid, out.recipe = uid, r.RecipeId
 		return true, out
 	end)
 	if ok and fresh then
 		Data.saveSoon(player)
 		local r = FusionConfig[recipeId]
-		ReplicatedStorage.Remotes.Notify:FireAllClients("Fusion", player.UserId, player.DisplayName, r.InputCreatureA, r.InputCreatureB, r.OutputCreature)
+		ReplicatedStorage.Remotes.Notify:FireAllClients("Fusion", player.UserId, player.DisplayName, r.InputCreatureA, r.InputCreatureB, r.OutputCreature, skins)
 	end
 	return ok, res
 end

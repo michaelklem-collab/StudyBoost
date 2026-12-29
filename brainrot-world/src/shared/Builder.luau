@@ -17,21 +17,23 @@ function B:at(group: string, x: number?, y: number?, z: number?)
 	end
 	return self
 end
--- o: r = {rx, ry, rz} in degrees, m = material, t = transparency, two = also mirrored to -x
+-- o: r = {rx, ry, rz} in degrees, spin = degrees round the upright axis before that, m = material,
+-- t = transparency, two = also mirrored to -x, keep = part of the face: shiny skins leave it alone
 local function put(self, kind, size, x, y, z, color, o, group)
 	o = o or {}
 	local r = o.r or { 0, 0, 0 }
 	table.insert(self.parts, {
 		kind = kind,
 		size = size,
-		cf = CF(x, y, z) * CFrame.Angles(rad(r[1]), rad(r[2]), rad(r[3])) * (o.after or CFrame.identity),
+		cf = CF(x, y, z) * CFrame.Angles(0, rad(o.spin or 0), 0) * CFrame.Angles(rad(r[1]), rad(r[2]), rad(r[3])) * (o.after or CFrame.identity),
 		color = color,
 		material = o.m or "SmoothPlastic",
 		t = o.t or 0,
 		group = group or self.group,
+		keep = o.keep or self.face or nil,
 	})
 	if o.two then
-		put(self, kind, size, -x, y, z, color, { r = { r[1], -r[2], -r[3] }, m = o.m, t = o.t, after = o.after }, group)
+		put(self, kind, size, -x, y, z, color, { r = { r[1], -r[2], -r[3] }, m = o.m, t = o.t, after = o.after, keep = o.keep }, group)
 	end
 	return self
 end
@@ -75,27 +77,32 @@ function B:eyes(gap, y, z, s, o)
 	if o.look then
 		lx, ly = o.look[1] * s, o.look[2] * s
 	end
+	self.face = true
+	local iris = o.iris or Color3.fromRGB(104, 74, 150)
 	for _, k in { 1, -1 } do
+		local x = k * gap - k * s * 0.05 + lx
+		self:ball(s * 1.13, s * 1.28, s * 0.5, k * gap, y + s * 0.02, z + s * 0.045, INK) -- the dark rim
 		self:ball(s, s * 1.15, s * 0.55, k * gap, y, z, o.white or WHITE, { m = o.m })
-		if o.iris then
-			self:ball(s * 0.74, s * 0.8, s * 0.4, k * gap - k * s * 0.06 + lx, y + ly, z - s * 0.12, o.iris)
-		end
-		self:ball(s * 0.52, s * 0.6, s * 0.36, k * gap - k * s * 0.06 + lx, y + ly, z - s * 0.17, INK)
-		self:ball(s * 0.2, s * 0.22, s * 0.14, k * gap + s * 0.08 + lx, y + s * 0.18 + ly, z - s * 0.32, WHITE, { m = "Neon" })
+		self:ball(s * 0.8, s * 0.92, s * 0.4, x, y + ly, z - s * 0.115, iris:Lerp(INK, 0.25))
+		self:ball(s * 0.62, s * 0.46, s * 0.36, x, y - s * 0.17 + ly, z - s * 0.15, iris:Lerp(WHITE, 0.35)) -- light from below
+		self:ball(s * 0.5, s * 0.6, s * 0.34, x, y + s * 0.05 + ly, z - s * 0.18, INK)
+		self:ball(s * 0.27, s * 0.3, s * 0.14, x + s * 0.13, y + s * 0.24 + ly, z - s * 0.32, WHITE, { m = "Neon" })
+		self:ball(s * 0.13, s * 0.14, s * 0.12, x - s * 0.13, y - s * 0.17 + ly, z - s * 0.33, WHITE, { m = "Neon" })
 		if o.lid then
 			self:ball(s * 1.12, s * 0.62, s * 0.66, k * gap, y + s * 0.36, z - s * 0.03, o.lid, { r = { 0, 0, k * (o.tilt or 0) } })
 		end
 	end
+	self.face = nil
 	return self
 end
 function B:smile(y, z, w, o) -- an open mouth with a tongue
 	o = o or {}
-	self:ball(w, w * (o.open or 0.55), w * 0.3, 0, y, z, Color3.fromRGB(96, 26, 44))
-	self:ball(w * 0.6, w * 0.26, w * 0.24, 0, y - w * 0.12, z - w * 0.06, Color3.fromRGB(255, 122, 140))
+	self:ball(w, w * (o.open or 0.55), w * 0.3, 0, y, z, Color3.fromRGB(96, 26, 44), { keep = true })
+	self:ball(w * 0.6, w * 0.26, w * 0.24, 0, y - w * 0.12, z - w * 0.06, Color3.fromRGB(255, 122, 140), { keep = true })
 	return self
 end
 function B:cheeks(gap, y, z, s, color)
-	return self:ball(s, s * 0.6, s * 0.3, gap, y, z, color or Color3.fromRGB(255, 140, 160), { two = true })
+	return self:ball(s, s * 0.6, s * 0.3, gap, y, z, color or Color3.fromRGB(255, 140, 160), { two = true, keep = true })
 end
 function B:feet(gap, z, w, l, color, o) -- two stubby feet that stay on the ground
 	for _, k in { { "footR", 1 }, { "footL", -1 } } do
@@ -105,9 +112,23 @@ function B:feet(gap, z, w, l, color, o) -- two stubby feet that stay on the grou
 	return self:at("body")
 end
 
+-- Soft shading that is part of the shape: every big round piece gets a lighter cap and a darker
+-- underside. It looks the same in the world, in the shade and in the preview windows.
+function B:shade()
+	for _, q in table.clone(self.parts) do
+		local s = q.size
+		if q.kind == "ball" and not q.keep and q.t < 0.2 and q.material == "SmoothPlastic" and math.min(s.X, s.Y, s.Z) >= 1.5 then
+			for _, k in { { 0.075, 0.9, WHITE, 0.2 }, { -0.07, 0.915, Color3.fromRGB(70, 40, 130), 0.2 } } do
+				table.insert(self.parts, { kind = "ball", size = Vector3.new(s.X * k[2], s.Y * k[2], s.Z * k[2]), cf = CF(0, s.Y * k[1], 0) * q.cf, color = q.color:Lerp(k[3], k[4]), material = q.material, t = q.t, group = q.group, soft = true })
+			end
+		end
+	end
+	return self
+end
+
 -- into the world --------------------------------------------------------------------------------
 local SHAPE = { box = Enum.PartType.Block, ball = Enum.PartType.Block, tube = Enum.PartType.Cylinder }
--- one Roblox part per piece. skin(piece) -> color, material, transparency lets a caller repaint
+-- one Roblox part per piece. skin(piece, recipe) -> color, material, transparency, shine repaints it
 function B.parts(recipe, parent, scale: number, skin)
 	local out = table.create(#recipe.parts)
 	for i, q in recipe.parts do
@@ -116,12 +137,13 @@ function B.parts(recipe, parent, scale: number, skin)
 			p.Shape = SHAPE[q.kind]
 		end
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
-		p.CastShadow = q.t < 0.3 and q.size.Magnitude > 1.2
+		p.CastShadow = q.t < 0.3 and not q.soft and q.size.Magnitude > 1.2
 		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-		local color, material, t = q.color, q.material, q.t
+		local color, material, t, shine = q.color, q.material, q.t, nil
 		if skin then
-			color, material, t = skin(q)
+			color, material, t, shine = skin(q, recipe)
 		end
+		p.Reflectance = shine or 0
 		p.Size, p.Color, p.Material, p.Transparency = q.size * scale, color, Enum.Material[material], t
 		if q.kind == "ball" then
 			local m = Instance.new("SpecialMesh")

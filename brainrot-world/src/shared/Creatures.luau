@@ -457,6 +457,10 @@ C.Pengutron = {
 	special = { time = 1.7, body = { move = { 0, 2.6, 0 } }, prop = { turn = { 0, 1440, 0 } }, armL = { turn = { 0, 0, -90 } }, armR = { turn = { 0, 0, 90 } }, wheel = { turn = { 720, 0, 0 } } }, -- takes off at last
 }
 
+for id, c in require(script.Parent.CandyCreatures) do
+	C[id] = c
+end
+
 -- built once, then shared by everything that shows the creature
 local cache = {}
 function C.recipe(id: string)
@@ -464,14 +468,65 @@ function C.recipe(id: string)
 	if not r then
 		local b = B.new()
 		C[id].make(b)
-		local top = 0
+		b:shade()
+		local top, wide = 0, 0
 		for _, q in b.parts do
 			top = math.max(top, q.cf.Position.Y + q.size.Y / 2)
+			wide = math.max(wide, math.abs(q.cf.Position.X) + math.min(q.size.X, q.size.Y) / 2)
 		end
-		r = { parts = b.parts, pivots = b.pivots, idle = C[id].idle, special = C[id].special, height = top }
+		r = { parts = b.parts, pivots = b.pivots, idle = C[id].idle, special = C[id].special, height = top, wide = wide }
 		cache[id] = r
 	end
 	return r
 end
 
+-- Where somebody can sit on it (in its own size): on the back if there is one, or else on the
+-- head. Worked out from the parts, so every new creature can be ridden too.
+local seats = {}
+local function top(q, x: number, z: number): number?
+	local r, h = q.cf.Rotation:Inverse(), q.size / 2
+	local o, d = r * (Vector3.new(x, 0, z) - q.cf.Position), r * Vector3.yAxis
+	if q.kind == "ball" then
+		local a, b = o / h, d / h
+		local aa, ab, bb = b:Dot(b), a:Dot(b), a:Dot(a) - 1
+		local k = ab * ab - aa * bb
+		return if k >= 0 then (math.sqrt(k) - ab) / aa else nil
+	end
+	local near, far = -math.huge, math.huge
+	for _, n in { "X", "Y", "Z" } do
+		if math.abs(d[n]) < 1e-5 then
+			if math.abs(o[n]) > h[n] then
+				return nil
+			end
+		else
+			local a, b = (-h[n] - o[n]) / d[n], (h[n] - o[n]) / d[n]
+			near, far = math.max(near, math.min(a, b)), math.min(far, math.max(a, b))
+		end
+	end
+	return if far >= near then far else nil
+end
+function C.seat(id: string): Vector3
+	if not seats[id] then
+		local recipe = C.recipe(id)
+		local best, cost
+		for z = -0.5, 2.6, 0.25 do
+			local y, held = 0, 0
+			for _, e in { { 0, 0 }, { 0.45, 0 }, { -0.45, 0 }, { 0, 0.4 }, { 0, -0.4 } } do
+				local high = 0
+				for _, q in recipe.parts do
+					if (q.t or 0) < 0.8 and q.size.X * q.size.Y * q.size.Z > 0.12 then
+						high = math.max(high, top(q, e[1], z + e[2]) or 0)
+					end
+				end
+				y = math.max(y, high)
+				held += if high > recipe.height * 0.3 then 1 else 0
+			end
+			if held == 5 and (not best or y + math.abs(z) * 0.3 < cost) then
+				best, cost = Vector3.new(0, y, z), y + math.abs(z) * 0.3
+			end
+		end
+		seats[id] = best or Vector3.new(0, recipe.height, 0)
+	end
+	return seats[id]
+end
 return C
