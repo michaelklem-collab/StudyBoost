@@ -178,6 +178,9 @@ end
 
 -- hide or show every part of a node family (first-person hides the pilot's own body)
 function V:hide(name: string, on: boolean)
+	if not on and self.lost and self.lost[name] then
+		return -- it has come off
+	end
 	if self.hidden[name] == on then
 		return
 	end
@@ -278,6 +281,9 @@ function V:trackLinks(on: boolean)
 				local p = linkBase:Clone()
 				p.Size = Vector3.new(tr.w * S, tr.th * 2.1 * S, tr.L / tr.count * 0.72)
 				p.Parent = self.holder
+				if self.lost and self.lost["track" .. side] then
+					p.Transparency = 1
+				end
 				table.insert(self.links, p)
 			end
 		end
@@ -314,6 +320,7 @@ function V:frame(dt: number, cam: Vector3, look: Vector3)
 	local speed = vel.Magnitude
 	self.dist = (cam - self.pos).Magnitude
 	self.dead = self.model:GetAttribute("Dead") == true
+	self.down = self.dead or self.model:GetAttribute("Doomed") == true
 	local flags = pose.flags or 0
 	-- smoothing towards the last network pose
 	local k = if self.own then 1 else min(1, dt * 12)
@@ -535,25 +542,117 @@ function V:shed(side: number?, vel: Vector3?): string?
 	return p.name
 end
 
+-- Breaks off a whole section: the named nodes and everything mounted on them, in one piece.
+function V:snap(names: { string }, push: Vector3)
+	if not self.items or not self.program or not self.world then
+		return
+	end
+	self.lost = self.lost or {}
+	local gone, first = {}, nil
+	for i, p in self.program do
+		if table.find(names, p.name) or (p.parent > 0 and gone[p.parent]) then
+			gone[i] = true
+			first = first or i
+		end
+	end
+	if not first then
+		return
+	end
+	local out = {}
+	local far = self.dist and self.dist > 1500
+	for _, it in self.items do
+		if gone[it.node] and it.part.Parent and not self.lost[it.name] and it.mat ~= "rotorDisc" and not far then
+			local c = it.part:Clone()
+			c.CFrame = self.world[it.node] * it.offset
+			table.insert(out, c)
+		end
+	end
+	-- the biggest piece carries the rest
+	table.sort(out, function(p, q)
+		return p.Size.Magnitude > q.Size.Magnitude
+	end)
+	local cf = if out[1] then out[1].CFrame else self.world[first]
+	if #out > 0 then
+		Fx.piece(out, cf, self.vel * 0.86 + push, 12)
+	end
+	for i in gone do
+		self.lost[self.program[i].name] = true
+		self:hide(self.program[i].name, true)
+	end
+	self.wounds = self.wounds or {}
+	table.insert(self.wounds, self.cf:PointToObjectSpace(self.world[first].Position))
+end
+
+-- which nodes make up a section
+function V:section(m: string): { string }
+	local d, out = self.d, {}
+	local side = string.sub(m, -1)
+	if m == "wingL" or m == "wingR" then
+		table.insert(out, m)
+		local w = self.template.index[m]
+		local root = w and abs(self.template.nodes[w].pivot.X) or 0
+		for _, p in self.program do -- stores hang below the wing without being mounted on it
+			if p.base == "store" and p.side == (if side == "R" then 1 else -1) then
+				local x = 0
+				for _, q in p.n.parts do
+					x = max(x, abs((q.offset.Position + p.n.pivot).X))
+				end
+				if x > root then
+					table.insert(out, p.name)
+				end
+			end
+		end
+	elseif m == "tail" then
+		for _, p in self.program do
+			if p.base == "fin" or p.base == "stab" or p.base == "rudder" or p.name == "boom" or string.match(p.name, "^tailRotor") then
+				table.insert(out, p.name)
+			end
+		end
+	elseif m == "rotor" then
+		out = { "rotor", "rotorDisc", "rotor2", "rotor2Disc" }
+	elseif d.tracked then
+		out = { "track" .. side, "cleats" .. side }
+	end
+	return out
+end
+
 -- keeps the missing parts in step with the state of the modules
 local MODS = { { "wingL", -1 }, { "wingR", 1 }, { "tail", nil }, { "trackL", -1 }, { "trackR", 1 }, { "rotor", nil } }
 function V:tear()
+	self.torn = self.torn or {}
 	for _, m in MODS do
-		local v = self.model:GetAttribute(m[1]) or 1
-		self.torn = self.torn or {}
-		if v < 0.12 and not self.torn[m[1]] then
-			self.torn[m[1]] = true
-			self:shed(m[2])
-			if self.d.class == "jet" then
-				self:shed(m[2])
-			end
-		elseif v > 0.6 and self.torn[m[1]] then
-			self.torn[m[1]] = nil
-			if self.lost then
-				for name in self.lost do
-					self:hide(name, false)
+		local name, side = m[1], m[2]
+		local v = self.model:GetAttribute(name) or 1
+		local stage = if v <= 0.02 then 2 elseif v < 0.5 then 1 else 0
+		local old = self.torn[name] or 0
+		if stage > old then
+			self.torn[name] = stage
+			if stage == 2 and (self.d.air or self.d.tracked) then
+				local out = if side then self.cf.RightVector * side else self.cf.UpVector
+				local up = self.cf.UpVector
+				self:snap(self:section(name), if self.d.air then out * (14 + math.random() * 12) + up * (8 + math.random() * 14) else out * 5 + up * 3)
+				if name == "trackL" or name == "trackR" then
+					self.wounds = nil
+					for i, l in self.links do
+						if (i > #self.links / 2) == (name == "trackR") then
+							l.Transparency = 1
+						end
+					end
+				else
+					Fx.burst("metal", self.cf, 1.6, 2)
 				end
-				table.clear(self.lost)
+			else
+				self:shed(side)
+			end
+		elseif v > 0.6 and old > 0 then
+			self.torn[name] = nil
+			if self.lost then
+				local lost = self.lost
+				self.lost, self.wounds = {}, nil
+				for n in lost do
+					self:hide(n, false)
+				end
+				self:trackLinks(false)
 			end
 		end
 	end
@@ -579,10 +678,6 @@ function V:scorch()
 				p.Color = p.Color:Lerp(Color3.fromRGB(26, 23, 21), 0.85)
 			end)
 		end
-	end
-	-- blow the turret off
-	if self.d.class ~= "car" and not self.d.boat and self.d.turret and math.random() < 0.55 then
-		self.popped = os.clock()
 	end
 end
 

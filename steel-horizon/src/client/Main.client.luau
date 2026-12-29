@@ -105,13 +105,37 @@ end
 function on.Felled(ids)
 	Scenery.felled(ids)
 end
-function on.Destroyed(id, pos, class)
+-- the vehicle is lost but still falling or rolling, crew aboard
+function on.Down(id, pos)
 	local v = View.byId(id)
-	Fx.explosion(pos, if class == "car" then 16 elseif class == "jet" or class == "heli" then 24 else 26, "vehicle")
-	Audio.explosion(pos, 26)
+	Fx.explosion(pos, 9, "vehicle")
+	Audio.explosion(pos, 12)
 	if v then
-		for _ = 1, math.random(1, 3) do
+		v:shed()
+		if v.own then
+			Fx.shake(nil, 0.9)
+		end
+	end
+end
+function on.Destroyed(id, pos, class, how)
+	local v = View.byId(id)
+	local quiet = how == "Crew" or how == "Sunk" -- knocked out, not blown up
+	if quiet then
+		Fx.burst("metal", CFrame.new(pos), 1.4, 1)
+	else
+		Fx.explosion(pos, if class == "car" then 16 elseif class == "jet" or class == "heli" then 24 elseif how == "Ammunition" then 34 else 24, "vehicle")
+		Audio.explosion(pos, if how == "Ammunition" then 34 else 26)
+	end
+	if v then
+		v.how, v.sunk = how, how == "Sunk"
+		for _ = 1, if quiet then 0 else math.random(2, 4) do
 			v:shed()
+		end
+		if how == "Breakup" and class == "jet" then
+			v:snap(v:section(if math.random() < 0.5 then "wingL" else "wingR"), v.cf.UpVector * 20)
+			v:snap(v:section("tail"), v.cf.LookVector * -20)
+		elseif how == "Ammunition" and v.d.turret and class ~= "car" and not v.d.boat then
+			v.popped = os.clock() -- the turret goes up like a cork
 		end
 		v:scorch()
 	end
@@ -240,9 +264,10 @@ end)
 Net.Pose.OnClientEvent:Connect(View.readPoses)
 Net.Missiles.OnClientEvent:Connect(Fx.missileSnapshot)
 
+on.Broken, on.Crit = Hud.broken, Hud.crit
 for _, name in { "Exit", "Seat" } do
 	Controls.on(name, function(down)
-		if down and Controls.enabled and Pilot.view and not Pilot.view.dead then
+		if down and Controls.enabled and Pilot.view and (name == "Exit" or not Pilot.view.dead) then
 			Net.Action:FireServer(name)
 		end
 	end)
@@ -276,7 +301,8 @@ local function frame(dt: number)
 			end
 		end
 	elseif Pilot.view then
-		lostAt, lostPos, lostYaw = os.clock(), Pilot.view.pos, 0
+		-- after riding a vehicle to its end only a short pause is needed
+		lostAt, lostPos, lostYaw = os.clock() - 2.8, Pilot.view.pos, 0
 		Pilot.stop()
 	end
 	local mode

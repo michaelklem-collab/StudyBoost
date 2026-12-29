@@ -10,6 +10,7 @@ local Kits = require(Shared.Defs.Kits)
 local Net = require(Shared.Net)
 local Vehicles = require(script.Parent.VehicleService)
 local Destruction = require(script.Parent.Destruction)
+local Damage = require(script.Parent.Damage)
 local Builder = require(script.Parent.MapBuilder)
 local W = {}
 
@@ -88,7 +89,7 @@ local function resolve(p, hit, vel)
 		local fall = if w.kind == "gun" and w.pen < 200 then math.clamp(1.15 - range / (w.range * 1.6), 0.55, 1) else 1
 		local dealt, note = Vehicles.damage(rec, w.dmg * fall, { pos = hit.Position, dir = dir, pen = w.pen * fall, killer = p.killer, weapon = w.name })
 		if p.killer.player then
-			Net.Event:FireClient(p.killer.player, "Hit", dealt or 0, note, rec.dead)
+			Net.Event:FireClient(p.killer.player, "Hit", dealt or 0, note, rec.dead or rec.down)
 		end
 		table.insert(impacts, { hit.Position, hit.Normal, if note then "ricochet" else "metal", w.size or 0.3 })
 	else
@@ -160,7 +161,7 @@ function W.sees(rec, w, target): boolean
 	return W.seesFrom(rec.root.CFrame, w, target)
 end
 function W.seesFrom(cf: CFrame, w, target): boolean
-	if not target or target.dead or not target.root.Parent then
+	if not target or target.dead or target.down or not target.root.Parent then
 		return false
 	end
 	local to = target.root.Position - cf.Position
@@ -230,7 +231,7 @@ function W.request(rec, player, slot, origin, dir, targetId, point)
 	dir = dir.Unit
 	local now = os.clock()
 	local gap = 60 / w.rpm
-	if rec.ammo[slot] <= 0 or now < rec.cool[slot] - gap * 0.4 then
+	if rec.ammo[slot] <= 0 or now < rec.cool[slot] - gap * 0.4 or not Damage.canFire(rec, w) then
 		return
 	end
 	rec.cool[slot] = math.max(now, rec.cool[slot]) + gap -- token style: tolerates jitter, not speed-up
@@ -415,7 +416,7 @@ local function stepMissiles(dt)
 			if rec then
 				local dealt = Vehicles.damage(rec, w.dmg, { pos = hit.Position, dir = m.dir, pen = w.pen, killer = m.killer, weapon = w.name })
 				if m.player then
-					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead)
+					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead or rec.down)
 				end
 			else
 				Destruction.hit(hit.Instance, w.dmg, m.dir * 20)
@@ -432,7 +433,7 @@ local function stepMissiles(dt)
 				local p = m.pos + step * t
 				local dealt = Vehicles.damage(rec, w.dmg, { pos = p, dir = m.dir, pen = w.pen, killer = m.killer, weapon = w.name })
 				if m.player then
-					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead)
+					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead or rec.down)
 				end
 				endMissile(m, p, nil, rec)
 				continue

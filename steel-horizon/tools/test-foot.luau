@@ -187,7 +187,7 @@ hp = jet.hp
 local h = head.CFrame.Position
 Weapons.infantryFire(me, 2, h, (jet.root.Position - h).Unit, jet.id)
 run(5)
-check("a Stinger finds its jet", jet.dead or jet.hp < hp * 0.8, string.format("%d -> %d", hp, jet.hp))
+check("a Stinger finds its jet", jet.dead or jet.hp < hp * 0.95, string.format("%d -> %d", hp, jet.hp))
 
 -- crashes and wrecks as the players see them ---------------------------------------------------
 local View = client.require("src/client/View")

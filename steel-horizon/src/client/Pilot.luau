@@ -178,6 +178,9 @@ end)
 press("Flares", function()
 	Net.Action:FireServer("Flares")
 end)
+press("Reload", function() -- fire extinguisher, or field repairs when there is no fire
+	Net.Action:FireServer("Repair")
+end)
 press("Instructor", function()
 	instructor = not instructor
 	sim.u.limiter = instructor
@@ -381,10 +384,16 @@ local function muzzleOf(w): CFrame?
 	return view:point(names[shotIndex])
 end
 
+-- mirrors the server: somebody must be left to pull the trigger, and the gun must work
+local function armed(w): boolean
+	local m = view.model
+	return not m:GetAttribute("PilotOut") and (d.air or (not m:GetAttribute("NoGunner") and not (w.mount == "turret" and (m:GetAttribute("gun") or 1) <= 0.02)))
+end
+
 local function tryGun(i: number, want: boolean, dt: number)
 	local w = weapon(i)
 	local now = os.clock()
-	if not want or ammo(i) <= 0 or now < (reloadAt[i] or 0) then
+	if not want or ammo(i) <= 0 or now < (reloadAt[i] or 0) or not armed(w) then
 		return false
 	end
 	local gap = 60 / w.rpm
@@ -404,7 +413,7 @@ end
 local function launch(i: number, dirOverride: Vector3?)
 	local w = weapon(i)
 	local now = os.clock()
-	if ammo(i) <= 0 then
+	if ammo(i) <= 0 or not armed(w) then
 		Audio.ui("click", 0.4, 0.6)
 		cool[i] = now + 0.4
 		return
@@ -445,7 +454,7 @@ end
 local function enemies(range: number, test)
 	local out = {}
 	for v in View.list do
-		if v.team ~= view.team and not v.dead and v.ready and (v.model:GetAttribute("Pilot") or 0) ~= 0 then
+		if v.team ~= view.team and not v.down and v.ready and (v.model:GetAttribute("Pilot") or 0) ~= 0 then
 			local rel = v.pos - view.pos
 			local dist = rel.Magnitude
 			if dist < range and test(v, dist, rel) then
@@ -540,6 +549,13 @@ function P.render(dt: number)
 		passengerYaw -= delta.X
 		passengerPitch = clamp(passengerPitch - delta.Y, -1.2, 0.5)
 		local L = if view.template.bounds then (view.template.bounds.z1 - view.template.bounds.z0) * S else 30
+		if fp and P.driver and d.air then -- ride it down in the seat
+			headYaw = clamp(headYaw - delta.X, -2.4, 2.4)
+			headPitch = clamp(headPitch - delta.Y, -1.1, 1.2)
+			Camera.cockpit(view, headYaw, headPitch, dt, false)
+			Audio.tone("rwr_lock", false)
+			return
+		end
 		view:hide("pilot", false)
 		Audio.inside = 0
 		Camera.behind(view.pos + Vector3.new(0, 5, 0), passengerYaw, passengerPitch, L * 1.15, dt, { view.model })
@@ -622,8 +638,8 @@ function P.render(dt: number)
 			elseif w.seeker == "laser" then
 				if designated then
 					if typeof(designated) == "table" then
-						h.designate = if designated.dead then nil else designated.pos
-						if designated.dead then
+						h.designate = if designated.down then nil else designated.pos
+						if designated.down then
 							designated = nil
 						end
 					else
@@ -716,9 +732,11 @@ function P.render(dt: number)
 			local l = view.cf:VectorToObjectSpace(flight.Unit)
 			local wy, we = math.atan2(-l.X, -l.Z), clamp(math.asin(clamp(l.Y, -1, 1)), rad(d.elev[1]), rad(d.elev[2]))
 			local dy = (wy - view.pose.yaw + math.pi) % (2 * math.pi) - math.pi
-			local slew = d.turret * dt
+			-- a damaged drive traverses slowly; with nobody at the controls nothing moves
+			local drive = if view.model:GetAttribute("NoGunner") then 0 else max(view.model:GetAttribute("turret") or 1, 0.08)
+			local slew = d.turret * dt * drive
 			view.pose.yaw = (view.pose.yaw + clamp(dy, -slew, slew) + math.pi) % (2 * math.pi) - math.pi
-			view.pose.elev += clamp(we - view.pose.elev, -0.6 * dt, 0.6 * dt)
+			view.pose.elev += clamp(we - view.pose.elev, -0.6 * dt * drive, 0.6 * dt * drive)
 			h.slewing = abs(dy) > 0.02
 			-- where the barrel really points
 			local bore = view:point("muzzle")

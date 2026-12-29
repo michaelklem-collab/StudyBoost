@@ -276,8 +276,11 @@ Vehicles.onKilled = function(rec, killer, weapon)
 	M.loss(rec.team, WEIGHT[rec.d.class])
 end
 
-Vehicles.onCrewLost = function(player)
-	respawnAt[player] = now() + Config.RESPAWN
+Vehicles.onCrewLost = function(player, rec)
+	-- the wait runs from the moment the vehicle was lost, not from when the wreck came down
+	local waited = if rec and rec.killedAt then os.clock() - rec.killedAt else 0
+	respawnAt[player] = now() + math.max(1, Config.RESPAWN - waited)
+	M.dropFlag(player)
 	player:SetAttribute("RespawnAt", respawnAt[player])
 	focusHome(player, 4)
 end

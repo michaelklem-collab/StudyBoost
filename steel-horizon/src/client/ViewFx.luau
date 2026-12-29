@@ -69,6 +69,13 @@ local function start(view)
 	-- damage smoke and fire live on the hull of everything
 	fx.smoke = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(46, 42, 40), rgb(92, 88, 84)), size = seq(2.4, 8, 14), alpha = seq(0.3, 0.5, 1), life = { 1.6, 3.4 }, speed = { 3, 9 }, spread = 30, drag = 1, acc = Vector3.new(0, 7, 0), rate = 1, on = false })
 	fx.fire = Fx.emitter(hull, { tex = Fx.TEX.fire, color = hue(rgb(255, 210, 130), rgb(255, 110, 36), rgb(80, 30, 16)), size = seq(3.4, 4.4, 1), alpha = seq(0.15, 0.3, 1), life = { 0.35, 0.8 }, speed = { 5, 15 }, spread = 24, drag = 1, acc = Vector3.new(0, 14, 0), light = 0.9, bright = 5, rate = 1, on = false })
+	fx.stump = Instance.new("Attachment")
+	fx.stump.Parent = hull
+	if d.air then
+		fx.stumpFire = Fx.emitter(fx.stump, { tex = Fx.TEX.fire, color = hue(rgb(255, 226, 140), rgb(255, 128, 40), rgb(90, 34, 18)), size = seq(3, 5, 1), alpha = seq(0.05, 0.25, 1), life = { 0.3, 0.7 }, speed = { 4, 12 }, spread = 30, drag = 1, light = 0.9, bright = 5, rate = 46 * Settings.q().fx, on = false })
+		fx.stumpSmoke = Fx.emitter(fx.stump, { tex = Fx.TEX.puff, color = hue(rgb(44, 40, 40), rgb(96, 92, 90)), size = seq(2.4, 9, 15), alpha = seq(0.2, 0.45, 1), life = { 1.8, 3.6 }, speed = { 2, 7 }, spread = 24, drag = 1, acc = Vector3.new(0, 5, 0), rate = 30 * Settings.q().fx, on = false })
+		fx.leak = Fx.emitter(hull, { tex = Fx.TEX.puff, color = hue(rgb(240, 244, 248)), size = seq(0.8, 2.4, 4), alpha = seq(0.45, 0.7, 1), life = { 0.8, 1.6 }, speed = { 0, 3 }, spread = 8, drag = 1, rate = 40 * Settings.q().fx, on = false })
+	end
 	if d.class == "jet" then
 		fx.plumes = {}
 		for _, side in { "R", "L" } do
@@ -123,6 +130,7 @@ local function start(view)
 					tip.trail.Transparency, tip.trail.WidthScale, tip.trail.LightInfluence, tip.trail.MinLength = seq(0.45, 0.7, 1), seq(1, 1.8, 2.6), 1, 0.4
 					tip.trail.Parent = hull
 				end
+				tip.wing = "wing" .. side
 				table.insert(fx.tips, tip)
 			end
 		end
@@ -232,12 +240,12 @@ function X.update(view, dt: number, fp: boolean)
 	local burner = 0
 	local thr = view.throttle
 	if d.class == "jet" then
-		burner = if view.dead then 0 else clamp((thr - 0.9) / 0.2, 0, 1)
+		burner = if view.dead or (view.model:GetAttribute("engine") or 1) <= 0.02 then 0 else clamp((thr - 0.9) / 0.2, 0, 1)
 	end
 	if view.seen == false then
 		-- off screen: only the sound and the smoke trail matter
 		local frac = (view.model:GetAttribute("Health") or 1) / (view.model:GetAttribute("MaxHealth") or 1)
-		enable(fx.smoke, view.dead or frac < 0.55)
+		enable(fx.smoke, view.down or frac < 0.5 or view.model:GetAttribute("Fire") == true)
 		if view.dead then
 			view:scorch()
 		end
@@ -363,22 +371,45 @@ function X.update(view, dt: number, fp: boolean)
 		for _, t in if lit then fx.tips else {} do
 			n += 1
 			P[n], C[n] = t.lamp, CFrame.new((view.cf * t.at.CFrame).Position)
+			if view.lost and view.lost[t.wing] and t.lamp.Transparency < 1 then
+				t.lamp.Transparency = 1
+				t.lamp.PointLight.Enabled = false
+			end
 		end
 	end
-	-- battle damage
-	local frac = (view.model:GetAttribute("Health") or 1) / (view.model:GetAttribute("MaxHealth") or 1)
-	local engine = view.model:GetAttribute("engine") or 1
+	-- battle damage: grey smoke when shot about, flames only when something really burns,
+	-- a white trail from holed tanks, and fire out of the stump where a wing used to be
+	local m = view.model
+	local frac = (m:GetAttribute("Health") or 1) / (m:GetAttribute("MaxHealth") or 1)
+	local engine = m:GetAttribute("engine") or 1
+	local fuel = m:GetAttribute("fuel") or 1
+	local burning = m:GetAttribute("Fire") == true
+	local cold = m:GetAttribute("Cold") == true or view.sunk == true
 	local hurt = math.min(frac, engine + 0.2)
-	enable(fx.smoke, view.dead or hurt < 0.55)
-	enable(fx.fire, view.dead or hurt < 0.24)
+	enable(fx.smoke, (view.dead and not view.sunk) or burning or view.down or hurt < 0.5)
+	enable(fx.fire, (view.dead and not cold) or burning)
 	if fx.smoke.Enabled then
-		rate(fx.smoke, (if view.dead then 26 else 8 + (0.55 - hurt) * 46) * Settings.q().fx)
-		rate(fx.fire, 34 * Settings.q().fx)
+		rate(fx.smoke, (if view.dead or burning then 26 else 7 + clamp(0.5 - hurt, 0, 0.5) * 34) * Settings.q().fx)
+		rate(fx.fire, 40 * Settings.q().fx)
+	end
+	if d.air then
+		enable(fx.leak, fuel < 0.7 and not view.dead and speed > 40 and dist < 2600)
+	end
+	local wound = view.wounds and view.wounds[#view.wounds]
+	if wound ~= fx.wound then
+		fx.wound = wound
+		if wound then
+			fx.stump.Position = wound
+		end
+	end
+	if fx.stumpFire then
+		enable(fx.stumpFire, wound ~= nil and dist < 2600)
+		enable(fx.stumpSmoke, wound ~= nil)
 	end
 	if view.dead then
 		view:scorch()
 	end
-	if dist < 900 then
+	if dist < 2600 then
 		view:tear()
 	end
 	-- engine note

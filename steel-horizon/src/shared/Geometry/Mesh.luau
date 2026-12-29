@@ -652,6 +652,64 @@ function Mesh:wing(w, parts, side: string)
 	return self
 end
 
+-- Moves whatever lies in a region of the hull into a node of its own, so that it can break off.
+-- test gets the centre of a triangle or solid, in final coordinates.
+function Mesh:split(name: string, pivot, test)
+	local offset, pos = self.offset, self.pos
+	self.offset, self.pos = V(0, 0, 0), V(0, 0, 0)
+	self:node(name, pivot)
+	self.offset, self.pos = offset, pos
+	self.current = "hull"
+	for mat, list in self.tris.hull do
+		local keep, move = {}, {}
+		for i = 1, #list, 3 do
+			local to = if test((list[i] + list[i + 1] + list[i + 2]) / 3) then move else keep
+			table.insert(to, list[i])
+			table.insert(to, list[i + 1])
+			table.insert(to, list[i + 2])
+		end
+		self.tris.hull[mat] = keep
+		if #move > 0 then
+			self.tris[name][mat] = move
+		end
+	end
+	for mat, list in self.solids.hull do
+		local keep, move = {}, {}
+		for _, s in list do
+			local c
+			if s.k == "plate" then
+				c = V(0, 0, 0)
+				for _, p in s.pts do
+					c += p / #s.pts
+				end
+			elseif s.k == "cyl" then
+				c = (s.a + s.b) / 2
+			else
+				c = s.c
+			end
+			table.insert(if test(c) then move else keep, s)
+		end
+		self.solids.hull[mat] = keep
+		if #move > 0 then
+			self.solids[name][mat] = move
+		end
+	end
+	return self
+end
+
+-- fore and aft ends of the painted hull
+function Mesh:extent(): (number, number)
+	local lo, hi = 1e9, -1e9
+	for _, p in self.tris.hull.body or {} do
+		lo, hi = min(lo, p.z), max(hi, p.z)
+	end
+	for _, s in self.solids.hull.body or {} do
+		local z = if s.k == "plate" then s.pts[1].z elseif s.k == "cyl" then s.a.z else s.c.z
+		lo, hi = min(lo, z), max(hi, z)
+	end
+	return lo, hi
+end
+
 -- ---------------------------------------------------------------- finishing
 
 -- Livery atlas: four planar views (top, bottom, right, left) stacked vertically.

@@ -38,7 +38,15 @@ function R.get(id: string, detail: number?)
 	local key = `{id}@{level}@{Mesh.simple}`
 	local m = cache[key]
 	if not m then
-		m = build(id, level):finish()
+		local M = build(id, level)
+		if M.nodes.rotor then -- the tail boom of a helicopter can be shot off
+			local lo, hi = M:extent()
+			local z = lo + (hi - lo) * 0.62
+			M:split("boom", Mesh.V(0, 0, z), function(c)
+				return c.z > z
+			end)
+		end
+		m = M:finish()
 		cache[key] = m
 	end
 	return m

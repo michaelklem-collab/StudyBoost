@@ -85,7 +85,7 @@ function F.step(d, s, u)
 	-- control law ---------------------------------------------------------
 	local auth = clamp(q * 1.6, 0, 1) * dmg.tail
 	local tv = (d.tvc or 0) * min(thr, 1) * dmg.engine
-	local pitchAuth = clamp(auth + tv * 0.45, 0, 1)
+	local pitchAuth = clamp(auth + tv * 0.45, 0, 1) * (0.35 + 0.65 * min(dmg.wingL, dmg.wingR))
 	local gNow = lift / G
 	local super = u.limiter == false
 	local want = clamp(u.pitch, -1, 1)
@@ -132,7 +132,15 @@ function F.step(d, s, u)
 		wx -= (0.06 - q) * 6 * (1 - tv * 0.7)
 	end
 	-- asymmetric wing damage rolls towards the missing lift
-	wz += (dmg.wingL - dmg.wingR) * -clamp(q, 0, 1.4) * 5
+	local asym = dmg.wingL - dmg.wingR
+	wz += asym * (1 + 2.4 * asym * asym) * -clamp(q, 0, 1.4) * 5
+	-- without a tail nothing holds the nose into the wind: it tucks, tumbles and spins
+	local loose = clamp(1 - dmg.tail * 8, 0, 1) * clamp(q, 0.1, 1.4)
+	if loose > 0 then
+		wx += loose * (clamp(alpha * 5, -1.6, 1.6) - 1.1) * 2.4
+		wy += loose * (clamp(beta * 5, -1.5, 1.5) + sin(os.clock() * 1.7) * 0.9) * 2
+		wz += loose * sin(os.clock() * 1.1) * 2.2
+	end
 	return acc, Vector3.new(wx, wy, wz), {
 		alpha = alpha, beta = beta, mach = mach, g = (lift * ca + thrust * -sin(tilt) * 0.4) / G, q = q, stall = alpha > amax * 1.04 and speed > 20, burner = burner, thrust = thrust, speed = speed, lift = lift,
 	}

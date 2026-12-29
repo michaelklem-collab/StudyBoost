@@ -23,6 +23,7 @@ PhysicsService:CollisionGroupSetCollidable("Grenade", "Character", false)
 
 local Services = script.Parent
 local Destruction = require(Services.Destruction)
+local Damage = require(Services.Damage)
 local Vehicles = require(Services.VehicleService)
 local Weapons = require(Services.WeaponService)
 local Infantry = require(Services.Infantry)
@@ -41,9 +42,36 @@ function handlers.Spawn(player, id, point, air)
 end
 function handlers.Exit(player)
 	local rec = Vehicles.byPlayer[player]
-	if rec and not rec.dead and Builder.world then
-		Vehicles.leave(player)
-		Infantry.bail(player, rec, Builder.world)
+	if not rec or not Builder.world then
+		return
+	end
+	if rec.dead or rec.out then -- nobody walks away from this one: straight to the deploy screen
+		if not rec.dead or os.clock() - (rec.killedAt or 0) > 0.8 then
+			Vehicles.crewLost(player, rec)
+		end
+		return
+	end
+	local p = rec.root.Position
+	if rec.d.air and rec.crew[1] == player and Vehicles.culprit(rec) and p.Y > Builder.world:height(p.X, p.Z) + 34 then
+		Vehicles.down(rec, Vehicles.culprit(rec), "Bail-out") -- leaving a shot-up aircraft gives it to the enemy
+	end
+	Vehicles.leave(player)
+	Infantry.bail(player, rec, Builder.world)
+end
+-- one key: put out the fire, else start or stop field repairs
+function handlers.Repair(player)
+	local rec = Vehicles.byPlayer[player]
+	if rec and rec.crew[1] == player and not rec.dead then
+		if rec.fire then
+			if not Damage.extinguish(rec) and rec.ext <= 0 then
+				Net.Event:FireClient(player, "Toast", "No fire extinguisher left.")
+			end
+			return
+		end
+		local why = Damage.repair(rec)
+		if why then
+			Net.Event:FireClient(player, "Toast", why)
+		end
 	end
 end
 function handlers.Enter(player, id)

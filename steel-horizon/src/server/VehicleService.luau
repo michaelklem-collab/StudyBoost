@@ -3,12 +3,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
 local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
 local Ram = require(Shared.Physics.Ram)
 local Destruction = require(script.Parent.Destruction)
+local Damage = require(script.Parent.Damage)
 local V = {}
 
 V.list = {} -- [numeric id] = record
@@ -22,7 +22,7 @@ local folder = workspace:FindFirstChild("Vehicles") or Instance.new("Folder")
 folder.Name = "Vehicles"
 folder.Parent = workspace
 
-local MODULES = { "wingL", "wingR", "tail", "engine", "trackL", "trackR", "rotor" }
+V.world = nil :: any -- set by the first tick
 
 -- kind of world contact points. cf is where the wheels touch the ground.
 function V.spawn(id: string, team: string, cf: CFrame, opts)
@@ -96,11 +96,9 @@ function V.spawn(id: string, team: string, cf: CFrame, opts)
 	model:AddTag("Vehicle")
 	local rec = {
 		id = nextId, model = model, root = root, d = d, type = id, team = team, hp = d.hp, crew = {}, ammo = {}, cool = {}, flares = d.flares or 0, flareAt = 0,
-		mods = {}, lastVel = Vector3.zero, lastPos = rootCF.Position, born = os.clock(), pose = { yaw = 0, elev = 0, throttle = 0, flags = 0, rpm = 0 }, aps = d.aps or 0, spotted = 0, bot = opts.bot,
+		lastVel = Vector3.zero, lastPos = rootCF.Position, born = os.clock(), pose = { yaw = 0, elev = 0, throttle = 0, flags = 0, rpm = 0 }, aps = d.aps or 0, spotted = 0, bot = opts.bot,
 	}
-	for _, m in MODULES do
-		rec.mods[m] = 1
-	end
+	Damage.arm(rec)
 	for i, w in d.weapons do
 		rec.ammo[i] = w[2]
 		rec.cool[i] = 0
@@ -196,59 +194,84 @@ function V.fromPart(part)
 	return m and V.byModel[m]
 end
 
-local function setModule(rec, name, v)
-	v = math.clamp(v, 0, 1)
-	if math.abs((rec.mods[name] or 1) - v) > 0.004 then
-		rec.mods[name] = v
-		rec.model:SetAttribute(name, math.floor(v * 100 + 0.5) / 100)
-	end
-end
+local setModule = Damage.set
 V.setModule = setModule
 
-function V.kill(rec, killer, weapon)
+-- Who gets the credit for a machine that is lost later than it was hit.
+function V.culprit(rec)
+	local ago = if rec.lastHurt then os.clock() - rec.lastHurt else 1e9
+	return if ago < (if rec.crippled then 60 else 8) then rec.lastKiller else nil
+end
+
+-- The machine is lost but not yet a wreck: a wing is gone, the pilot is out. Whoever did it
+-- is credited now; the crew stays aboard, fights the controls and may still bail out.
+function V.down(rec, killer, weapon)
+	if rec.dead or rec.down then
+		return
+	end
+	rec.down, rec.downAt = true, os.clock()
+	rec.model:SetAttribute("Doomed", true)
+	Net.Event:FireAllClients("Down", rec.id, rec.root.Position)
+	if V.onKilled then
+		V.onKilled(rec, killer, weapon)
+	end
+end
+
+-- takes one player out of a lost vehicle and back to the deploy screen
+function V.crewLost(p, rec)
+	if V.byPlayer[p] ~= rec then
+		return
+	end
+	V.leave(p)
+	p:SetAttribute("Alive", false)
+	if V.onCrewLost then
+		V.onCrewLost(p, rec)
+	end
+end
+
+-- how: Ammunition | Crew | Fire | Hull | Sunk | Impact | Breakup, for the picture it makes
+function V.kill(rec, killer, weapon, how: string?)
 	if rec.dead then
 		return
 	end
 	rec.dead = true
 	rec.hp = 0
+	rec.killedAt = os.clock()
+	rec.landed = how == "Impact"
 	rec.model:SetAttribute("Health", 0)
 	rec.model:SetAttribute("Dead", true)
-	Net.Event:FireAllClients("Destroyed", rec.id, rec.root.Position, rec.d.class)
-	if V.blast and not rec.d.air then
-		V.blast(rec.root.Position, 20, 90, killer, "Cook-off", rec)
+	rec.model:SetAttribute("RepairAt", nil)
+	how = how or "Hull"
+	Net.Event:FireAllClients("Destroyed", rec.id, rec.root.Position, rec.d.class, how)
+	if V.blast and not rec.d.air and how ~= "Crew" then
+		V.blast(rec.root.Position, if how == "Ammunition" then 26 else 20, if how == "Ammunition" then 130 else 90, killer, "Cook-off", rec)
 	end
-	if V.onKilled then
+	if not rec.down and V.onKilled then
 		V.onKilled(rec, killer, weapon)
 	end
-	local crew = table.clone(rec.crew)
-	task.delay(if rec.d.air then 1.1 else 0.4, function()
-		for _, p in crew do
-			if p and V.byPlayer[p] == rec then
-				V.leave(p)
-				p:SetAttribute("Alive", false)
-				if V.onCrewLost then
-					V.onCrewLost(p, rec)
-				end
-			end
-		end
-	end)
+	-- The crew watches the end from the vehicle: until the wreck is down, or for a few seconds
+	-- where it stands. Exit skips the wait.
+	local pos = rec.root.Position
+	local falling = rec.d.air and how ~= "Impact" and V.world ~= nil and pos.Y > math.max(V.world:height(pos.X, pos.Z), V.world.sea) + 20
+	rec.crewOut = os.clock() + (if falling then 9 else 3.4)
 	if rec.root.Parent and rec.root:CanSetNetworkOwnership() and (rec.d.air or rec.d.boat) then
 		-- hand the wreck to the server so it falls consistently for everyone
-		task.delay(1.1, function()
+		task.delay(0.4, function()
 			if rec.root.Parent then
+				rec.model:SetAttribute("Wreck", true)
 				rec.root:SetNetworkOwner(nil)
 				rec.wreckSim = true
 			end
 		end)
 	end
-	task.delay(18, function()
+	task.delay(20, function()
 		if not rec.gone then
 			V.destroy(rec)
 		end
 	end)
 end
 
--- amount: raw damage. info: {pos, dir, pen, blast, killer, weapon}
+-- amount: raw damage. info: {pos, dir, pen, blast, crash, killer, weapon}
 function V.damage(rec, amount: number, info)
 	if rec.dead or amount <= 0 then
 		return 0
@@ -260,83 +283,23 @@ function V.damage(rec, amount: number, info)
 	if info.killer and not rec.bot and os.clock() - rec.born < 5 and not rec.fired then
 		return 0 -- five seconds to get off the pad; opening fire ends it
 	end
-	local lp = if info.pos then rec.root.CFrame:PointToObjectSpace(info.pos) else Vector3.zero
-	local S = Config.STUDS_PER_M
-	local dealt = amount
-	if d.air then
-		local b = Rig.get(rec.type, d).model.bounds
-		local part = amount / d.hp
-		if d.class == "jet" then
-			if math.abs(lp.X) > 2.3 * S then
-				local side = if lp.X > 0 then "wingR" else "wingL"
-				setModule(rec, side, rec.mods[side] - part * 1.5)
-				dealt *= 0.75
-			elseif lp.Z > (b.z1 - 5) * S then
-				setModule(rec, "tail", rec.mods.tail - part * 1.3)
-				setModule(rec, "engine", rec.mods.engine - part * 0.9)
-			elseif lp.Z < (b.z0 + 6) * S then
-				dealt *= 1.35 -- cockpit
-			else
-				setModule(rec, "engine", rec.mods.engine - part * 0.6)
-			end
-		else
-			if lp.Z > b.z1 * S * 0.45 then
-				setModule(rec, "tail", rec.mods.tail - part * 1.9)
-			elseif lp.Y > 1.2 * S then
-				setModule(rec, "rotor", rec.mods.rotor - part * 0.7)
-				setModule(rec, "engine", rec.mods.engine - part * 0.9)
-			else
-				setModule(rec, "engine", rec.mods.engine - part * 0.4)
-			end
-		end
-	else
-		-- armour: facing decides thickness, obliquity stretches it
-		local pen = info.pen or 0
-		local ld = if info.dir then rec.root.CFrame:VectorToObjectSpace(info.dir) else Vector3.new(0, -1, 0)
-		local a = d.armour
-		local turretHit = d.turretY and lp.Y + 0.85 * S > d.turretY * S
-		if turretHit and d.class ~= "car" then
-			ld = CFrame.Angles(0, -(rec.pose.yaw or 0), 0):VectorToObjectSpace(ld)
-		end
-		local ax, ay, az = math.abs(ld.X), math.abs(ld.Y), math.abs(ld.Z)
-		local plate, cosv
-		if ay > ax and ay > az then
-			plate, cosv = a[4], ay
-		elseif az > ax * 0.9 then
-			plate, cosv = if ld.Z > 0 then a[1] else a[3], az
-		else
-			plate, cosv = a[2], ax
-		end
-		local eff = plate / math.max(cosv, 0.35)
-		if info.blast then
-			dealt *= if info.crash then 1 else math.clamp(1.1 - plate / 420, 0.12, 1)
-		elseif pen < eff then
-			local r = pen / eff
-			dealt *= if r < 0.6 then 0 else (r - 0.6) * 0.9
-			if dealt < 1 then
-				return 0, "ricochet"
-			end
-		else
-			dealt *= math.clamp(0.75 + (pen / eff - 1) * 0.25, 0.75, 1.5)
-		end
-		-- low side hits and mines break running gear
-		if not d.boat and lp.Y < -0.1 * S and math.abs(lp.X) > 0.9 * S and dealt > 12 then
-			local side = if lp.X > 0 then "trackR" else "trackL"
-			setModule(rec, side, rec.mods[side] - dealt / 260)
-		elseif lp.Z > (if d.boat then Rig.get(rec.type, d).length * 0.22 else 1.6 * S) and not turretHit then
-			setModule(rec, "engine", rec.mods.engine - dealt / d.hp * 0.9)
-		end
+	local dealt, note, news, lost = Damage.strike(rec, amount, info)
+	if note then
+		Damage.tell(rec, news, info.killer)
+		return dealt, note
 	end
-	rec.hp -= dealt
 	rec.lastHurt = os.clock()
 	rec.lastKiller = info.killer or rec.lastKiller
-	rec.model:SetAttribute("Health", math.max(0, math.floor(rec.hp)))
+	rec.crippled = rec.crippled or rec.hp < d.hp * 0.5 or #news > 0
 	local pilot = rec.crew[1]
 	if pilot then
 		Net.Event:FireClient(pilot, "Hurt", dealt / d.hp, info.pos)
 	end
-	if rec.hp <= 0 then
-		V.kill(rec, info.killer, info.weapon)
+	Damage.tell(rec, news, info.killer)
+	if lost == "down" then
+		V.down(rec, info.killer or V.culprit(rec), info.weapon)
+	elseif lost then
+		V.kill(rec, info.killer or V.culprit(rec), info.weapon, lost)
 	end
 	return dealt
 end
@@ -346,10 +309,10 @@ end
 function V.crash(rec, blow: Vector3, hurt: number)
 	local d, root = rec.d, rec.root
 	local pos = root.Position
-	local by = if rec.lastHurt and os.clock() - rec.lastHurt < 8 then rec.lastKiller else nil
+	local by = V.culprit(rec)
 	local reach = Rig.core(rec.type, d).Z
 	for _, o in V.list do
-		if o ~= rec and o.team ~= rec.team and not o.dead and (o.crew[1] or o.bot) then
+		if o ~= rec and o.team ~= rec.team and not o.dead and not o.down and (o.crew[1] or o.bot) then
 			local gap = (o.root.Position - pos).Magnitude - (reach + Rig.core(o.type, o.d).Z) * 0.55
 			if gap < 6 then
 				by = { player = o.crew[1], bot = o.bot, team = o.team, id = o.id }
@@ -366,6 +329,9 @@ function V.crash(rec, blow: Vector3, hurt: number)
 		else
 			setModule(rec, "engine", rec.mods.engine - part * 0.8)
 		end
+	elseif math.abs(side.X) > 0.5 then -- a wing tip that catches the ground does not come back
+		local m = if d.class == "heli" then "rotor" elseif side.X > 0 then "wingR" else "wingL"
+		setModule(rec, m, rec.mods[m] - part * 1.6)
 	end
 	Net.Event:FireAllClients("Crash", rec.id, at, math.min(blow.Magnitude, 200))
 	V.damage(rec, hurt, { pos = pos + Vector3.new(0, -2, 0), blast = true, crash = true, killer = by, weapon = "Crash" })
@@ -440,6 +406,7 @@ end
 -- 10 Hz housekeeping: crashes, water, speed envelope, trees, repair, abandonment
 function V.tick(dt: number, world, bases)
 	local now = os.clock()
+	V.world = world
 	for _, rec in V.list do
 		local root = rec.root
 		if rec.gone or not root.Parent then
@@ -464,13 +431,13 @@ function V.tick(dt: number, world, bases)
 			if pos.Y < world.sea - (if d.air then 1 else 4) and not d.amphibious and not d.boat then
 				rec.wet = (rec.wet or 0) + dt
 				if d.air or rec.wet > 5 then
-					V.kill(rec, rec.lastKiller, "Drowned")
+					V.kill(rec, V.culprit(rec), "Drowned", "Sunk")
 				end
 			else
 				rec.wet = nil
 			end
 			if pos.Y < workspace.FallenPartsDestroyHeight + 60 or pos.Y ~= pos.Y then
-				V.kill(rec, nil, "Lost")
+				V.kill(rec, V.culprit(rec), "Lost", "Impact")
 			end
 			-- envelope check: the owner simulates, the server refuses impossible motion
 			local cap = d.vmax * (if d.air then 1.7 else 1.9) + 60
@@ -506,7 +473,7 @@ function V.tick(dt: number, world, bases)
 			-- rearm and repair: parked on a friendly base or beside a supply truck
 			local moving = speed > 7
 			local serviced = false
-			if not moving and now - (rec.lastHurt or 0) > 5 then
+			if not moving and not rec.down and now - (rec.lastHurt or 0) > 5 then
 				for _, b in bases do
 					if b.team == rec.team and math.abs(pos.X - b.x) < 1000 and math.abs(pos.Z - b.z) < 500 and pos.Y < b.y + 20 then
 						serviced = true
@@ -535,12 +502,7 @@ function V.tick(dt: number, world, bases)
 						rec.model:SetAttribute("Health", math.floor(rec.hp))
 						busy = true
 					end
-					for name, v in rec.mods do
-						if v < 1 then
-							setModule(rec, name, v + 0.1)
-							busy = true
-						end
-					end
+					busy = Damage.heal(rec, busy)
 					for i, w in d.weapons do
 						if rec.ammo[i] < w[2] then
 							rec.ammo[i] = math.min(w[2], rec.ammo[i] + math.max(1, math.floor(w[2] / 12)))
@@ -558,26 +520,46 @@ function V.tick(dt: number, world, bases)
 			elseif rec.model:GetAttribute("Servicing") then
 				rec.model:SetAttribute("Servicing", false)
 			end
-			-- battle damage gets worse: burning vehicles bleed out
-			if rec.hp < d.hp * 0.16 then
-				rec.burn = (rec.burn or 0) + dt
-				if rec.burn > 1 then
-					rec.burn = 0
-					rec.lastKiller = rec.lastKiller
-					V.damage(rec, d.hp * 0.012, { blast = true, killer = rec.lastKiller, weapon = "Fire" })
+			-- fires, flooding, repairs, and lost aircraft that will not come down
+			local lost = Damage.tick(rec, dt, speed)
+			if lost == "down" then
+				V.down(rec, V.culprit(rec), "Fire")
+			elseif lost then
+				V.kill(rec, V.culprit(rec), if lost == "Ammunition" then "Ammunition" elseif lost == "Sunk" then "Flooding" else "Fire", lost)
+			elseif rec.down then
+				local t = now - rec.downAt
+				rec.still = if speed < 8 then (rec.still or 0) + dt else 0
+				if rec.bot and not rec.ejected and t > 1.6 and not rec.out and pos.Y > world:height(pos.X, pos.Z) + 60 and d.class == "jet" then
+					rec.ejected = true
+					Net.Event:FireAllClients("Eject", rec.id, 0)
 				end
+				if t > Damage.DOOMED or rec.still > 6 then
+					V.kill(rec, rec.lastKiller, "Fire", "Fire")
+				end
+			end
+			if rec.dead then
+				rec.lastVel, rec.lastPos = vel, pos
+				continue
 			end
 			if rec.emptySince and now - rec.emptySince > (if d.air then 25 else 120) then
 				V.destroy(rec)
 				continue
 			end
-		elseif rec.wreckSim and dv > 30 then
-			rec.wreckSim = false
+		elseif rec.wreckSim and dv > 30 and not rec.landed then
+			rec.landed = true
+			rec.crewOut = math.min(rec.crewOut or 0, now + 2.6)
 			Net.Event:FireAllClients("Explosion", pos, 34, "crash")
 			if V.blast then
 				V.blast(pos, 34, 220, nil, "Wreck", rec)
 			end
-			root.Anchored = false
+		end
+		if rec.dead and rec.crewOut and now >= rec.crewOut then
+			rec.crewOut = nil
+			for _, p in table.clone(rec.crew) do
+				if p then
+					V.crewLost(p, rec)
+				end
+			end
 		end
 		rec.lastVel, rec.lastPos = vel, pos
 	end

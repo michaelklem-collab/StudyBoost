@@ -106,6 +106,48 @@ function H.hit(dmg: number, note, killed: boolean)
 		Audio.ui("hit", if killed then 0.9 else 0.45, if note == "ricochet" then 0.6 elseif killed then 0.8 else 1.2)
 	end
 end
+-- what broke, in words. Own damage reads down the left of the sight, hits you made on the right.
+local PARTS = {
+	wingL = "LEFT WING DAMAGED", wingR = "RIGHT WING DAMAGED", tail = "TAIL DAMAGED", engine = "ENGINE DAMAGED", rotor = "ROTOR DAMAGED", fuel = "FUEL TANK HIT", pilot = "PILOT WOUNDED",
+	gun = "GUN DAMAGED", turret = "TURRET DRIVE DAMAGED", trackL = "LEFT TRACK DAMAGED", trackR = "RIGHT TRACK DAMAGED",
+	wingL_off = "LEFT WING TORN OFF", wingR_off = "RIGHT WING TORN OFF", tail_off = "TAIL TORN OFF", engine_off = "ENGINE KNOCKED OUT", rotor_off = "ROTOR DESTROYED", fuel_off = "FUEL TANK RUPTURED", pilot_off = "PILOT KNOCKED OUT",
+	gun_off = "GUN DESTROYED", turret_off = "TURRET JAMMED", trackL_off = "LEFT TRACK BROKEN", trackR_off = "RIGHT TRACK BROKEN", ammo_off = "AMMUNITION DETONATED",
+	driver = "DRIVER KNOCKED OUT", gunner = "GUNNER KNOCKED OUT", commander = "COMMANDER KNOCKED OUT", loader = "LOADER KNOCKED OUT", engineer = "ENGINEER KNOCKED OUT", hand = "CREWMAN KNOCKED OUT",
+	fire = "FIRE", fire_out = "FIRE IS OUT", flooding = "TAKING ON WATER", repaired = "REPAIRS DONE", copilot = "SECOND CREWMAN HAS CONTROL", driver_new = "NEW DRIVER IN PLACE", gunner_new = "NEW GUNNER IN PLACE",
+}
+local GOOD = { fire_out = true, repaired = true, copilot = true, driver_new = true, gunner_new = true }
+local alerts, crits = {}, {}
+local function report(into, news)
+	for _, n in news do
+		if PARTS[n] then
+			table.insert(into, 1, { PARTS[n], GOOD[n], os.clock(), string.sub(n, -4) == "_off" or n == "fire" })
+		end
+	end
+	while #into > 6 do
+		table.remove(into)
+	end
+end
+function H.broken(news)
+	report(alerts, news)
+	for _, n in news do
+		if not GOOD[n] then
+			Audio.ui("stall", 0.35, 0.7)
+			break
+		end
+	end
+end
+function H.crit(news)
+	local out = {}
+	for _, n in news do
+		if not GOOD[n] then
+			table.insert(out, n)
+		end
+	end
+	report(crits, out)
+	if #out > 0 then
+		Audio.ui("hit", 0.8, 0.7)
+	end
+end
 function H.hurt(frac: number, pos)
 	hurtT = max(hurtT, clamp(frac * 3, 0.25, 1))
 	hurtFrom = pos
@@ -241,7 +283,7 @@ local function contacts(W, HH, own, from: Vector3, air: boolean)
 	local side = me:GetAttribute("Side")
 	local cam = workspace.CurrentCamera.CFrame
 	for v in View.list do
-		if v ~= own and v.id ~= 0 and not v.dead and (v.model:GetAttribute("Pilot") or 0) ~= 0 then
+		if v ~= own and v.id ~= 0 and not v.down and (v.model:GetAttribute("Pilot") or 0) ~= 0 then
 			local rel = v.pos - from
 			local dist = rel.Magnitude
 			local friend = v.team == side
@@ -310,7 +352,7 @@ local function scope(x: number, y: number, r: number, own, heading: number, rang
 	end
 	local side = me:GetAttribute("Side")
 	for v in View.list do
-		if v.id ~= 0 and not v.dead and (v.model:GetAttribute("Pilot") or 0) ~= 0 and (v.pos - own).Magnitude > 1 then
+		if v.id ~= 0 and not v.down and (v.model:GetAttribute("Pilot") or 0) ~= 0 and (v.pos - own).Magnitude > 1 then
 			local friend = v.team == side
 			local px, py, dd = plot(v.pos)
 			if dd <= 1 and (friend or v.seen) then
@@ -356,22 +398,126 @@ local function compass(W, y: number, heading: number, col: Color3)
 	G:line(cx + 5, y + 14, cx, y + 9, 2, col)
 end
 
+-- Damage panel: the vehicle from above, every part in the colour of its state.
 local function modules(x: number, y: number, view, col: Color3)
 	local m = view.model
-	local hp = (m:GetAttribute("Health") or 0) / (m:GetAttribute("MaxHealth") or 1)
-	local list = if view.d.class == "jet" then { { "HULL", hp }, { "WING L", m:GetAttribute("wingL") }, { "WING R", m:GetAttribute("wingR") }, { "TAIL", m:GetAttribute("tail") }, { "ENG", m:GetAttribute("engine") } } elseif view.d.class == "heli" then { { "HULL", hp }, { "ROTOR", m:GetAttribute("rotor") }, { "TAIL", m:GetAttribute("tail") }, { "ENG", m:GetAttribute("engine") } } elseif view.d.tracked then { { "HULL", hp }, { "TRK L", m:GetAttribute("trackL") }, { "TRK R", m:GetAttribute("trackR") }, { "ENG", m:GetAttribute("engine") } } else { { "HULL", hp }, { "ENG", m:GetAttribute("engine") } }
-	local w = 46
-	local x0 = x - (#list * (w + 6) - 6) / 2
-	for i, q in list do
-		local v = q[2] or 1
-		local c = if v > 0.66 then col elseif v > 0.33 then AMBER else RED
-		local px = x0 + (i - 1) * (w + 6)
-		G:rect(px, y, w, 5, INK, 0.45)
-		G:rect(px, y, w * clamp(v, 0, 1), 5, c)
-		G:text(px + w / 2, y + 13, q[1], 10, c, 0.5)
+	local d = view.d
+	local function state(name: string): number
+		return m:GetAttribute(name) or 1
 	end
-	if m:GetAttribute("Servicing") then
-		G:text(x, y - 16, "REARMING AND REPAIRING", 13, AMBER, 0.5, Canvas.BOLD)
+	local blink = os.clock() % 0.5 < 0.25
+	local function tint(v: number): (Color3, number)
+		if v <= 0.02 then
+			return if blink then RED else INK, 0.25
+		elseif v < 0.35 then
+			return RED, 0.05
+		elseif v < 0.75 then
+			return AMBER, 0.1
+		end
+		return BONE, 0.4
+	end
+	local function limb(name: string, x1, y1, x2, y2, th)
+		local c, a = tint(state(name))
+		G:line(x + x1, y + y1, x + x2, y + y2, th, c, a)
+	end
+	local hp = clamp((m:GetAttribute("Health") or 0) / (m:GetAttribute("MaxHealth") or 1), 0, 1)
+	local hc = if hp > 0.6 then col elseif hp > 0.3 then AMBER else RED
+	G:rect(x - 46, y - 44, 92, 88, INK, 0.62)
+	if d.class == "jet" then
+		limb("wingL", -5, -2, -34, 12, 11)
+		limb("wingR", 5, -2, 34, 12, 11)
+		limb("tail", -14, 32, 14, 32, 8)
+		limb("pilot", 0, -36, 0, -20, 7)
+		limb("fuel", 0, -18, 0, 6, 10)
+		limb("engine", 0, 8, 0, 27, 12)
+	elseif d.class == "heli" then
+		limb("tail", 0, 10, 0, 38, 5)
+		limb("pilot", 0, -32, 0, -20, 13)
+		limb("fuel", 0, -18, 0, -6, 14)
+		limb("engine", 0, -4, 0, 9, 13)
+		limb("rotor", -30, -22, 30, 4, 3)
+		limb("rotor", -30, 4, 30, -22, 3)
+	else
+		if not d.boat then
+			limb("trackL", -20, -30, -20, 32, 7)
+			limb("trackR", 20, -30, 20, 32, 7)
+		end
+		limb("fuel", 0, -30, 0, -16, 26)
+		limb("engine", 0, 20, 0, 34, 26)
+		if d.turret then
+			limb("turret", 0, -12, 0, 12, 22)
+			limb("gun", 0, -40, 0, -13, 5)
+		end
+	end
+	G:rect(x - 46, y + 47, 92, 5, INK, 0.45)
+	G:rect(x - 46, y + 47, 92 * hp, 5, hc)
+	local crew = m:GetAttribute("CrewMax") or 0
+	if crew > 0 then
+		local alive = m:GetAttribute("Crew") or crew
+		for i = 1, crew do
+			G:dot(x + 56, y + 40 - (i - 1) * 13, 4.5, if i <= alive then BONE else RED, if i <= alive then 0.1 else 0.45)
+		end
+	end
+	local ext = m:GetAttribute("Ext") or 0
+	if m:GetAttribute("Fire") then
+		G:text(x, y - 56, "FIRE", 14, if blink then RED else AMBER, 0.5, Canvas.BOLD)
+	elseif m:GetAttribute("Servicing") then
+		G:text(x, y - 56, "REARMING AND REPAIRING", 13, AMBER, 0.5, Canvas.BOLD)
+	elseif m:GetAttribute("RepairAt") then
+		local left = m:GetAttribute("RepairAt") - workspace:GetServerTimeNow()
+		local f = clamp(1 - left / max(m:GetAttribute("RepairFor") or 1, 1), 0, 1)
+		G:text(x, y - 66, string.format("REPAIRING  %d s", max(0, math.ceil(left))), 13, AMBER, 0.5, Canvas.BOLD)
+		G:rect(x - 60, y - 55, 120, 4, INK, 0.4)
+		G:rect(x - 60, y - 55, 120 * f, 4, AMBER)
+	elseif ext > 0 and not Settings.touch then
+		G:text(x - 52, y + 40, "EXT " .. ext, 10, DIM, 1)
+	end
+end
+
+-- things the crew must know, and the key that answers each of them
+local function emergencies(list, view)
+	local m = view.model
+	local d = view.d
+	local r = if Settings.touch then "REPAIR" else Controls.LABEL.Reload
+	local x = if Settings.touch then "EXIT" else Controls.LABEL.Exit
+	if m:GetAttribute("PilotOut") then
+		table.insert(list, { "PILOT KNOCKED OUT", RED, true })
+	elseif m:GetAttribute("Doomed") then
+		table.insert(list, { "AIRCRAFT LOST:  BAIL OUT [" .. x .. "]", RED, true })
+	end
+	if m:GetAttribute("Fire") then
+		local n = m:GetAttribute("Ext") or 0
+		table.insert(list, { if n > 0 then "FIRE:  EXTINGUISHER [" .. r .. "]" else "FIRE:  NO EXTINGUISHER LEFT", RED, true })
+	end
+	if d.air then
+		if (m:GetAttribute("engine") or 1) <= 0.02 then
+			table.insert(list, { if d.class == "jet" then "ENGINE OUT:  GLIDE AND LAND" else "ENGINE OUT:  AUTOROTATE", AMBER, false })
+		end
+		if (m:GetAttribute("fuel") or 1) < 0.4 then
+			table.insert(list, { "FUEL LEAK", AMBER, false })
+		end
+		return
+	end
+	if m:GetAttribute("NoDriver") then
+		table.insert(list, { if d.boat then "HELMSMAN OUT:  CREW IS MOVING UP" else "DRIVER OUT:  CREW IS MOVING UP", AMBER, true })
+	end
+	if m:GetAttribute("NoGunner") then
+		table.insert(list, { "GUNNER OUT:  CREW IS MOVING UP", AMBER, true })
+	end
+	if m:GetAttribute("Flooding") then
+		table.insert(list, { "TAKING ON WATER", RED, true })
+	end
+	if not m:GetAttribute("RepairAt") and not m:GetAttribute("Fire") then
+		local bad
+		for _, q in { { "trackL", if d.tracked then "TRACK BROKEN" else "TYRES SHREDDED" }, { "trackR", if d.tracked then "TRACK BROKEN" else "TYRES SHREDDED" }, { "engine", "ENGINE DEAD" }, { "gun", "GUN DESTROYED" }, { "turret", "TURRET JAMMED" } } do
+			if (m:GetAttribute(q[1]) or 1) <= 0.05 then
+				bad = q[2]
+				break
+			end
+		end
+		if bad or m:GetAttribute("Flooding") then
+			table.insert(list, { (if bad then bad .. ":  " else "") .. (if view.vel.Magnitude > 8 then "STOP AND REPAIR [" else "REPAIR [") .. r .. "]", if bad then RED else AMBER, true })
+		end
 	end
 end
 
@@ -490,7 +636,7 @@ local function rwr(x, y, r, view, col)
 	G:text(x, y + r + 10, "RWR", 10, col, 0.5, Canvas.MONO, 0.3)
 	local spikes = 0
 	for v in View.list do
-		if v.team ~= view.team and v.d.class == "jet" and not v.dead and v.id ~= 0 then
+		if v.team ~= view.team and v.d.class == "jet" and not v.down and v.id ~= 0 then
 			local rel = view.pos - v.pos
 			local dist = rel.Magnitude
 			if dist < 5600 and dist > 1 and v.cf.LookVector:Dot(rel.Unit) > 0.9 then
@@ -699,6 +845,7 @@ local function aircraft(W, HH, h)
 	end
 	-- warnings
 	local list = {}
+	emergencies(list, view)
 	for _, t in threats(view) do
 		table.insert(list, { string.format("MISSILE  %.1f  FLARES [F]", t[2] / 1000), RED, true })
 		if os.clock() > H.beep then
@@ -738,7 +885,7 @@ local function aircraft(W, HH, h)
 		rwr(250, HH - 90, 44, view, col)
 	end
 	weapons(W, HH, h, view, col)
-	modules(cx, HH - 42, view, col)
+	modules(cx, HH - 66, view, col)
 end
 
 -- armour -----------------------------------------------------------------------------------------
@@ -832,11 +979,9 @@ local function ground(W, HH, h)
 	compass(W, 112, heading(cam), BONE)
 	scope(112, HH - 118, 82, view.pos, heading(cam), 1500, BONE)
 	weapons(W, HH, h, view, GREEN)
-	modules(cx, HH - 42, view, GREEN)
+	modules(cx, HH - 66, view, GREEN)
 	local list = {}
-	if (view.model:GetAttribute("trackL") or 1) <= 0.05 or (view.model:GetAttribute("trackR") or 1) <= 0.05 then
-		table.insert(list, { if d.tracked then "TRACK BROKEN: STAY PUT TO REPAIR" else "TYRES SHREDDED", RED, true })
-	end
+	emergencies(list, view)
 	for _, t in threats(view) do
 		table.insert(list, { string.format("INCOMING  %.0f m   SMOKE [F]", t[2]), RED, true })
 	end
@@ -954,10 +1099,26 @@ local function overlay(W, HH)
 	for i, t in toasts do
 		G:text(W / 2, HH * 0.24 + (i - 1) * 22, t[1], 15, AMBER, 0.5, Canvas.MONO, clamp(now - t[2] - 3, 0, 1))
 	end
+	for side, list in { alerts, crits } do
+		for i = #list, 1, -1 do
+			if now - list[i][3] > (if side == 1 then 5 else 3.4) then
+				table.remove(list, i)
+			end
+		end
+		for i, q in list do
+			local a = clamp(now - q[3] - (if side == 1 then 4 else 2.4), 0, 1)
+			local c = if side == 1 then (if q[2] then GREEN elseif q[4] then RED else AMBER) else (if q[4] then RED else BONE)
+			if side == 1 then
+				G:text(W / 2 - 200, HH * 0.6 + (i - 1) * 19, q[1], 13, c, 0.5, Canvas.BOLD, a)
+			else
+				G:text(W / 2 + 60, HH / 2 - 40 - (i - 1) * 19, q[1], 14, c, 0, Canvas.BOLD, a)
+			end
+		end
+	end
 	if subtitle and now - subT < 6.5 then
 		local a = clamp(now - subT - 5.6, 0, 1)
 		local n = floor((now - subT) * 46)
-		local y = HH - 96
+		local y = HH - 168
 		G:text(W / 2, y - 18, subtitle[1], 11, AMBER, 0.5, Canvas.BOLD, a)
 		G:text(W / 2, y, string.sub(subtitle[2], 1, n), 15, BONE, 0.5, Canvas.MONO, a)
 	end
@@ -987,6 +1148,15 @@ local function overlay(W, HH)
 	end
 end
 
+local HOW = {
+	Hull = { "AIRCRAFT DESTROYED", "VEHICLE DESTROYED", "BOAT DESTROYED" },
+	Impact = { "AIRCRAFT CRASHED", "VEHICLE WRECKED", "BOAT WRECKED" },
+	Breakup = { "AIRCRAFT BROKE UP" },
+	Fire = { "AIRCRAFT BURNED OUT", "VEHICLE BURNED OUT", "BOAT BURNED OUT" },
+	Ammunition = { "AMMUNITION EXPLODED", "AMMUNITION EXPLODED", "AMMUNITION EXPLODED" },
+	Crew = { "CREW KNOCKED OUT", "CREW KNOCKED OUT", "CREW KNOCKED OUT" },
+	Sunk = { "BOAT SUNK", "VEHICLE FLOODED", "BOAT SUNK" },
+}
 -- called once per frame. mode: "vehicle" | "foot" | "none"
 function H.update(dt: number, mode: string)
 	local full = gui.AbsoluteSize
@@ -1015,9 +1185,14 @@ function H.update(dt: number, mode: string)
 				else
 					ground(W, HH, h)
 				end
-			elseif not v.dead then
-				G:text(W / 2, HH - 60, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Exit, Controls.LABEL.Seat), 14, BONE, 0.5)
-				modules(W / 2, HH - 42, v, BONE)
+			elseif v.dead then
+				local how = HOW[v.how or "Hull"] or HOW.Hull
+				G:rect(W / 2 - 190, HH * 0.3 - 26, 380, 66, INK, 0.45)
+				G:text(W / 2, HH * 0.3 - 6, how[if v.d.air then 1 elseif v.d.boat then 3 else 2] or how[1], 22, RED, 0.5, Canvas.BOLD)
+				G:text(W / 2, HH * 0.3 + 22, "[" .. (if Settings.touch then "EXIT" else Controls.LABEL.Exit) .. "]  CONTINUE", 13, BONE, 0.5)
+			else
+				G:text(W / 2, HH - 40, string.format("%s  ·  PASSENGER   [%s] LEAVE   [%s] TAKE CONTROLS", v.d.name, Controls.LABEL.Exit, Controls.LABEL.Seat), 14, BONE, 0.5)
+				modules(W / 2, HH - 130, v, BONE)
 			end
 		elseif mode == "foot" and H.soldier then
 			objectives(W, HH, cam)

@@ -13,6 +13,7 @@ local Ram = require(Shared.Physics.Ram)
 local Flight = require(Shared.Physics.FlightModel)
 local Vehicles = require(script.Parent.VehicleService)
 local Weapons = require(script.Parent.WeaponService)
+local Damage = require(script.Parent.Damage)
 local Match = require(script.Parent.MatchService)
 local Weather = require(script.Parent.WeatherService)
 local B = {}
@@ -200,7 +201,7 @@ local function pickTarget(rec, range, filter)
 	local best, score
 	local p = rec.root.Position
 	for _, o in Vehicles.list do
-		if o.team ~= rec.team and not o.dead and (o.crew[1] or o.bot) and filter(o) then
+		if o.team ~= rec.team and not o.dead and not o.down and (o.crew[1] or o.bot) and filter(o) then
 			local d = (o.root.Position - p).Magnitude
 			local s = d * (if o.bot then 1.1 else 1)
 			if d < range and (not score or s < score) then
@@ -258,7 +259,7 @@ local function flyJet(b, dt)
 	end
 	local aim
 	local t = b.target
-	if t and t.dead then
+	if t and (t.dead or t.down) then
 		t = nil
 	end
 	local want = 0.92
@@ -517,7 +518,7 @@ local function drive(b, dt)
 		end
 	end
 	local t = if b.sees then b.target else nil
-	if t and t.dead then
+	if t and (t.dead or t.down) then
 		t = nil
 	end
 	local throttle, steer, brake = 0, 0, 0
@@ -606,7 +607,7 @@ local function sail(b, dt)
 		end)
 		b.sees = b.target ~= nil and visible(pos + Vector3.new(0, 10, 0), b.target, rec)
 	end
-	local t = if b.sees and b.target and not b.target.dead then b.target else nil
+	local t = if b.sees and b.target and not (b.target.dead or b.target.down) then b.target else nil
 	local s = if river then pos.X else pos.Z
 	if not b.leg or math.abs(s - b.leg) < 90 then
 		-- mostly forward to the fight, sometimes back towards home water
@@ -765,6 +766,31 @@ local function rate(pos: Vector3): number
 	return 1 / 20
 end
 
+-- damage control: put fires out, stop to mend what a crew can mend
+local function tend(b, dt)
+	local rec = b.rec
+	b.care = (b.care or 0) - dt
+	if b.care <= 0 then
+		b.care = 1.5
+		if rec.fire and not rec.putting and os.clock() - rec.fire > 2 then
+			Damage.extinguish(rec)
+		elseif not rec.d.air and not rec.fire and not rec.repair and not rec.d.boat then
+			local m = rec.mods
+			b.halt = m.engine < 0.35 or m.trackL <= 0.05 or m.trackR <= 0.05 or m.gun <= Damage.GONE or m.turret <= Damage.GONE
+			if b.halt and rec.root.AssemblyLinearVelocity.Magnitude < 7 then
+				Damage.repair(rec)
+			end
+		end
+	end
+	if rec.repair or (b.halt and not rec.fire) then
+		local u = b.sim.u
+		u.throttle, u.steer, u.brake = 0, 0, 1
+	end
+	if rec.repair then
+		b.halt, b.stuck = false, 0
+	end
+end
+
 -- dt: heartbeat step
 function B.step(frame)
 	if not world then
@@ -806,6 +832,9 @@ function B.step(frame)
 			sail(b, dt)
 		elseif grid then
 			drive(b, dt)
+		end
+		if not rec.gone then
+			tend(b, dt)
 		end
 		if not rec.gone then
 			if not rec.d.air then
@@ -851,7 +880,7 @@ function B.populate(dt)
 			end
 		end
 		for rec in bots do
-			if rec.team == side and not rec.dead then
+			if rec.team == side and not rec.dead and not rec.down then
 				n += 1
 			end
 		end

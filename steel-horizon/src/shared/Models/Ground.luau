@@ -82,6 +82,7 @@ local function tracks(M, o)
 			rings[i] = { V(x - o.w / 2, p[2] - ny * th * 0.4, p[1] - nz * th * 0.4), V(x + o.w / 2, p[2] - ny * th * 0.4, p[1] - nz * th * 0.4), V(x + o.w / 2, p[2] + ny * th * 0.4, p[1] + nz * th * 0.4), V(x - o.w / 2, p[2] + ny * th * 0.4, p[1] + nz * th * 0.4) }
 		end
 		table.insert(rings, rings[1])
+		M:node("track" .. side, V(0, 0, 0)) -- runs off when it is cut
 		M:mat("track"):loft(rings, "none")
 		-- static cleats keep distant tracks reading correctly
 		M:node("cleats" .. side, V(0, 0, 0))

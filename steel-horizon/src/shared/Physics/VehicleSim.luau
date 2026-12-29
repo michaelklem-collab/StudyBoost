@@ -112,6 +112,12 @@ function Sim:step(dt: number)
 	local up = cf:VectorToObjectSpace(Vector3.yAxis)
 	local dead = self.model:GetAttribute("Dead")
 	u.damage = self:damage()
+	if self.model:GetAttribute("PilotOut") then -- hands off the stick, power where it was
+		u.pitch, u.roll, u.yaw, u.collective, u.brake = 0, 0, 0, -0.35, 0
+		u.throttle = math.min(u.throttle, 0.7)
+	elseif self.model:GetAttribute("NoDriver") then
+		u.throttle, u.steer = 0, 0
+	end
 	if dead then
 		u.throttle, u.engineOn = 0, false
 		u.damage.engine, u.damage.tail = 0, 0.2

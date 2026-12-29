@@ -35,7 +35,7 @@ end
 C.BINDS = {
 	Weapon1 = { K.One }, Weapon2 = { K.Two }, Weapon3 = { K.Three }, Weapon4 = { K.Four }, Weapon5 = { K.Five },
 	NextWeapon = { K.Z, K.ButtonY }, Flares = { K.F, K.ButtonB }, Gear = { K.G, K.DPadDown }, Flaps = { K.H, K.DPadUp }, Camera = { K.V, K.ButtonR3 },
-	Exit = { K.X, K.ButtonSelect }, Enter = { K.E, K.ButtonX }, Reload = { K.R }, Map = { K.M, K.DPadRight }, Lock = { K.T, K.DPadLeft }, Engine = { K.I },
+	Exit = { K.X, K.ButtonSelect }, Enter = { K.E, K.ButtonX }, Reload = { K.R, K.ButtonL3 }, Map = { K.M, K.DPadRight }, Lock = { K.T, K.DPadLeft }, Engine = { K.I },
 	Scores = { K.Tab }, Instructor = { K.N }, Menu = { K.P, K.ButtonStart }, Seat = { K.J },
 }
 C.LABEL = {}

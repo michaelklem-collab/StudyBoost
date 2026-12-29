@@ -161,6 +161,8 @@ return function(d, detail: number?)
 			end
 			M:loft({ keel, top, crown })
 		end
+		M:node("wing" .. side, d.wings[1].root) -- its own node, so that it can come off
+		M:mat("body")
 		for _, w in d.wings do
 			M:wing(w, w.parts or {}, side)
 			if w.rail then
@@ -178,6 +180,7 @@ return function(d, detail: number?)
 		end
 		local navs = M.attach["tip" .. side]
 		navs.nav = if side == "R" then "green" else "red"
+		M.current = "hull"
 		if d.canard then
 			M:node("canard" .. side, Mesh.foilPoint(d.canard, 0, 0.5), V(1, 0, 0))
 			M:foil(d.canard, 0, 1, 0, 1)
@@ -199,11 +202,13 @@ return function(d, detail: number?)
 			M:foil(d.fin, 0, 1, 0, 1)
 			M.current = "hull"
 		else
+			M:node("fin" .. side, d.fin.root)
 			M:wing(d.fin, { { "rudder", 0.1, 0.72, 0.72, 1 } }, side)
 		end
 		if d.fin.cap and not d.fin.single then -- dielectric fin tip
 			M:mat(d.radomeMat or "radome"):foil(d.fin, 0.93, 1.02, -0.01, 1.01, 1.15)
 		end
+		M.current = "hull"
 		if d.ventral then
 			M:mat("body"):foil(d.ventral, 0, 1, 0, 1)
 		end
@@ -240,10 +245,12 @@ return function(d, detail: number?)
 	end)
 
 	if d.fin.single then
+		M:node("finR", d.fin.root)
 		M:mat("body"):wing(d.fin, { { "rudder", 0.08, d.fin.rud or 0.78, 0.74, 1 } }, "R")
 		if d.fin.cap then
 			M:mat(d.radomeMat or "radome"):foil(d.fin, 0.94, 1.02, -0.01, 1.01, 1.15)
 		end
+		M.current = "hull"
 	end
 	if d.extra then
 		d.extra(M, V, Parts, hi)

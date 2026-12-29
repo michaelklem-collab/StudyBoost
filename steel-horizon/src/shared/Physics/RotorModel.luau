@@ -62,7 +62,7 @@ function R.step(d, s, u, dt)
 	local beta = if speed > 8 then clamp(v.X / speed, -1, 1) else 0
 	local wy = (yawRate - w.Y) * 4 * tail - beta * coord * 2.2
 	if not d.coaxial then
-		wy += (1 - tail) * 3.4 * power * rr -- torque reaction when the tail rotor is gone
+		wy += (1 - tail) * (3.4 * power * rr - w.Y * 0.8) -- torque reaction when the tail rotor is gone
 	end
 	if vrs > 0 then
 		wx += math.noise(os.clock() * 3, 1.1) * 5 * vrs
