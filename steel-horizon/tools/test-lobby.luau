@@ -5,10 +5,16 @@ local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")
 function Builder.terrain() end
 local Shop = server.require("src/shared/Defs/Shop")
-for i = 2, 5 do
-	Shop.TIERS[i].product = 1000 + i
+-- the owner has created products on the website, not very tidily; the two passes are real passes
+E.game._p.GameId = 4242
+E.products = {
+	{ id = 1002, name = "Tier II vehicle" }, { id = 9001, name = "Something from another game" }, { id = 1003, name = "tier iii vehicle" }, { id = 1004, name = "TIER IV VEHICLE" },
+	{ id = 1005, name = "Tier V Vehicle!" }, { id = 2001, name = "Crate of Credits" },
+}
+for _, item in Shop.ITEMS do
+	item.pass = if item.key == "vip" then 3001 elseif item.key == "arsenal" then 3002 else 0
 end
-Shop.PACKS[1].product, Shop.PASSES[1].pass, Shop.PASSES[2].pass = 2001, 3001, 3002
+Shop.PASSES[1].pass, Shop.PASSES[2].pass = 3001, 3002
 server.run("src/server/Main.server")
 local Match = server.require("src/server/MatchService")
 local Profile = server.require("src/server/Profile")
@@ -45,6 +51,7 @@ local function join(i)
 end
 while match:GetAttribute("Phase") ~= "Live" do
 	E.step(1 / 30)
+	assert(E.now < 400 and next(E.errors) == nil, "the map never loaded: " .. tostring(next(E.errors)))
 end
 Match.admin(ps[1] or { UserId = 1 }, "Bots", 0)
 match:SetAttribute("Bots", 0)
@@ -232,12 +239,26 @@ check("VIP pays double", data.credits == c1 + 200, data.credits - c1)
 Market.PromptGamePassPurchaseFinished:Fire(b, 3002, false)
 run(0.1)
 check("cancelled pass gives nothing", not Profile.owns(b, "Su-57"))
-op(b, "Admin", "Credits")
+local final
+local ids = E.game:GetService("ReplicatedStorage"):FindFirstChild("ShopIds")
+check("products are found by their names", ids:GetAttribute("tier2") == 1002 and ids:GetAttribute("tier3") == 1003 and ids:GetAttribute("tier5") == 1005 and ids:GetAttribute("pack1") == 2001 and ids:GetAttribute("pack2") == nil and ids:GetAttribute("Ready") == 7, ids:GetAttribute("Ready"))
+E.prompts = {}
+op(b, "Order", "pack", 2)
 run(0.1)
-check("only the game owner gets test credits", data.credits < c1 + 5000, data.credits)
+check("a product that does not exist yet opens no window", #E.prompts == 0)
+table.insert(E.products, { id = 2002, name = "Truck of credits" })
+op(b, "Admin", "Shop")
+run(1)
+check("only the game owner may look for products", ids:GetAttribute("pack2") == nil)
+run(190)
+check("a new product appears without a restart", ids:GetAttribute("pack2") == 2002)
+op(b, "Order", "pack", 2)
+run(0.1)
+check("and can be bought", E.prompts[1] and E.prompts[1].product == 2002)
+
+final = data.credits
 
 -- saving --------------------------------------------------------------------------------------------
-local final = data.credits
 E.leave(b)
 run(1)
 local saved = E.store["SteelHorizon_v1/p_120"]

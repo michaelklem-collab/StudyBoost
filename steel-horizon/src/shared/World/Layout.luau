@@ -247,6 +247,12 @@ function L.build(w)
 		place(shape("crates", 8), -120, 330, 70)
 	end
 
+	-- one of the smaller town buildings
+	local function little(k)
+		k = floor(k) % 6
+		return if k == 0 then shape("diner", floor(R(0, 2.99))) elseif k == 1 then shape("shop", floor(R(0, 5.99)), snow) elseif k == 2 then shape("greenhouse") elseif k == 3 then shape("hut", floor(R(0, 3.99)), snow) else home(floor(R(0, 23.99)))
+	end
+
 	-- objective areas -----------------------------------------------------------
 	local settled = #out.structures + 1
 	for _, z in def.zones do
@@ -281,6 +287,10 @@ function L.build(w)
 			end
 			place(shape("sandbags", 7), -40, 0, 90)
 			place(shape("sandbags", 7), 40, 0, -90)
+			place(shape("clockTower", arid), -78, -112, 0)
+			place(shape("diner", floor(R(0, 2.99))), 168, 110, -90)
+			place(shape("greenhouse"), -168, 110, 90)
+			place(shape("fireStation", snow), 0, -128, 0)
 			-- shops at the crossing, a second row of homes with sheds behind
 			for i = -1, 1, 2 do
 				place(shape("shop", floor(R(0, 5.99)), snow), i * 112, -118 - i * 14, 0)
@@ -322,7 +332,13 @@ function L.build(w)
 				for gz = -2, 2 do
 					if math.max(math.abs(gx), math.abs(gz)) == 2 and R() > 0.12 then
 						local cx, cz = gx * step, gz * step
-						if R() > 0.5 then
+						if gx == 0 and gz == 2 then
+							place(shape("hospital", snow), cx, cz, 180)
+						elseif gx == 2 and gz == 0 then
+							place(shape("fireStation", snow), cx, cz, -90)
+						elseif gx == -2 and gz == 0 then
+							place(shape("school", snow), cx, cz, 90)
+						elseif R() > 0.5 then
 							place(shape("office", 3 + floor(R(0, 4.99)), floor(R(0, 3.99))), cx, cz, if R() > 0.5 then 90 else 0)
 						else
 							place(shape("block", 3 + floor(R(0, 1.99)), if R() > 0.6 then 9 else 5, floor(R(0, 4.99))), cx, cz + R(-20, 20), if R() > 0.5 then 90 else 0)
@@ -476,6 +492,16 @@ function L.build(w)
 			place(shape("bunker"), 20, 70, 180)
 			place(shape("sandbags", 9), -20, -70, 0)
 		end
+		if kind ~= "village" and kind ~= "city" and kind ~= "bridge" and kind ~= "runway" and kind ~= "harbour" then
+			-- people live round it: a loose ring of houses, shops and gardens on the edge
+			local r = size * 0.92 - 24
+			for k = 0, 11 do
+				local a = rad(k * 30 + 15)
+				if R() > 0.15 then
+					place(little(R(0, 6)), math.sin(a) * r, math.cos(a) * r * 0.96, k * 30 + 195)
+				end
+			end
+		end
 		table.insert(out.zones, { id = z.id, name = z.name, cf = CFrame.new(X, flagY, Z), radius = math.clamp(size * 0.42, 90, 170), size = size })
 	end
 
@@ -515,10 +541,12 @@ function L.build(w)
 			if wide then
 				put(shape("office", 3 + k % 4, k // 5 % 4), q.x, q.z, q.yaw, q.y)
 			elseif q.row == 1 and k % 6 == 0 then
-				put(shape("shop", k // 6 % 6, snow), q.x, q.z, q.yaw, q.y)
+				put(if k % 12 == 0 then shape("diner", k // 12) else shape("shop", k // 6 % 6, snow), q.x, q.z, q.yaw, q.y)
 			else
 				put(shape("townhouse", 3 + floor(q.k * 2.99), k % 6), q.x, q.z, q.yaw, q.y)
 			end
+		elseif k % 11 == 0 then
+			put(if k % 22 == 0 then shape("greenhouse") else shape("diner", k // 11), q.x, q.z, q.yaw, q.y)
 		elseif q.row == 2 and k % 3 == 0 then
 			put(shape("hut", k // 3 % 4, snow), q.x, q.z, q.yaw, q.y)
 		elseif q.row == 1 and k % 7 == 0 then
@@ -532,7 +560,44 @@ function L.build(w)
 		local function place(sh, dx, dz, yaw)
 			put(sh, q.x + dx, q.z + dz, yaw, q.y)
 		end
-		if def.urban or i % 4 == 0 then
+		if i % 2 == 1 then -- every second one has a landmark
+			local mark = (i // 2 + def.seed) % 5
+			if mark == 0 then
+				place(shape("castle", arid), 0, 0, 0)
+				for k = -1, 1, 2 do
+					place(home(floor(R(0, 23.99))), k * 92, 56, k * -90)
+					place(home(floor(R(0, 23.99))), k * 92, -50, k * -90)
+				end
+			elseif mark == 1 then
+				place(shape("school", snow), -30, -62, 0)
+				place(shape("stadium"), 46, 38, 0)
+				place(shape("playground"), -50, 8, 0)
+				place(shape("greenhouse"), -58, 62, 180)
+				place(little(R(0, 6)), 72, -66, 0)
+			elseif mark == 2 then
+				place(shape("market"), 0, 4, 0)
+				place(shape("clockTower", arid), 0, -60, 0)
+				place(shape("fireStation", snow), -68, -58, 0)
+				place(shape("diner", i), 58, -62, 0)
+				for k = -2, 2 do
+					place(home(floor(R(0, 23.99))), k * 42, 66, 180)
+				end
+			elseif mark == 3 then
+				place(shape("hospital", snow), 0, -54, 0)
+				place(shape("diner", i), -72, -58, 0)
+				place(shape("greenhouse"), 74, -58, 0)
+				place(shape("playground"), 0, 8, 0)
+				for k = -2, 2 do
+					place(little(k + 7), k * 42, 64, 180)
+				end
+			else
+				place(shape("stadium"), 0, 20, 0)
+				place(shape("shop", i, snow), -78, -60, 0)
+				place(shape("diner", i), 78, -60, 0)
+				place(shape("clockTower", arid), 86, 40, 0)
+				place(home(floor(R(0, 23.99))), -86, 50, 90)
+			end
+		elseif def.urban or i % 4 == 0 then
 			if def.urban then
 				place(shape("office", 4 + i % 4, i % 4), -62, -40, 0)
 				place(shape("office", 3 + i % 3, (i + 1) % 4), 62, -40, 0)

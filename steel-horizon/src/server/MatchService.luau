@@ -19,6 +19,7 @@ local Weather = require(script.Parent.WeatherService)
 local Infantry = require(script.Parent.Infantry)
 local Profile = require(script.Parent.Profile)
 local Lobby = require(script.Parent.Lobby)
+local Store = require(script.Parent.Store)
 local Shop = require(Shared.Defs.Shop)
 local M = {}
 local SIDES = { "Volk", "Sokol" }
@@ -292,13 +293,25 @@ Infantry.onDied = function(player, hum)
 	bump(player, "Deaths")
 	local kname = hum:GetAttribute("Killer")
 	local kp = kname and Players:FindFirstChild(kname)
-	Net.Event:FireAllClients("Kill", kp and kp.DisplayName, kp and kp:GetAttribute("Side"), player.DisplayName, player:GetAttribute("Side"), hum:GetAttribute("Weapon") or "Lost", "Infantry")
+	Net.Event:FireAllClients("Kill", if kp then kp.DisplayName else hum:GetAttribute("KillerBot"), if kp then kp:GetAttribute("Side") else hum:GetAttribute("KillerSide"), player.DisplayName, player:GetAttribute("Side"), hum:GetAttribute("Weapon") or "Lost", "Infantry")
 	if kp and kp ~= player then
 		bump(kp, "Kills")
 		M.award(kp, POINTS.infantry, "Soldier down")
 	end
 	M.loss(player:GetAttribute("Side"), WEIGHT.infantry)
 	M.dropFlag(player)
+end
+
+-- a soldier without a player (Squad) has fallen
+function M.footLost(bot, hum)
+	local kname = hum:GetAttribute("Killer")
+	local kp = kname and Players:FindFirstChild(kname)
+	Net.Event:FireAllClients("Kill", if kp then kp.DisplayName else hum:GetAttribute("KillerBot"), if kp then kp:GetAttribute("Side") else hum:GetAttribute("KillerSide"), bot.Name, bot.team, hum:GetAttribute("Weapon") or "Lost", "Infantry")
+	if kp and kp:GetAttribute("Side") ~= bot.team then
+		bump(kp, "Kills")
+		M.award(kp, POINTS.infantry, "Soldier down")
+	end
+	M.loss(bot.team, WEIGHT.infantry * 0.5) -- a bot costs its side half as much as a player
 end
 
 -- spawning ---------------------------------------------------------------------
@@ -347,6 +360,71 @@ function M.spawnVehicle(id: string, side: string, opts)
 	return nil
 end
 
+-- One helicopter, one tank, one jet and one boat per side (Config.LIMIT). A machine keeps its
+-- place until it is lost; one that nobody has sat in for a while does not count any more.
+function M.holders(side: string, class: string, except: Player?): { any }
+	local list = {}
+	for _, rec in Vehicles.list do
+		if rec.team == side and rec.d.class == class and not rec.dead and not rec.down and not rec.gone then
+			local empty = not rec.bot and next(rec.crew) == nil
+			local stale = empty and ((except ~= nil and rec.owner == except) or (rec.emptySince and os.clock() - rec.emptySince > Config.ABANDONED))
+			if not stale then
+				table.insert(list, rec)
+			end
+		end
+	end
+	return list
+end
+
+-- May one more of this class take the field? Bots make room for people.
+function M.makeRoom(player, side: string, class: string): boolean
+	local limit = Config.LIMIT[class]
+	if not limit then
+		return true
+	end
+	local list = M.holders(side, class, player)
+	local over = #list - limit + 1
+	local bots = {}
+	for _, rec in list do
+		if rec.bot and next(rec.crew) == nil then
+			table.insert(bots, rec)
+		end
+	end
+	if over > #bots then
+		return false
+	end
+	for i = 1, over do
+		Vehicles.destroy(bots[i])
+	end
+	return true
+end
+
+-- who has them, for the deploy screens: "" = free, "bot" = a person may take it over
+function M.publishSlots()
+	for _, side in SIDES do
+		for class, limit in Config.LIMIT do
+			local list = M.holders(side, class)
+			local who = ""
+			if #list >= limit then
+				who = "bot"
+				local names = {}
+				for _, rec in list do
+					local p = rec.crew[1] or select(2, next(rec.crew)) or rec.owner
+					if not rec.bot or p then
+						table.insert(names, if p and p.Parent then p.DisplayName else "somebody")
+					end
+				end
+				if #names >= limit then
+					who = names[1]
+				end
+			end
+			folder:SetAttribute("Slot_" .. side .. "_" .. class, who)
+		end
+	end
+end
+
+local CALLED = { jet = "jet", heli = "helicopter", tank = "tank", boat = "boat" }
+
 function M.canSpawn(player): boolean
 	return M.live and not Vehicles.byPlayer[player] and not player:GetAttribute("Alive") and now() >= (respawnAt[player] or 0) - 0.25
 end
@@ -382,6 +460,12 @@ function M.requestSpawn(player, id, point, air)
 			end
 		end
 	end
+	if not M.makeRoom(player, side, class) then
+		local rec = M.holders(side, class, player)[1]
+		local who = rec and (rec.crew[1] or select(2, next(rec.crew)))
+		Net.Event:FireClient(player, "Toast", string.format("%s already has its %s%s. You can take the next one when it is destroyed.", Config.TEAMS[side].name, CALLED[class] or class, if who then " (" .. who.DisplayName .. ")" else ""))
+		return
+	end
 	respawnAt[player] = now() + 3
 	if class == "infantry" then
 		local spots = M.spots(side, "infantry")
@@ -389,9 +473,9 @@ function M.requestSpawn(player, id, point, air)
 		Infantry.spawn(player, cf, { kit = id })
 		return
 	end
-	-- clean up this player's previous, empty vehicle
-	for _, rec in Vehicles.list do
-		if rec.owner == player and not rec.crew[1] and not rec.dead then
+	-- clean up this player's previous, empty vehicle, and abandoned ones of a limited class
+	for _, rec in table.clone(Vehicles.list) do
+		if not rec.dead and not rec.bot and next(rec.crew) == nil and (rec.owner == player or (Config.LIMIT[class] and rec.team == side and rec.d.class == class and rec.emptySince and os.clock() - rec.emptySince > Config.ABANDONED)) then
 			Vehicles.destroy(rec)
 		end
 	end
@@ -404,9 +488,17 @@ function M.requestSpawn(player, id, point, air)
 	rec.owner = player
 	player:SetAttribute("Alive", true)
 	Vehicles.enter(player, rec)
+	M.publishSlots()
 end
 
 -- flags ---------------------------------------------------------------------------
+function M.stands(): { Vector3 }
+	local out = {}
+	for _, f in M.flags do
+		table.insert(out, f.home)
+	end
+	return out
+end
 local function flagState(side, state, pos, by)
 	local f = M.flags[side]
 	f.state, f.pos, f.by = state, pos, by
@@ -528,6 +620,9 @@ local function tickZones(dt)
 					count(pos, p:GetAttribute("Side"), p)
 				end
 			end
+		end
+		for _, bot in Weapons.soldiers do
+			count(bot.root.Position, bot.team)
 		end
 		local net = power.Volk - power.Sokol
 		local contested = power.Volk > 0 and power.Sokol > 0
@@ -790,8 +885,11 @@ function M.admin(player, key, a, b)
 	if not M.isAdmin(player) then
 		return
 	end
-	if key == "Credits" then
-		Profile.gift(player, 10000) -- the owner of the game only, checked in there
+	if key == "Shop" then -- look for new products now instead of at the next round of the clock
+		task.spawn(function()
+			local n = Store.search()
+			Net.Event:FireClient(player, "Toast", string.format("Robux shop: %d of %d items are on sale.", n, #Shop.ITEMS))
+		end)
 		return
 	end
 	if key == "Match" and Modes[a] and Maps[b] and type(Modes[a]) == "table" and Modes[a].classes and Maps[b].name then
@@ -825,6 +923,7 @@ end
 local minute = 0
 function M.second(dt)
 	M.rebalance(dt)
+	M.publishSlots()
 	minute += dt
 	if minute >= 60 then
 		minute = 0

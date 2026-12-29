@@ -34,7 +34,7 @@ function I.ragdoll(char)
 	end
 end
 
-local function dress(char, team: string)
+function I.dress(char, team: string)
 	local u = UNIFORM[team] or UNIFORM.Volk
 	for _, c in char:GetChildren() do
 		if c:IsA("Accessory") or c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") then
@@ -47,6 +47,14 @@ local function dress(char, team: string)
 				c.Color = if boots then Color3.fromRGB(34, 32, 30) elseif string.find(c.Name, "Leg") then u[1]:Lerp(Color3.new(), 0.12) else u[1]
 				c.Material = Enum.Material.SmoothPlastic
 			end
+		end
+	end
+	-- big heads, short round bodies: everybody looks like a toy soldier
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	for name, v in { HeadScale = 1.35, BodyHeightScale = 0.95, BodyWidthScale = 1.08, BodyDepthScale = 1.08 } do
+		local s = hum and hum:FindFirstChild(name)
+		if s then
+			s.Value = v
 		end
 	end
 	char:SetAttribute("Side", team) -- clients add helmet, vest and rifle meshes
@@ -72,7 +80,7 @@ function I.spawn(player: Player, cf: CFrame, opts)
 	hum.JumpPower = 42
 	hum.UseJumpPower = true
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	dress(char, player:GetAttribute("Side") :: any)
+	I.dress(char, player:GetAttribute("Side") :: any)
 	char:PivotTo(cf + Vector3.new(0, 3.4, 0))
 	if opts.velocity then
 		root.AssemblyLinearVelocity = opts.velocity

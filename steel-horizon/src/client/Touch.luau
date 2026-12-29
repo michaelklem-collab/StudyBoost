@@ -7,6 +7,7 @@ local Controls = require(script.Parent.Controls)
 local Pilot = require(script.Parent.Pilot)
 local T = {}
 T.last = nil :: any
+T.tool = false -- the soldier holds his hammer
 T.sig = nil :: string?
 local make = Ui.make
 if not Ui.touch then
@@ -91,7 +92,7 @@ UserInputService.TouchEnded:Connect(function(i)
 end)
 
 -- buttons --------------------------------------------------------------------------------
-local AIR, GROUND, FOOT, ALL = 1, 2, 4, 7
+local AIR, GROUND, FOOT, ALL, TOOL = 1, 2, 4, 15, 8 -- TOOL: on foot with the hammer out
 local buttons = {}
 local function hold(field, text, size, x, y, show)
 	local b = round(stage, size, UDim2.new(1, x, 1, y), text)
@@ -126,9 +127,14 @@ tap("Lock", "HOLD", 54, -276, -146, AIR)
 tap("Gear", "GEAR", 50, -350, -58, AIR, "jet")
 tap("Camera", "VIEW", 50, -200, -252, AIR + GROUND)
 tap("Reload", "RELOAD", 60, -52, -214, FOOT)
+tap("Weapon4", "HAMMER", 60, -128, -288, FOOT)
+tap("Reload", "TURN", 60, -52, -214, TOOL)
+tap("Lock", "PIECE", 66, -286, -152, TOOL)
+tap("Exit", "REMOVE", 60, -204, -246, TOOL)
+tap("Weapon1", "GUN", 60, -128, -288, TOOL)
 tap("Gear", "GRENADE", 66, -286, -152, FOOT)
 tap("Flaps", "SMOKE", 54, -204, -246, FOOT)
-tap("Enter", "BOARD", 66, -290, -76, FOOT)
+tap("Enter", "BOARD", 66, -290, -76, FOOT + TOOL)
 tap("Reload", "REPAIR", 54, -350, -130, AIR + GROUND)
 tap("Exit", "EXIT", 50, -134, -288, AIR + GROUND)
 tap("Map", "MAP", 46, -60, -288, ALL)
@@ -136,7 +142,7 @@ tap("Menu", "II", 46, -40, -480, ALL)
 
 function T.update(mode: string)
 	local v = Pilot.view
-	local bit = if mode == "foot" then FOOT elseif v and v.d.air then AIR else GROUND
+	local bit = if mode == "foot" then (if T.tool then TOOL else FOOT) elseif v and v.d.air then AIR else GROUND
 	local on = mode ~= "none" and mode ~= "lobby" and Controls.enabled
 	gui.Enabled = on
 	GuiService.TouchControlsEnabled = mode == "foot" or mode == "lobby"

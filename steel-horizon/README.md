@@ -1,8 +1,8 @@
 # Steel Horizon
 
 A multiplayer combined-arms sandbox for Roblox: 79 jets, helicopters,
-tanks, trucks and boats from the USA, Germany, China, the Soviet Union and Russia, 15 kinds of soldier, seven
-theatres, seven modes, and bots to fill empty seats. Two teams, RED and BLUE, each with its own base. All places
+tanks, trucks and boats from the USA, Germany, China, the Soviet Union and Russia, 30 kinds of soldier, seven
+theatres, seven modes, a hammer to build with, and bots that play when few people are on. Two teams, RED and BLUE, each with its own base. All places
 are fictional.
 
 There are no imported models, textures or free-model scripts. Every aircraft, tank, building
@@ -32,7 +32,8 @@ first at:
 - landing-gear and suspension contact on real terrain
 - how boats sit in real Roblox water, and what happens when vehicles really touch: walls, bridges,
   jetties and each other
-- how strong the colours and the dark vehicle outlines look under real Roblox lighting
+- how strong the colours, outlines and round clouds look under real Roblox lighting, and whether the comic fonts fit everywhere
+- how bots on foot walk over real terrain and through doorways
 - memory at the High and Ultra presets, which paint 1024 px textures per vehicle type
 
 ## Lobby and teams
@@ -45,7 +46,7 @@ fighting. Bots top up the smaller team in the meantime.
 
 ## Unlocks
 
-Tier I is free: 18 vehicles, at least one in every class, and four soldier kits. Tiers II to V are unlocked with credits from
+Tier I is free: 18 vehicles, at least one in every class, and seven soldier kits. Tiers II to V are unlocked with credits from
 kills, sectors, flags, time in battle and finished rounds. Free Roam pays nothing. Prices and
 rewards are all in `src/shared/Defs/Shop.luau`.
 
@@ -55,22 +56,66 @@ Services**; otherwise Studio sessions simply do not save.
 
 ## Robux shop
 
-Until you create the items on Roblox, the shop says "NOT SET UP YET" and sells nothing. The game
-cannot do this step for you, because the items belong to your account.
+Roblox only lets the owner of the game create things that cost Robux, so this has to be done once with your
+account. There are nine products, and the game finds them by their **names**: no ids to copy.
 
-1. Publish the game, then open it on [create.roblox.com](https://create.roblox.com/dashboard/creations).
-2. Under **Monetization > Developer Products**, create seven products: one for each of tiers II, III, IV
-   and V ("Unlock a tier II vehicle" and so on), and three credit packs.
-3. Under **Monetization > Passes**, create two passes: VIP and Full arsenal.
-4. Copy each id into `src/shared/Defs/Shop.luau`: `product = ...` for products, `pass = ...` for passes.
-   In Studio the same file is `ReplicatedStorage > Shared > Defs > Shop`.
-5. Publish again. The buttons then show the real price from Roblox.
+First publish the game (Studio: File > Publish to Roblox). Then pick one of two ways.
 
-Suggested prices are in the same file as `robux`. Everything sold for Robux can also be earned by
-playing, except double credits, and there are no random boxes.
+**By hand.** Open your game on [create.roblox.com](https://create.roblox.com/dashboard/creations), go to
+**Monetization > Developer Products** and create these, spelled exactly like this:
 
-To try expensive vehicles without playing for them, open HOST in the menu and press "Give me
-10,000 credits". Only the game's owner can use it, and everyone in Studio.
+| Name | Suggested price (Robux) | What the player gets |
+|---|---|---|
+| Tier II vehicle | 49 | one tier II vehicle |
+| Tier III vehicle | 99 | one tier III vehicle |
+| Tier IV vehicle | 179 | one tier IV vehicle |
+| Tier V vehicle | 299 | one tier V vehicle |
+| Crate of credits | 75 | 5,000 credits |
+| Truck of credits | 199 | 15,000 credits |
+| Train of credits | 449 | 40,000 credits |
+| VIP | 249 | double credits, for ever |
+| Full arsenal | 1299 | every vehicle, for ever |
+
+**With the script.** Create an Open Cloud API key that may read and write developer products of your game, then:
+
+```bash
+export ROBLOX_API_KEY=your-key
+```
+
+```bash
+python3 tools/setup-shop.py --universe YOUR_UNIVERSE_ID
+```
+
+New servers find the products by themselves. In a running one, open HOST > ROBUX SHOP: SET UP and press
+LOOK AGAIN; the same page shows which products are still missing. The buttons show the real price from
+Roblox. Until a product exists, players see COMING SOON and can still unlock everything with credits.
+
+Everything sold for Robux can also be earned by playing, except double credits, and there are no random boxes.
+
+## Who gets everything for free
+
+Only the Roblox user `michaplay15`. The list is `FREE_ACCESS` in `src/shared/Config.luau`, in small letters.
+Nobody else, not even the owner of the game under another name, gets vehicles as a gift.
+
+## One of each
+
+A team can have one jet, one helicopter, one tank and one boat on the field at a time. The hangar shows
+IN USE when the place is taken. As soon as that vehicle is destroyed, or has stood empty for 20 seconds, anyone on the team can take
+the next one. IFVs, APCs, trucks and soldiers are not limited. A bot in such a vehicle makes room for a player. The numbers
+are `LIMIT` and `ABANDONED` in `src/shared/Config.luau`.
+
+## Bots
+
+While few people are playing, bots fill both teams: soldiers with names who walk, shoot and capture, and
+crews in vehicles. Every player who joins replaces one of them.
+
+## Hammer
+
+Every soldier carries a hammer (key 4, or HAMMER on a phone). The mouse wheel or T picks one of 13 pieces, R turns
+it, a click builds it, X takes your own piece away. There are walls, a window, a door, floors, ramps, sandbags, steel walls, tank
+stoppers, barbed wire, a watchtower, a bunker, a supply crate that heals, and mines. The hammer also repairs vehicles and built pieces of your team. Building uses
+supplies, which fill up by themselves; engineer kits have about twice as many. Pieces can be shot to bits, and what stood on them
+falls. The list is in `src/shared/Defs/Build.luau`.
 
 ## Sound
 
@@ -100,7 +145,7 @@ count towards your account's monthly audio limit.
 | Russia | Su-30SM, Su-33, Su-34, Su-35S, Su-57, MiG-35, Mi-17, Mi-28, Ka-52, T-72B3, T-80BVM, T-90M, T-14, BMP-3, BMD-4, BTR-82A, KamAZ-6350 |
 | Theatres | Russian countryside, Siberian base, Eastern European city, mountains, airbase, desert range, coast |
 | Boats | PBR, Mark VI (USA), S-100, Buster (GER), Type 062, Type 22 (PRC), Grif, Shmel (SOV), Raptor (RUS) |
-| On foot | 15 kits with rifles, machine guns, a shotgun, sniper rifles and pistols; RPG-7, RPG-29, M72, Carl Gustaf, Panzerfaust 3 and PF-98 launchers; Stinger and Igla missiles; fragmentation and smoke grenades |
+| On foot | 30 kits with 30 guns, from the MP7 to a minigun; RPG-7, RPG-29, M72, Carl Gustaf, Panzerfaust 3 and PF-98 launchers and a revolver grenade launcher; Stinger and Igla against aircraft, Javelin against tanks; fragmentation and smoke grenades; the hammer |
 | Modes | Conquest, Large-Scale Battle, Combined Arms, Air Superiority, Tank Battle, Capture the Flag, Free Roam |
 | Weather | Clear, rain, storm, fog, snow, blizzard, dust, sandstorm, with a moving sun |
 
@@ -113,7 +158,7 @@ The full list is in the game under Field Manual. Phones get a stick, a throttle 
 | Steer | Mouse, or W A S D and Q E | Mouse, W A S D | W A S D, mouse aims | W A S D |
 | Power | Shift / Ctrl | Shift / Ctrl (collective) | | Shift to sprint |
 | Fire | LMB gun, Space store | LMB gun, Space store | LMB | LMB, RMB to aim |
-| Other | G gear, H flaps, B brakes, F flares, N limiter off, T laser | F flares, I engines | V sight, R put out a fire or repair | 1 2 3 weapons, R reload, G grenade, H smoke, E board |
+| Other | G gear, H flaps, B brakes, F flares, N limiter off, T laser | F flares, I engines | V sight, R put out a fire or repair | 1 2 3 weapons, 4 hammer, R reload, G grenade, H smoke, E board |
 
 In aircraft R fires the extinguisher.
 
@@ -136,12 +181,13 @@ part. The numbers are in `src/server/Damage.luau`.
 
 ## The look
 
-`src/shared/Style.luau` holds it: how colours are made bolder, the ground palette of each climate, water and
+The game is meant to look like a cartoon. `src/shared/Style.luau` holds the colours: how they are made bolder, the ground palette of each climate, water and
 glass. Vehicle paint is in `src/shared/Geometry/Livery.luau`, light and sky in `src/client/Sky.luau`. Dark outlines
-run around the nearest vehicles; their number depends on the graphics quality, and they can be turned off in
-the settings.
+run around the nearest vehicles and soldiers; their number depends on the graphics quality. Explosions are heaps of balls with
+a BOOM! over them (`src/client/Fx.luau`), trees and clouds are round (`src/client/Scenery.luau`), and menus use comic lettering
+(`src/client/Ui.luau`). Outlines and comic words can be turned off in the settings.
 
-Towns, hamlets, shops and office towers are placed by `src/shared/World/Layout.luau`. Anything that would
+Towns, hamlets, shops, office towers, castles, schools, hospitals, fire stations, stadiums, markets and more are placed by `src/shared/World/Layout.luau`. Anything that would
 stand on a road is moved beside it.
 
 ## Crashes and destruction
@@ -183,4 +229,4 @@ Needs `lune` and `rojo` on the path. After changing a vehicle model, run `lune r
 so its wheels and size match in the physics. It flies and drives every vehicle against its real-world
 figures, validates every theatre and its towns, plays all seven modes, fires every weapon and soldier kit, rams walls,
 shoots every vehicle to pieces part by part, sinks a boat, runs a round through to the
-vote and the next battle, and tests the lobby, fair teams, unlocks, saving and purchases.
+vote and the next battle, and tests the lobby, fair teams, unlocks, saving, purchases, the vehicle limits, bots on foot and every piece the hammer can build.

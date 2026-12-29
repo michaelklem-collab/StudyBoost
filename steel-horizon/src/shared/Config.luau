@@ -19,6 +19,12 @@ local Config = {
 		Sokol = { name = "BLUE", color = Color3.fromRGB(62, 138, 240), paint = { 36, 84, 168 } },
 	},
 	RESPAWN = 6,
+	-- Roblox usernames (small letters) that may use every vehicle and soldier for free.
+	-- Everybody else plays for them or buys them, whoever made the game included.
+	FREE_ACCESS = { michaplay15 = true } :: { [string]: boolean },
+	-- how many of each a team may have on the field at once; what is not listed is unlimited
+	LIMIT = { jet = 1, heli = 1, tank = 1, boat = 1 } :: { [string]: number },
+	ABANDONED = 20, -- seconds after which an empty one no longer keeps its place
 	ROUND_TIME = 20 * 60,
 	INTERMISSION = 25,
 	NET_HZ = 20,

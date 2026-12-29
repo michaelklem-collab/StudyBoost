@@ -18,6 +18,9 @@ local bullets, missiles, decoys = {}, {}, {}
 local missileId = 0
 local shots, impacts = {}, {}
 local infantry = {} -- [player] = {slot cooldowns, mags}
+-- soldiers without a player behind them (Squad): [character] = {Name, team, Character, UserId = 0, ...}.
+-- They can stand wherever a player is expected as the one who fires.
+W.soldiers = {}
 
 local rp = RaycastParams.new()
 rp.FilterType = Enum.RaycastFilterType.Exclude
@@ -25,8 +28,20 @@ rp.IgnoreWater = false
 rp.CollisionGroup = "Projectile"
 
 local function killerOf(rec, player)
+	if (player ~= nil and typeof(player) ~= "Instance") then
+		return { team = player.team, bot = player.Name }
+	end
 	return { id = rec and rec.id, player = player, team = if rec then rec.team else player and player:GetAttribute("Side"), bot = rec and rec.bot }
 end
+
+-- writes down who is hurting this man, for the kill feed
+local function blame(hum, weapon: string, killer)
+	hum:SetAttribute("Weapon", weapon)
+	hum:SetAttribute("Killer", killer and killer.player and killer.player.Name or nil)
+	hum:SetAttribute("KillerBot", killer and killer.bot or nil)
+	hum:SetAttribute("KillerSide", killer and killer.team or nil)
+end
+W.blame = blame
 
 -- radial damage to vehicles and people, then the environment
 function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: string, ignore)
@@ -46,18 +61,22 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 			end
 		end
 	end
-	for _, pl in Players:GetPlayers() do
-		local char = pl.Character
+	local function person(char, side, player)
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local root = char and char.PrimaryPart
 		if hum and root and hum.Health > 0 then
 			local dist = (root.Position - pos).Magnitude
-			if dist < radius * 1.25 and not (killer and killer.team == pl:GetAttribute("Side") and killer.player ~= pl) then
-				hum:SetAttribute("Weapon", weapon)
-				hum:SetAttribute("Killer", killer and killer.player and killer.player.Name or nil)
+			if dist < radius * 1.25 and not (killer and killer.team == side and (player == nil or killer.player ~= player)) then
+				blame(hum, weapon, killer)
 				hum:TakeDamage(power * (1 - dist / (radius * 1.25)) * 1.1)
 			end
 		end
+	end
+	for _, pl in Players:GetPlayers() do
+		person(pl.Character, pl:GetAttribute("Side"), pl)
+	end
+	for char, bot in table.clone(W.soldiers) do
+		person(char, bot.team, nil)
 	end
 	Destruction.blast(pos, radius, power)
 end
@@ -67,6 +86,7 @@ local function explode(pos, w, killer, normal, direct)
 	Net.Event:FireAllClients("Explosion", pos, w.blast, if normal and normal.Y > 0.5 then "ground" else "air", w.id)
 	W.blast(pos, w.blast, w.blastDmg or w.dmg * 0.4, killer, w.name, direct)
 end
+W.explode = explode
 
 local function filterFor(rec, player)
 	local list = {}
@@ -96,10 +116,10 @@ local function resolve(p, hit, vel)
 		local char = part:FindFirstAncestorOfClass("Model")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if hum then
-			local victim = Players:GetPlayerFromCharacter(char)
-			if not victim or victim:GetAttribute("Side") ~= p.killer.team then
-				hum:SetAttribute("Weapon", w.name)
-				hum:SetAttribute("Killer", p.killer.player and p.killer.player.Name or nil)
+			local victim = W.soldiers[char] or Players:GetPlayerFromCharacter(char)
+			local side = if (victim ~= nil and typeof(victim) ~= "Instance") then victim.team else victim and victim:GetAttribute("Side")
+			if not victim or side ~= p.killer.team then
+				blame(hum, w.name, p.killer)
 				hum:TakeDamage(w.dmg * (if part.Name == "Head" then 3 else 1.2))
 				if p.killer.player then
 					Net.Event:FireClient(p.killer.player, "Hit", w.dmg, "flesh", hum.Health <= 0)
@@ -139,7 +159,7 @@ function W.launch(rec, player, w, origin, dir, inherit, target, point)
 	missileId = missileId % 65000 + 1
 	local m = {
 		id = missileId, pos = origin, dir = dir, vel = inherit + (if w.mount == "drop" then Vector3.new(0, -8, 0) else dir * w.speed), w = w, t = 0, target = target, point = point,
-		killer = killerOf(rec, player), filter = filterFor(rec, player), rec = rec, player = player, from = origin,
+		killer = killerOf(rec, player), filter = filterFor(rec, player), rec = rec, player = if (player ~= nil and typeof(player) ~= "Instance") then nil else player, from = origin,
 	}
 	if w.torpedo then -- leaves along the tube, then turns on to the ordered course
 		m.course = Vector3.new(dir.X, 0, dir.Z).Unit
@@ -178,6 +198,9 @@ function W.seesFrom(cf: CFrame, w, target): boolean
 		end
 		local tail = target.root.CFrame.LookVector:Dot(to.Unit) -- hotter from behind
 		range *= 0.72 + 0.28 * math.max(tail, 0) + 0.35 * math.clamp((target.pose.throttle or 0) - 1, 0, 0.1) * 10
+	end
+	if w.seeker == "top" and target.d.air then
+		return false
 	end
 	if dist > range then
 		return false
@@ -307,7 +330,7 @@ local function guide(m, dt)
 	local goal, gvel
 	if m.decoy then
 		goal, gvel = m.decoy.pos, m.decoy.vel
-	elseif w.seeker == "ir" or w.seeker == "radar" then
+	elseif w.seeker == "ir" or w.seeker == "radar" or w.seeker == "top" then
 		local t = m.target
 		if t and not t.dead and t.root.Parent then
 			-- semi-active missiles need the launcher to keep the target illuminated
@@ -316,6 +339,10 @@ local function guide(m, dt)
 				return
 			end
 			goal, gvel = t.root.Position, t.root.AssemblyLinearVelocity
+			if w.seeker == "top" then -- fly over it, then straight down
+				local flat = Vector3.new(goal.X - m.pos.X, 0, goal.Z - m.pos.Z).Magnitude
+				goal += Vector3.new(0, math.clamp((flat - 45) * 0.42, 0, 170), 0)
+			end
 		end
 	elseif w.seeker == "laser" then
 		goal, gvel = m.point, Vector3.zero
@@ -333,7 +360,7 @@ local function guide(m, dt)
 	local speed = math.max(m.vel.Magnitude, 60)
 	local tgo = math.min(dist / speed, 4)
 	local lead = (goal + (gvel :: Vector3) * tgo * 0.9 - m.pos).Unit
-	if lead:Dot(m.dir) < 0.1 and w.seeker ~= "laser" then -- outside the gimbal
+	if lead:Dot(m.dir) < (if w.seeker == "top" then -0.6 else 0.1) and w.seeker ~= "laser" then -- outside the gimbal
 		m.target = nil
 		return
 	end
@@ -425,7 +452,7 @@ local function stepMissiles(dt)
 			continue
 		end
 		-- proximity fuse, evaluated along the segment so fast passes still trigger
-		if w.fuse and m.target and dist and dist < w.fuse + step.Magnitude then
+		if (w.fuse or 0) > 0 and m.target and dist and dist < w.fuse + step.Magnitude then
 			local rel = (goal - m.pos)
 			local t = math.clamp(rel:Dot(step) / math.max(step:Dot(step), 1e-3), 0, 1)
 			if (goal - (m.pos + step * t)).Magnitude < w.fuse then
@@ -490,6 +517,7 @@ function W.broadcast()
 end
 
 function W.clear()
+	table.clear(W.soldiers)
 	table.clear(bullets)
 	table.clear(missiles)
 	table.clear(decoys)
@@ -520,7 +548,30 @@ function W.arm(player, kitId: string?)
 	player:SetAttribute("Frags", s.frags)
 	player:SetAttribute("Smokes", s.smokes)
 	player:SetAttribute("Kit", kit.id)
+	player:SetAttribute("Supplies", kit.supplies) -- for the hammer (Works)
 	infantry[player] = s
+end
+
+-- a hand of ammunition from a supply crate
+function W.resupply(player)
+	local s = infantry[player]
+	if not s then
+		return
+	end
+	for i, id in s.kit.arms do
+		local w = Weapons[id]
+		local n = math.min(w.reserve, s.reserve[i] + math.max(1, math.floor(w.reserve / 5)))
+		if n ~= s.reserve[i] then
+			s.reserve[i] = n
+			player:SetAttribute("Reserve" .. i, n)
+			if s.mag[i] == 0 then
+				W.reload(player, i)
+			end
+		end
+	end
+	s.frags, s.smokes = math.min(s.kit.frags, s.frags + 1), math.min(s.kit.smokes, s.smokes + 1)
+	player:SetAttribute("Frags", s.frags)
+	player:SetAttribute("Smokes", s.smokes)
 end
 
 function W.reload(player, slot)
@@ -552,6 +603,8 @@ local function soldier(player, origin, dir)
 	end
 	return s, char, head
 end
+
+W.soldier = soldier
 
 function W.infantryFire(player, slot, origin, dir, targetId)
 	local s = soldier(player, origin, dir)
@@ -644,8 +697,8 @@ end
 function W.holding(player, slot)
 	local s = infantry[player]
 	local char = player.Character
-	if s and char and type(slot) == "number" and s.kit.arms[slot] then
-		char:SetAttribute("Held", s.kit.arms[slot])
+	if s and char and type(slot) == "number" and (slot == 4 or s.kit.arms[slot]) then
+		char:SetAttribute("Held", if slot == 4 then "Hammer" else s.kit.arms[slot])
 	end
 end
 

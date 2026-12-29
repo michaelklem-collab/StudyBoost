@@ -203,11 +203,21 @@ run((rec.model:GetAttribute("RepairFor") or 0) + 1)
 check("R mends it where it stands", at ~= nil and rec.mods.trackL > 0.8 and not rec.model:GetAttribute("RepairAt"), rec.mods.trackL)
 run(0.6)
 check("and the track is back on", Pilot.view and not (Pilot.view.lost or {}).trackL)
-Damage.ignite(rec)
-run(1)
-local ext = rec.ext
-C.emit("Reload", true)
-run(2)
+local shells, ext = rec.ammo[1], 0
+rec.ammo[1] = 0 -- nothing that could blow up meanwhile
+for _ = 1, 6 do -- a fire may burn out by itself; this is about one that does not
+	Damage.ignite(rec)
+	run(1)
+	ext = rec.ext
+	if rec.fire then
+		C.emit("Reload", true)
+		run(2)
+		if rec.ext < ext then
+			break
+		end
+	end
+end
+rec.ammo[1] = shells
 check("R puts a fire out", not rec.fire and rec.ext == ext - 1 and rec.hp < rec.d.hp)
 local n = 0
 while not rec.dead and n < 60 do -- side shots until the rack goes

@@ -194,6 +194,14 @@ function on.Flares(id)
 		Audio.at("rifle", v.pos, 0.6, 0.6, 700)
 	end
 end
+function on.Built(pos, id)
+	Fx.burst("concrete", Fx.facing(pos), 1, 1.6)
+	Audio.at("cannon125", pos, 0.22, if id == "" then 1.5 else 2.1, 220)
+end
+function on.Clang(pos, metal)
+	Fx.burst(if metal then "metal" else "concrete", Fx.facing(pos), 1, 1)
+	Audio.at(if metal then "glass" else "cannon125", pos, if metal then 0.35 else 0.25, if metal then 1.9 else 2.6, 200)
+end
 function on.SmokeCloud(pos)
 	Fx.smokeCloud(pos)
 end

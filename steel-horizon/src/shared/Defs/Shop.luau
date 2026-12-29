@@ -4,8 +4,9 @@
 -- Tier I is free for everybody. Tiers II to V are unlocked with credits earned by playing,
 -- or bought with Robux. Nothing is Robux-only, and there are no random boxes.
 --
--- TO SELL FOR ROBUX: create the products on create.roblox.com (README, "Robux shop") and
--- paste their ids below. While an id is 0 the button simply says "NOT SET UP YET".
+-- TO SELL FOR ROBUX nothing has to be typed in here. Create developer products with the
+-- names in Shop.ITEMS on create.roblox.com (README, "Robux shop") and the game finds them
+-- by itself when a server starts. An id written below (not 0) wins over the search.
 local Shop = {}
 
 Shop.TIERS = {
@@ -23,11 +24,25 @@ Shop.PACKS = {
 	{ name = "Train of credits", credits = 40000, product = 0, robux = 449 },
 } :: { { name: string, credits: number, product: number, robux: number } }
 
--- one-time game passes
+-- bought once, kept for ever: developer products like the rest, or real game passes (pass id)
 Shop.PASSES = {
-	{ id = "vip", name = "VIP", text = "Double credits from every battle, for ever", pass = 0, robux = 249 },
-	{ id = "arsenal", name = "Full arsenal", text = "Unlocks every vehicle, now and in every later update", pass = 0, robux = 1299 },
-} :: { { id: string, name: string, text: string, pass: number, robux: number } }
+	{ id = "vip", name = "VIP", text = "Double credits from every battle, for ever", product = 0, pass = 0, robux = 249 },
+	{ id = "arsenal", name = "Full arsenal", text = "Unlocks every vehicle, now and in every later update", product = 0, pass = 0, robux = 1299 },
+} :: { { id: string, name: string, text: string, product: number, pass: number, robux: number } }
+
+-- Everything that is for sale. key: how the game calls it; name: what the product has to be
+-- called on Roblox (capitals, spaces and commas do not matter); robux: the suggested price.
+Shop.ITEMS = {} :: { { key: string, name: string, robux: number, product: number, pass: number } }
+for i = 2, #Shop.TIERS do
+	local t = Shop.TIERS[i]
+	table.insert(Shop.ITEMS, { key = "tier" .. i, name = "Tier " .. t.name .. " vehicle", robux = t.robux, product = t.product, pass = 0 })
+end
+for i, p in Shop.PACKS do
+	table.insert(Shop.ITEMS, { key = "pack" .. i, name = p.name, robux = p.robux, product = p.product, pass = 0 })
+end
+for _, p in Shop.PASSES do
+	table.insert(Shop.ITEMS, { key = p.id, name = p.name, robux = p.robux, product = p.product, pass = p.pass })
+end
 
 -- earning
 Shop.START = 1000 -- first-time players can nearly afford a tier II straight away

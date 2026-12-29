@@ -11,6 +11,7 @@ local World = require(Shared.World.World)
 local Factory = require(script.Parent.Factory)
 local Settings = require(script.Parent.Settings)
 local Style = require(Shared.Style)
+local ViewFx = require(script.Parent.ViewFx)
 local N = {}
 N.world = nil
 local folder = Instance.new("Folder")
@@ -23,30 +24,28 @@ local C = World.CHUNK
 -- natural from the air.
 local RECIPE = {
 	spruce = function(M, _, V)
-		M:mat("bark"):cyl(V(0, 0, 0), V(0, 3.2, 0), 0.22, 0.14, 7)
+		M:mat("bark"):cyl(V(0, 0, 0), V(0, 2.6, 0), 0.36, 0.28, 8)
 		M:mat("needle")
-		for i, r in { { 1.3, 2.3, 3.2 }, { 3.1, 1.9, 2.9 }, { 4.9, 1.45, 2.6 }, { 6.5, 1.0, 2.6 } } do
-			M:at(V(0, r[1], 0), { 3 * (i % 2), i * 40, 4 * (i % 3 - 1) }, function()
-				M:lathe(V(0, 0, 0), V(0, 1, 0), { { 0, 0.15 }, { -0.25, r[2] }, { 0.35, r[2] * 0.72 }, { r[3], 0.03 } }, 8)
+		for i, r in { { 1.7, 2.6, 3.4 }, { 4.0, 2.05, 3.0 }, { 6.1, 1.5, 3.0 } } do
+			M:at(V(0, r[1], 0), { 2 * (i % 2), i * 40, 3 * (i % 3 - 1) }, function()
+				-- fat cones with a rolled lower edge
+				M:lathe(V(0, 0, 0), V(0, 1, 0), { { 0.1, 0.2 }, { -0.3, r[2] * 0.72 }, { -0.12, r[2] * 0.97 }, { 0.2, r[2] }, { 0.55, r[2] * 0.86 }, { r[3], 0.05 } }, 10)
 			end)
 		end
 	end,
-	birch = function(M, _, V)
-		M:mat("birch"):cyl(V(0, 0, 0), V(0.25, 5.2, 0.1), 0.17, 0.09, 7)
+	birch = function(M, _, V) -- a lollipop
+		M:mat("birch"):cyl(V(0, 0, 0), V(0.15, 4.4, 0.05), 0.24, 0.17, 8)
 		M:mat("dark")
-		for i = 1, 6 do
-			M:box(V(0.05 * i - 0.05, 0.6 * i, -0.14), V(0.16, 0.06, 0.06))
+		for i = 1, 4 do
+			M:box(V(0.03 * i, 0.8 * i, -0.2), V(0.2, 0.1, 0.06))
 		end
-		M:mat("leaf")
-		for _, b in { { 0.2, 4.6, 0, 1.35 }, { -0.7, 3.7, 0.4, 0.95 }, { 0.9, 3.8, -0.3, 1.0 }, { 0.2, 5.9, 0.1, 1.05 }, { 0.1, 3.3, -0.8, 0.8 } } do
-			M:ball(V(b[1], b[2], b[3]), b[4], b[4] * 0.95, b[4], 7)
-		end
+		M:mat("leaf"):ball(V(0.1, 5.2, 0), 1.75, 2.1, 1.75, 10):ball(V(0.9, 4.3, 0.5), 0.95, 0.9, 0.95, 8):ball(V(-0.8, 4.4, -0.5), 1.05, 1.0, 1.05, 8)
 	end,
 	oak = function(M, _, V)
-		M:mat("bark"):cyl(V(0, 0, 0), V(0, 2.6, 0), 0.42, 0.28, 8):cyl(V(0, 2.3, 0), V(1.3, 3.9, 0.3), 0.2, 0.1, 6):cyl(V(0, 2.4, 0), V(-1.1, 4, -0.5), 0.2, 0.1, 6)
+		M:mat("bark"):cyl(V(0, 0, 0), V(0, 0.7, 0), 0.8, 0.5, 9):cyl(V(0, 0.7, 0), V(0, 3.4, 0), 0.5, 0.42, 9)
 		M:mat("leaf")
-		for _, b in { { 0, 5.0, 0, 2.0 }, { 1.5, 4.3, 0.5, 1.4 }, { -1.4, 4.4, -0.6, 1.5 }, { 0.3, 4.1, -1.6, 1.3 }, { -0.4, 4.2, 1.6, 1.3 }, { 0.2, 6.3, 0.1, 1.3 } } do
-			M:ball(V(b[1], b[2], b[3]), b[4], b[4] * 0.8, b[4], 7)
+		for _, q in { { 0, 5.5, 0, 2.4 }, { 1.9, 4.5, 0.5, 1.7 }, { -1.8, 4.6, -0.6, 1.8 }, { 0.2, 4.3, -1.7, 1.5 }, { -0.3, 4.4, 1.8, 1.5 } } do
+			M:ball(V(q[1], q[2], q[3]), q[4], q[4] * 0.86, q[4], 9)
 		end
 	end,
 	shrub = function(M, _, V)
@@ -62,11 +61,58 @@ local RECIPE = {
 RECIPE.spruceSnow = function(M, P, V)
 	RECIPE.spruce(M, P, V)
 	M:mat("needleSnow")
-	for i, r in { { 1.75, 1.75, 2.8 }, { 3.55, 1.45, 2.5 }, { 5.3, 1.1, 2.3 }, { 6.9, 0.78, 2.3 } } do
-		M:at(V(0, r[1], 0), { 3 * (i % 2), i * 40 + 12, 4 * (i % 3 - 1) }, function()
+	for i, r in { { 2.6, 2.05, 2.8 }, { 4.75, 1.62, 2.5 }, { 6.8, 1.2, 2.5 } } do
+		M:at(V(0, r[1], 0), { 2 * (i % 2), i * 40, 3 * (i % 3 - 1) }, function()
 			M:lathe(V(0, 0, 0), V(0, 1, 0), { { 0, r[2] }, { 0.2, r[2] * 0.82 }, { r[3], 0.04 } }, 8)
 		end)
 	end
+end
+
+-- fair-weather clouds: heaps of balls, drifting round with whoever looks at them
+local HEAP = {
+	{ { 0, 0.5, 0, 3.2 }, { 3.4, 0, 0.4, 2.4 }, { -3.2, 0.1, -0.3, 2.6 }, { 1.4, 1.6, -0.6, 2.2 }, { -5.8, -0.3, 0.3, 1.6 }, { 5.9, -0.4, 0, 1.5 } },
+	{ { 0, 0.3, 0, 2.6 }, { 2.7, 0, 0.8, 2.1 }, { -2.4, 0, 0.5, 1.9 }, { 0.6, 1.5, 0.2, 1.8 } },
+	{ { 0, 0.6, 0, 2.9 }, { 3.6, 0.9, 0, 2.6 }, { 7, 0, 0.5, 2 }, { -3, 0, -0.4, 2.3 }, { -5.6, -0.2, 0.2, 1.6 }, { 1.8, 0, 1.8, 2.1 }, { 1.6, 2.4, -0.2, 1.9 } },
+}
+local sky, puffy = {}, nil
+local SPAN = 7600
+local function clouds(cam: Vector3)
+	local n = if Settings.q().clouds then 26 else 12
+	local color = rgb(255, 255, 255):Lerp(rgb(122, 128, 142), math.clamp(ViewFx.dim * 1.5, 0, 1))
+	for i = #sky + 1, n do
+		local prop = Factory.prop("cloud" .. i % 3, function(M, _, V)
+			M:mat("rock")
+			for _, q in HEAP[i % 3 + 1] do
+				M:ball(V(q[1], q[2], q[3]), q[4], q[4] * 0.74, q[4], 10)
+			end
+		end)
+		local s = 9 + World.hash(i, 3, 41) * 9
+		local e = { x = World.hash(i, 1, 41) * SPAN, z = World.hash(i, 2, 41) * SPAN, y = 1050 + World.hash(i, 4, 41) * 520, r = CFrame.Angles(0, World.hash(i, 5, 41) * 6.28, 0), parts = {} }
+		for k, q in prop do
+			local part = q.part:Clone()
+			part.Size *= s
+			part.CastShadow, part.Material = false, Enum.Material.SmoothPlastic
+			part.Parent = folder
+			e.parts[k] = { part = part, offset = CFrame.new(q.offset.Position * s) * q.offset.Rotation }
+		end
+		sky[i] = e
+	end
+	local p, c = {}, {}
+	local drift = workspace:GetServerTimeNow() % 86400 * 5
+	for i, e in sky do
+		local x = (e.x + drift - cam.X + SPAN / 2) % SPAN - SPAN / 2 + cam.X
+		local z = (e.z + drift * 0.3 - cam.Z + SPAN / 2) % SPAN - SPAN / 2 + cam.Z
+		local at = CFrame.new(x, if i <= n then e.y else -5000, z) * e.r
+		for _, q in e.parts do
+			if puffy ~= color then
+				q.part.Color = color
+			end
+			table.insert(p, q.part)
+			table.insert(c, at * q.offset)
+		end
+	end
+	puffy = color
+	workspace:BulkMoveTo(p, c, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 local function leafy(k: string): Color3
@@ -197,6 +243,7 @@ function N.update(dt: number, cam: Vector3)
 	N.sweep = (N.sweep or 0) + dt
 	if N.sweep > 0.5 then
 		N.sweep = 0
+		clouds(cam)
 		for k, ch in chunks do
 			local dx, dz = (ch.x + 0.5) * C - cam.X, (ch.z + 0.5) * C - cam.Z
 			if dx * dx + dz * dz > (range + 330) ^ 2 then

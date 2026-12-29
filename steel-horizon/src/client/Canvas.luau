@@ -4,10 +4,10 @@
 -- only properties that changed are written, so a full jet HUD costs very little.
 local Canvas = {}
 Canvas.__index = Canvas
-Canvas.MONO = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Medium)
-Canvas.BOLD = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
-Canvas.HEAD = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.SemiBold)
-Canvas.BODY = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular)
+Canvas.MONO = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Regular)
+Canvas.BOLD = Canvas.MONO
+Canvas.HEAD = Font.new("rbxasset://fonts/families/LuckiestGuy.json", Enum.FontWeight.Regular)
+Canvas.BODY = Canvas.MONO
 
 function Canvas.new(parent)
 	return setmetatable({ parent = parent, pools = { line = {}, text = {}, ring = {}, rect = {} }, used = { line = 0, text = 0, ring = 0, rect = 0 }, last = { line = 0, text = 0, ring = 0, rect = 0 }, scale = 1, w = 0, h = 0 }, Canvas)

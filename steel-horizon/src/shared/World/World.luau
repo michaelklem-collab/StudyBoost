@@ -209,23 +209,25 @@ function W:settle()
 	local d = self.def
 	self.hamlets = {}
 	local spots = {}
-	for ix = -7, 7 do
-		for iz = -5, 5 do
-			local a, b = W.hash(ix, iz, d.seed + 5), W.hash(iz, ix, d.seed + 6)
-			table.insert(spots, { x = ix * 290 + (a - 0.5) * 160, z = iz * 270 + (b - 0.5) * 160, k = W.hash(ix, iz, d.seed + 7) })
+	for pass = 0, 3 do -- later passes only fill what the earlier ones left empty
+		for ix = -7, 7 do
+			for iz = -6, 6 do
+				local a, b = W.hash(ix, iz, d.seed + 5 + pass * 10), W.hash(iz, ix, d.seed + 6 + pass * 10)
+				table.insert(spots, { x = ix * 290 + (a - 0.5) * 260, z = iz * 270 + (b - 0.5) * 260, k = pass + W.hash(ix, iz, d.seed + 7) })
+			end
 		end
 	end
 	table.sort(spots, function(p, q)
 		return p.k < q.k
 	end)
 	for _, s in spots do
-		if #self.hamlets >= (if d.urban then 5 else 9) then
+		if #self.hamlets >= (if d.urban then 8 else 14) then
 			break
 		end
 		local x, z = s.x, s.z
 		local ok = true
 		for _, q in d.zones do
-			local rx = (if q.kind == "runway" then 1420 else q.size) + 190
+			local rx = (if q.kind == "runway" then 1420 else q.size * 0.92) + 150
 			local rz = if q.kind == "runway" then 420 else rx
 			ok = ok and not (abs(q.x - x) < rx and abs(q.z - z) < rz)
 		end
@@ -233,16 +235,16 @@ function W:settle()
 			ok = ok and not (abs(q.x - x) < 1260 and abs(q.z - z) < 760)
 		end
 		for _, q in self.sites do
-			ok = ok and max(abs(q.x - x), abs(q.z - z)) > 250
+			ok = ok and max(abs(q.x - x), abs(q.z - z)) > 200
 		end
 		for _, q in self.hamlets do
-			ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > 520 ^ 2
+			ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > 380 ^ 2
 		end
 		local lo, hi, mid = 1e9, -1e9, 0
 		for i = -3, 3 do
 			for j = -3, 3 do
 				if ok then
-					local h, pad, road = self:height(x + i * 55, z + j * 55)
+					local h, pad, road = self:height(x + i * 45, z + j * 40)
 					ok = pad < 0.35 and road < 0.02 and h > self.sea + 11
 					lo, hi, mid = min(lo, h), max(hi, h), mid + h / 49
 				end
@@ -273,9 +275,9 @@ function W:avenues()
 					dx, dz = dx / m, dz / m
 					local off = (if row == 1 then 44 elseif city then 128 else 92) * side
 					local x, z = a[1] - dz * off, a[2] + dx * off
-					local ok = W.hash(floor(x / 60), floor(z / 60), 7 + row) < (if row == 1 then 0.86 elseif city then 0.5 else 0.42)
+					local ok = W.hash(floor(x / 60), floor(z / 60), 7 + row) < (if row == 1 then 0.86 elseif city then 0.46 else 0.62)
 					if not city then
-						ok = ok and W.hash(floor(x / 340), floor(z / 340), d.seed + 11) < 0.6
+						ok = ok and W.hash(floor(x / 340), floor(z / 340), d.seed + 11) < 0.7
 					end
 					for _, q in d.zones do
 						local reach = if q.kind == "city" then q.size * 0.62 elseif q.kind == "runway" then 1400 else q.size + 40

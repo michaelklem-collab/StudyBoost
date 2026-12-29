@@ -21,7 +21,7 @@ local match = ReplicatedStorage:WaitForChild("Match")
 local rgb = Color3.fromRGB
 local clamp, floor, rad, sin, cos, abs, max, min = math.clamp, math.floor, math.rad, math.sin, math.cos, math.abs, math.max, math.min
 
-local GREEN, BONE, AMBER, RED, DIM, INK = rgb(104, 248, 148), rgb(232, 228, 214), rgb(255, 184, 76), rgb(255, 82, 66), rgb(150, 152, 144), rgb(12, 15, 14)
+local GREEN, BONE, AMBER, RED, DIM, INK = rgb(118, 255, 120), rgb(255, 255, 255), rgb(255, 206, 50), rgb(255, 88, 74), rgb(190, 200, 224), rgb(18, 24, 50)
 local VOLK, SOKOL = Config.TEAMS.Volk.color, Config.TEAMS.Sokol.color
 H.GREEN, H.BONE, H.AMBER, H.RED, H.DIM, H.INK = GREEN, BONE, AMBER, RED, DIM, INK
 
@@ -209,14 +209,15 @@ local function score(W: number)
 	local free = mode == "FreeRoam"
 	if not free then
 		local v, s = match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0
-		G:rect(cx - 170, 14, 340, 38, INK, 0.42)
-		G:rect(cx - 170, 14, 4, 38, VOLK)
-		G:rect(cx + 166, 14, 4, 38, SOKOL)
-		G:text(cx - 154, 26, "RED", 12, VOLK, 0, Canvas.HEAD)
-		G:text(cx + 154, 26, "BLUE", 12, SOKOL, 1, Canvas.HEAD)
-		G:text(cx - 154, 41, tostring(v), 17, BONE, 0, Canvas.BOLD)
-		G:text(cx + 154, 41, tostring(s), 17, BONE, 1, Canvas.BOLD)
-		G:text(cx, 33, clock((match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow()), 19, BONE, 0.5, Canvas.BOLD)
+		-- a fat coloured block for each side with the clock between them
+		G:rect(cx - 173, 11, 346, 44, INK)
+		G:rect(cx - 170, 14, 120, 38, VOLK)
+		G:rect(cx + 50, 14, 120, 38, SOKOL)
+		G:text(cx - 160, 34, "RED", 15, BONE, 0, Canvas.HEAD)
+		G:text(cx + 160, 34, "BLUE", 15, BONE, 1, Canvas.HEAD)
+		G:text(cx - 58, 34, tostring(v), 21, BONE, 1, Canvas.HEAD)
+		G:text(cx + 58, 34, tostring(s), 21, BONE, 0, Canvas.HEAD)
+		G:text(cx, 33, clock((match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow()), 21, BONE, 0.5, Canvas.BOLD)
 	end
 	local list = H.zones()
 	local n = #list
@@ -1022,13 +1023,37 @@ local function infantry(W, HH, s)
 		x, y = W - 92, 62
 	end
 	local w = s.weapon
-	G:text(x, y - 32, w.name, 14, DIM, 1)
-	G:text(x - 62 - (if s.reserve > 99 then 14 else 0), y, tostring(s.mag), 34, if s.mag <= w.mag * 0.25 then AMBER else BONE, 1, Canvas.BOLD)
-	G:text(x, y + 5, "/ " .. s.reserve, 17, DIM, 1)
+	local b = s.build
+	if b then -- the hammer: supplies, the chosen piece, and what a click does
+		G:text(x, y - 32, "BUILDING SUPPLIES", 14, DIM, 1)
+		G:text(x, y, string.format("%d", b.supplies), 34, if b.supplies < b.piece.cost then RED else BONE, 1, Canvas.BOLD)
+		local by = HH - (if Settings.touch then 78 else 104)
+		for o = -2, 2 do
+			local p = b.list[(b.index + o - 1) % #b.list + 1]
+			local bx, half = cx + o * 132, if o == 0 then 66 else 60
+			G:rect(bx - half, by, half * 2, 40, if o == 0 then AMBER else INK, if o == 0 then 0.05 else 0.4)
+			G:text(bx, by + 13, p.name, 15, if o == 0 then INK else BONE, 0.5, Canvas.BOLD)
+			G:text(bx, by + 29, tostring(p.cost), 13, if o == 0 then INK elseif b.supplies < p.cost then RED else DIM, 0.5)
+		end
+		if b.act then
+			G:text(cx, cy + 46, b.act, 17, AMBER, 0.5, Canvas.BOLD)
+		elseif b.why then
+			G:text(cx, cy + 46, b.why, 15, RED, 0.5, Canvas.BOLD)
+		end
+		if not Settings.touch then
+			G:text(cx, by - 14, "CLICK build    WHEEL piece    R turn    X take away", 13, BONE, 0.5)
+		end
+	end
+	if not b then
+		G:text(x, y - 32, w.name, 14, DIM, 1)
+		G:text(x - 62 - (if s.reserve > 99 then 14 else 0), y, tostring(s.mag), 34, if s.mag <= w.mag * 0.25 then AMBER else BONE, 1, Canvas.BOLD)
+		G:text(x, y + 5, "/ " .. s.reserve, 17, DIM, 1)
+	end
 	if not Settings.touch then -- the rest of the kit
+		G:text(x, y - 62, "4  Hammer", 13, if s.slot == 4 then AMBER else DIM, 1, if s.slot == 4 then Canvas.BOLD else nil)
 		for i, id in s.arms do
 			local on = i == s.slot
-			G:text(x, y - 62 - (#s.arms - i) * 20, i .. "  " .. WDefs[id].name, 13, if on then AMBER else DIM, 1, if on then Canvas.BOLD else nil)
+			G:text(x, y - 82 - (#s.arms - i) * 20, i .. "  " .. WDefs[id].name, 13, if on then AMBER else DIM, 1, if on then Canvas.BOLD else nil)
 		end
 	end
 	local gx = if Settings.touch then x - 130 else x - 158

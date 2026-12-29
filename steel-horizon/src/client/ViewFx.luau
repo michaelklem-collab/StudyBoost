@@ -16,6 +16,7 @@ local seq, hue = Fx.seq, Fx.hue
 X.humidity = 0.5
 X.wet = false
 X.night = 0
+X.dim = 0 -- how grey the weather is
 
 local DUST = { Grass = rgb(164, 150, 123), LeafyGrass = rgb(152, 143, 117), Ground = rgb(173, 150, 119), Mud = rgb(121, 105, 85), Sand = rgb(244, 220, 173), Sandstone = rgb(226, 184, 143), Snow = rgb(250, 250, 250), Ice = rgb(250, 250, 250), Rock = rgb(170, 166, 157), Slate = rgb(157, 155, 150), Asphalt = rgb(148, 146, 141), Concrete = rgb(202, 197, 188), Water = rgb(250, 250, 250) }
 

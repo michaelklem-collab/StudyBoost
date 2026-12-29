@@ -8,20 +8,19 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Ui = require(script.Parent.Ui)
 local Canvas = require(script.Parent.Canvas)
+local Style = require(game:GetService("ReplicatedStorage").Shared.Style)
 local Hud = require(script.Parent.Hud)
 local View = require(script.Parent.View)
 local T = {}
 local N = 256
 local HALF = Config.MAP_HALF
-local TONE = {
-	Grass = { 86, 94, 62 }, LeafyGrass = { 72, 84, 52 }, Ground = { 118, 104, 74 }, Mud = { 88, 76, 58 }, Sand = { 176, 158, 116 }, Sandstone = { 150, 122, 88 }, Rock = { 104, 102, 98 }, Slate = { 92, 94, 96 }, Snow = { 206, 214, 218 }, Ice = { 150, 178, 190 }, Asphalt = { 58, 60, 60 },
-}
 local current, content, busy = nil, nil, nil
 local images = {}
 
 local function paint(world)
 	local buf = buffer.create(N * N * 4)
 	local step = HALF * 2 / N
+	local tone, sea = Style.ground(world.def.biome), Style.WATER -- the colours of the real ground, a little darker
 	local prev = table.create(N, 0)
 	local t0 = os.clock()
 	for j = 0, N - 1 do
@@ -36,10 +35,11 @@ local function paint(world)
 			local r, g, b
 			if h < world.sea then
 				local d = math.clamp((world.sea - h) / 60, 0, 1)
-				r, g, b = 64 - 30 * d, 88 - 34 * d, 98 - 28 * d
+				local s = 0.86 - 0.3 * d
+				r, g, b = sea[1] * s, sea[2] * s, sea[3] * s
 			else
-				local c = TONE[world:material(x, z, h, math.sqrt(dx * dx + dz * dz) / step, pad, road)] or TONE.Grass
-				local s = math.clamp(1 + (dx + dz) / step * 0.6, 0.66, 1.26) * 0.86
+				local c = tone[world:material(x, z, h, math.sqrt(dx * dx + dz * dz) / step, pad, road)] or tone.Grass
+				local s = math.clamp(1 + (dx + dz) / step * 0.6, 0.66, 1.26) * 0.78
 				if math.abs(h % 60) < 2.2 + math.abs(dx) * 0.4 then
 					s *= 0.86 -- contour every 60 studs
 				end

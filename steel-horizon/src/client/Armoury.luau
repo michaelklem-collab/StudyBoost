@@ -83,6 +83,15 @@ local function long(id, o)
 			for i = 0, 5 do -- belt climbing into the feed tray
 				M:cyl(V(-0.075 + i * 0.006, -0.05 + i * 0.013, g.z - 0.025), V(-0.075 + i * 0.006, -0.05 + i * 0.013, g.z + 0.03), 0.0055, 0.0055, 6)
 			end
+		elseif g and g.kind == "drum" then -- round drum under the gun, or a revolver's cylinder
+			M:cyl(V(0, -h / 2 - g.len * (g.drop or 0.9), g.z - g.w / 2), V(0, -h / 2 - g.len * (g.drop or 0.9), g.z + g.w / 2), g.len, g.len, 16)
+			M:mat("gunmetal"):cyl(V(0, -h / 2 - g.len * (g.drop or 0.9), g.z - g.w / 2 - 0.006), V(0, -h / 2 - g.len * (g.drop or 0.9), g.z + g.w / 2 + 0.006), g.len * 0.4, g.len * 0.4, 12)
+			for i = 0, (g.holes or 0) - 1 do
+				local a = i / g.holes * math.pi * 2
+				M:mat("yellow"):cyl(V(math.cos(a) * g.len * 0.66, -h / 2 - g.len * (g.drop or 0.9) + math.sin(a) * g.len * 0.66, g.z - g.w / 2 - 0.004), V(math.cos(a) * g.len * 0.66, -h / 2 - g.len * (g.drop or 0.9) + math.sin(a) * g.len * 0.66, g.z - g.w / 2), g.len * 0.24, g.len * 0.24, 10)
+			end
+		elseif g and g.kind == "helix" then -- long magazine lying under the barrel
+			M:cyl(V(0, -h / 2 - 0.026, g.z), V(0, -h / 2 - 0.026, g.z - g.len), 0.033, 0.033, 14)
 		elseif g and g.kind == "tube" then
 			M:mat("gunmetal"):cyl(V(0, -0.018, f), V(0, -0.018, o.barrel + 0.08), 0.013, 0.013, 12)
 		end
@@ -157,6 +166,43 @@ long("MG3Foot", { rec = { 0.052, 0.074, -0.15, 0.18 }, barrel = -0.68, r = 0.011
 long("SVD", { rec = { 0.036, 0.062, -0.14, 0.13 }, barrel = -0.72, gas = -0.44, hand = { 0.044, 0.056, -0.4, -0.14, "wood", 0.018 }, mag = { kind = "box", z = -0.06, len = 0.09, d = 0.075 }, stock = { kind = "frame", to = 0.42, mat = "wood" }, sight = "scope", eye = 0.098, post = -0.66 })
 long("M82", { rec = { 0.054, 0.082, -0.24, 0.2 }, barrel = -0.84, r = 0.015, muzzle = "big", mag = { kind = "box", z = -0.03, len = 0.12, w = 0.036, d = 0.13 }, stock = { kind = "frame", to = 0.36, mat = "gunmetal" }, sight = "scope", eye = 0.112, scopeOnly = true, hand = { 0.046, 0.06, -0.46, -0.22, "gunmetal" }, bipod = -0.34, rail = 0.052, fore = -0.28 })
 
+long("AK12", { rec = { 0.036, 0.062, -0.12, 0.13 }, barrel = -0.52, gas = -0.34, muzzle = "brake", hand = { 0.046, 0.058, -0.34, -0.13, "dark", 0.018 }, mag = { kind = "curve", z = -0.055, len = 0.2, bend = 0.006 }, stock = { kind = "tube", to = 0.36 }, sight = "optic", eye = 0.084, post = -0.47, rail = 0.05 })
+long("HK416", { rec = { 0.036, 0.066, -0.1, 0.1 }, body = "dark", barrel = -0.46, hand = { 0.052, 0.058, -0.34, -0.1, "dark" }, mag = { kind = "curve", z = -0.05, len = 0.17, bend = 0.003 }, stock = { kind = "tube", to = 0.34 }, sight = "optic", eye = 0.084, scopeOnly = true, rail = 0.044 })
+long("SCARH", { rec = { 0.044, 0.074, -0.18, 0.12 }, body = "canvas", fur = "canvas", barrel = -0.5, r = 0.011, muzzle = "brake", hand = { 0.05, 0.06, -0.32, -0.17, "canvas" }, mag = { kind = "box", z = -0.05, len = 0.13, d = 0.075, tilt = -6 }, stock = { kind = "solid", to = 0.36, mat = "canvas" }, sight = "optic", eye = 0.09, scopeOnly = true, rail = 0.05 })
+long("G3A3", { rec = { 0.04, 0.062, -0.14, 0.14 }, barrel = -0.58, fur = "canvas", gripMat = "canvas", hand = { 0.046, 0.052, -0.4, -0.15, "canvas" }, mag = { kind = "box", z = -0.06, len = 0.14, d = 0.07 }, stock = { kind = "solid", to = 0.4, mat = "canvas" }, eye = 0.074, post = -0.5 })
+long("MP7", { rec = { 0.04, 0.066, -0.13, 0.08 }, body = "dark", barrel = -0.24, r = 0.008, muzzle = "can", mag = { kind = "box", z = 0.045, len = 0.2, d = 0.04, w = 0.024 }, grip = 0.05, stock = { kind = "tube", to = 0.28 }, sight = "optic", eye = 0.08, scopeOnly = true, fore = -0.12 })
+long("Bizon", { rec = { 0.036, 0.062, -0.12, 0.13 }, barrel = -0.36, r = 0.009, hand = { 0.044, 0.04, -0.26, -0.13, "dark", 0.024 }, mag = { kind = "helix", z = -0.08, len = 0.26, mat = "dark" }, stock = { kind = "frame", to = 0.34 }, eye = 0.074, post = -0.31 })
+long("Saiga12", { rec = { 0.04, 0.066, -0.12, 0.13 }, barrel = -0.54, r = 0.0135, gas = -0.34, muzzle = "can", hand = { 0.048, 0.06, -0.33, -0.13, "dark", 0.018 }, mag = { kind = "drum", z = -0.055, len = 0.07, w = 0.05 }, stock = { kind = "solid", to = 0.37 }, eye = 0.08, post = -0.48 })
+long("RPK", { rec = { 0.038, 0.064, -0.12, 0.14 }, barrel = -0.66, r = 0.011, gas = -0.38, fur = "wood", gripMat = "wood", hand = { 0.048, 0.06, -0.34, -0.13, "wood", 0.018 }, mag = { kind = "drum", z = -0.055, len = 0.066, w = 0.06, mat = "gunmetal" }, stock = { kind = "solid", to = 0.4, mat = "wood" }, eye = 0.08, post = -0.6, bipod = -0.5 })
+long("M240Foot", { rec = { 0.054, 0.082, -0.18, 0.16 }, barrel = -0.7, r = 0.012, gas = -0.42, muzzle = "can", hand = { 0.056, 0.044, -0.34, -0.18, "dark", -0.01 }, mag = { kind = "belt", z = -0.03 }, stock = { kind = "solid", to = 0.42 }, eye = 0.09, post = -0.62, bipod = -0.44, fore = -0.26 })
+long("M110", { rec = { 0.038, 0.07, -0.12, 0.12 }, body = "canvas", barrel = -0.66, r = 0.011, muzzle = "can", hand = { 0.054, 0.056, -0.42, -0.12, "canvas" }, mag = { kind = "box", z = -0.05, len = 0.12, d = 0.075 }, stock = { kind = "solid", to = 0.38, mat = "canvas" }, sight = "scope", eye = 0.1, scopeOnly = true, bipod = -0.4, rail = 0.046 })
+long("QBU88", { rec = { 0.044, 0.078, -0.12, 0.3 }, body = "dark", barrel = -0.54, hand = { 0.048, 0.056, -0.3, -0.12, "dark" }, mag = { kind = "box", z = 0.17, len = 0.1, d = 0.07 }, grip = 0.03, sight = "scope", eye = 0.112, scopeOnly = true, bipod = -0.34, fore = -0.2 })
+long("G22", { rec = { 0.046, 0.07, -0.16, 0.18 }, body = "bomb", fur = "bomb", barrel = -0.86, r = 0.013, muzzle = "brake", hand = { 0.05, 0.05, -0.34, -0.16, "bomb", -0.01 }, mag = { kind = "box", z = -0.03, len = 0.07, w = 0.03, d = 0.09 }, stock = { kind = "solid", to = 0.42, mat = "bomb" }, sight = "scope", eye = 0.11, scopeOnly = true, bipod = -0.36 })
+long("MGL", { rec = { 0.03, 0.05, -0.02, 0.13 }, body = "dark", barrel = -0.42, r = 0.026, muzzle = "can", mag = { kind = "drum", z = -0.09, len = 0.078, w = 0.13, drop = -0.1, holes = 6 }, stock = { kind = "tube", to = 0.36 }, sight = "optic", eye = 0.12, scopeOnly = true, fore = -0.26 })
+-- six barrels round one axle, held low by a carrying handle
+A.SIGHT.Minigun = 0.13
+R.Minigun = function(M, _, V)
+	M:mat("gunmetal"):cyl(V(0, 0, 0.22), V(0, 0, 0.0), 0.062, 0.062, 16):cyl(V(0, 0, 0.3), V(0, 0, 0.22), 0.04, 0.055, 14)
+	M:mat("dark"):box(V(0.0, -0.075, 0.12), V(0.07, 0.07, 0.17)):box(V(0, 0.09, 0.1), V(0.02, 0.02, 0.2)):box(V(0, 0.075, 0.19), V(0.02, 0.04, 0.02)):box(V(0, 0.075, 0.01), V(0.02, 0.04, 0.02))
+	M:mat("steel")
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local x, y = math.cos(a) * 0.036, math.sin(a) * 0.036
+		M:cyl(V(x, y, 0), V(x, y, -0.62), 0.0115, 0.0115, 8)
+	end
+	M:mat("dark")
+	for _, z in { -0.08, -0.34, -0.58 } do
+		M:cyl(V(0, 0, z), V(0, 0, z - 0.024), 0.055, 0.055, 16)
+	end
+	M:mat("bomb"):box(V(-0.1, -0.07, 0.13), V(0.1, 0.14, 0.16)) -- ammunition box
+	M:mat("yellow")
+	for i = 0, 5 do
+		M:cyl(V(-0.055 + i * 0.008, 0.0 - i * 0.004, 0.09), V(-0.055 + i * 0.008, 0.0 - i * 0.004, 0.16), 0.007, 0.007, 6)
+	end
+	M:mat("dark"):box(V(0, -0.14, 0.2), V(0.028, 0.09, 0.038))
+	arms(M, V, V(0, -0.14, 0.205), V(0, 0.1, 0.06))
+end
+
 -- pistols ---------------------------------------------------------------------------------
 local function pistol(id, len, grip, slide, body)
 	A.SIGHT[id] = 0.04
@@ -180,6 +226,17 @@ pistol("Makarov", 0.16, 0.086)
 pistol("M9", 0.21, 0.1, "gunmetal", "gunmetal")
 pistol("P8", 0.19, 0.098)
 pistol("QSZ92", 0.19, 0.096)
+pistol("DEagle", 0.26, 0.11, "steel", "steel")
+
+-- the hammer: a big wooden mallet head with steel faces, swung about the grip
+A.SIGHT.Hammer = 0.05
+R.Hammer = function(M, _, V)
+	M:mat("wood"):cyl(V(0, -0.12, 0.02), V(0, 0.34, -0.06), 0.017, 0.02, 12)
+	M:mat("rubber"):cyl(V(0, -0.13, 0.022), V(0, 0.02, -0.004), 0.023, 0.023, 12)
+	M:mat("yellow"):cyl(V(0, 0.36, 0.05), V(0, 0.36, -0.17), 0.058, 0.058, 16)
+	M:mat("steel"):cyl(V(0, 0.36, 0.05), V(0, 0.36, 0.09), 0.066, 0.066, 16):cyl(V(0, 0.36, -0.17), V(0, 0.36, -0.21), 0.066, 0.066, 16)
+	arms(M, V, V(0, -0.05, 0.01), nil)
+end
 
 -- launchers -------------------------------------------------------------------------------
 -- o: from, to (z of front and back), r, body, cone (venturi radius), warhead {len, r, mat}, grips, sight
@@ -232,6 +289,7 @@ tube("PF98", { from = -0.56, to = 0.5, r = 0.062, body = "canvas", wrap = false,
 tube("RPG29", { from = -0.6, to = 0.56, r = 0.054, body = "canvas", wrap = "dark", optic = true, eye = 0.12 })
 tube("CarlGustaf", { from = -0.46, to = 0.42, r = 0.052, body = "canvas", wrap = "dark", cone = 0.085, optic = true, eye = 0.12 })
 tube("FIM92", { from = -0.72, to = 0.62, r = 0.043, body = "canvas", wrap = false, box = true, eye = 0.1 })
+tube("Javelin", { from = -0.6, to = 0.58, r = 0.066, body = "canvas", wrap = false, box = true, optic = true, eye = 0.13 })
 tube("IglaS", { from = -0.74, to = 0.62, r = 0.041, body = "bomb", wrap = false, box = true, eye = 0.1 })
 
 -- grenades ------------------------------------------------------------------------------------

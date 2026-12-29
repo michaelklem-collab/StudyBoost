@@ -19,7 +19,9 @@ end
 local function dim(u)
 	return string.format("calc(%s%% + %spx)", n(u.Scale * 100), n(u.Offset))
 end
-local FAMILY = { Oswald = "Oswald", RobotoMono = "Roboto Mono", RobotoCondensed = "Roboto Condensed", SourceSansPro = "sans-serif" }
+local FAMILY = { LuckiestGuy = "Luckiest Guy", FredokaOne = "Fredoka", Nunito = "Nunito", RobotoMono = "Roboto Mono" }
+-- letter size for TextSize 1: Roblox gives the height of a line, a browser that of the letters
+local EM = { LuckiestGuy = 1, FredokaOne = 0.826, Nunito = 0.733, RobotoMono = 0.758 }
 
 local function gui(o, out, flow)
 	if not o._i.ancestors.GuiObject or o.Visible == false then
@@ -51,7 +53,7 @@ local function gui(o, out, flow)
 	if o.Rotation ~= 0 then
 		table.insert(tf, "rotate(" .. n(o.Rotation) .. "deg)")
 	end
-	local scale, list, grad, corner, stroke
+	local scale, list, grad, corner, stroke, border
 	for _, c in o._ch do
 		if c._c == "UIScale" then
 			scale = c.Scale
@@ -62,7 +64,11 @@ local function gui(o, out, flow)
 		elseif c._c == "UICorner" then
 			corner = c
 		elseif c._c == "UIStroke" then
-			stroke = c
+			if named(c.ApplyStrokeMode, "Contextual") == "Border" then
+				border = c
+			else
+				stroke = c
+			end
 		end
 	end
 	if scale then
@@ -97,7 +103,7 @@ local function gui(o, out, flow)
 		local fam = string.match(f.Family, "([%w]+)%.json") or "sans"
 		add("font-family", "'" .. (FAMILY[fam] or fam) .. "'")
 		add("font-weight", tostring(({ Regular = 400, Medium = 500, SemiBold = 600, Bold = 700 })[named(f.Weight, "Regular")] or 400))
-		add("font-size", n(o.TextSize * 0.86) .. "px")
+		add("font-size", n(o.TextSize * (EM[fam] or 0.86)) .. "px")
 		add("line-height", n(if o.TextWrapped or string.find(o.Text, "\n") then 1.15 * o.LineHeight else 1))
 		add("color", css(o.TextColor3, 1 - o.TextTransparency))
 		add("display", "flex")
@@ -110,8 +116,11 @@ local function gui(o, out, flow)
 			add("-webkit-text-stroke", n(stroke.Thickness * 2) .. "px " .. css(stroke.Color, 1 - stroke.Transparency))
 			add("paint-order", "stroke fill")
 		end
-	elseif stroke and stroke.Thickness > 0 then
-		add("box-shadow", "0 0 0 " .. n(stroke.Thickness) .. "px " .. css(stroke.Color, 1 - stroke.Transparency))
+	else
+		border = border or stroke
+	end
+	if border and border.Thickness > 0 then
+		add("box-shadow", "0 0 0 " .. n(border.Thickness) .. "px " .. css(border.Color, 1 - border.Transparency))
 	end
 	if o.ClipsDescendants or o._c == "ScrollingFrame" then
 		add("overflow", "hidden")

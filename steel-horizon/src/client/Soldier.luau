@@ -1,10 +1,13 @@
 --!nonstrict
 -- Infantry on the client: first-person rifleman, everyone's kit, parachutes.
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local WDefs = require(Shared.Defs.Weapons)
+local WDefs = require(Shared.Defs.Weapons) :: any
 local Kits = require(Shared.Defs.Kits)
+local Build = require(Shared.Defs.Build)
 local Net = require(Shared.Net)
 local Controls = require(script.Parent.Controls)
 local Camera = require(script.Parent.CameraRig)
@@ -15,6 +18,7 @@ local Audio = require(script.Parent.Audio)
 local Hud = require(script.Parent.Hud)
 local View = require(script.Parent.View)
 local Settings = require(script.Parent.Settings)
+local Touch = require(script.Parent.Touch)
 local I = {}
 local me = Players.LocalPlayer
 local kit = Kits[Kits.DEFAULT] -- what I carry; the server decides
@@ -74,11 +78,15 @@ function I.model(id: string)
 	end)
 end
 
-local function attach(prop, to, off: CFrame, parent)
+local function attach(prop, to, off: CFrame, parent, scale: number?)
 	local made = Factory.clone(prop, parent)
 	for _, q in made do
 		q.part.Anchored = false
 		q.part.Massless = true
+		if scale then
+			q.part.Size *= scale
+			q.offset = CFrame.new(q.offset.Position * scale) * q.offset.Rotation
+		end
 		q.part.CFrame = to.CFrame * off * q.offset
 		local w = Instance.new("WeldConstraint")
 		w.Part0, w.Part1 = to, q.part
@@ -96,7 +104,15 @@ local function equip(char)
 		return
 	end
 	char:SetAttribute("Kitted", true)
-	attach(Factory.prop("helmet", RECIPE.helmet), head, CFrame.new(0, 0.12, 0), char)
+	-- made for a head of 1.2 studs; what is drawn may be bigger than the part
+	local mesh = head:FindFirstChildOfClass("SpecialMesh")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local grown = hum and hum:FindFirstChild("HeadScale")
+	local wide = if grown then 1.2 * grown.Value else head.Size.Y * (if mesh then mesh.Scale.Y else 1)
+	local k = math.clamp(wide / 1.2, 0.8, 1.7)
+	for _, q in attach(Factory.prop("helmet", RECIPE.helmet), head, CFrame.new(0, 0.12 * k, 0), char, k) do
+		q.part.Name = "Helmet"
+	end
 	attach(Factory.prop("vest", RECIPE.vest), torso, CFrame.new(), char)
 	if hand then
 		local shown, parts = nil, {}
@@ -110,7 +126,8 @@ local function equip(char)
 				q.part:Destroy()
 			end
 			local tube = WDefs[id].hold == "tube"
-			parts = attach(I.model(id), hand, CFrame.new(0, -0.2, if tube then -0.9 else -0.5) * CFrame.Angles(math.rad(-90), 0, 0), char)
+			local grip = if hand.Name == "Right Arm" then CFrame.new(-0.35, -1.05, -0.25) else CFrame.new(0, -0.2, if tube then -0.9 else -0.5)
+			parts = attach(I.model(id), hand, grip * CFrame.Angles(math.rad(-90), 0, 0), char)
 		end
 		char:GetAttributeChangedSignal("Held"):Connect(swap)
 		swap()
@@ -130,23 +147,23 @@ local function chute(char)
 	end
 end
 
-local function watch(p)
-	local function added(char)
-		if char:GetAttribute("Side") then
-			task.spawn(equip, char)
-		end
-		char:GetAttributeChangedSignal("Side"):Connect(function()
-			equip(char)
-		end)
-		char:GetAttributeChangedSignal("Chute"):Connect(function()
-			chute(char)
-		end)
-		chute(char)
-		char.Destroying:Connect(function()
-			char:SetAttribute("Chute", nil)
-			chute(char)
-		end)
+local function added(char)
+	if char:GetAttribute("Side") then
+		task.spawn(equip, char)
 	end
+	char:GetAttributeChangedSignal("Side"):Connect(function()
+		equip(char)
+	end)
+	char:GetAttributeChangedSignal("Chute"):Connect(function()
+		chute(char)
+	end)
+	chute(char)
+	char.Destroying:Connect(function()
+		char:SetAttribute("Chute", nil)
+		chute(char)
+	end)
+end
+local function watch(p)
 	p.CharacterAdded:Connect(added)
 	if p.Character then
 		task.spawn(added, p.Character)
@@ -156,6 +173,102 @@ for _, p in Players:GetPlayers() do
 	watch(p)
 end
 Players.PlayerAdded:Connect(watch)
+
+-- soldiers without a player: same kit, and their arms and legs are swung here
+local puppets = {}
+local function puppet(char)
+	task.spawn(added, char)
+	local root = char:WaitForChild("HumanoidRootPart", 6)
+	local torso = root and char:WaitForChild("Torso", 6)
+	if not torso then
+		return
+	end
+	local j = { root = root, hum = char:FindFirstChildOfClass("Humanoid"), t = math.random() * 6, gait = 0 }
+	for _, n in { "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip", "Neck" } do
+		j[n] = torso:WaitForChild(n, 6)
+	end
+	puppets[char] = j
+end
+for _, m in CollectionService:GetTagged("SoldierBot") do
+	task.spawn(puppet, m)
+end
+CollectionService:GetInstanceAddedSignal("SoldierBot"):Connect(puppet)
+CollectionService:GetInstanceRemovedSignal("SoldierBot"):Connect(function(m)
+	puppets[m] = nil
+end)
+
+-- drawn edges round the nearest soldiers, in the dark shade of their side. Walls still hide them.
+local EDGE = { Volk = rgb(104, 14, 22), Sokol = rgb(14, 34, 110) }
+local rings = {}
+task.spawn(function()
+	while task.wait(0.3) do
+		local limit = if Settings.get("outlines") then Settings.q().outlines else 0
+		local cam = workspace.CurrentCamera.CFrame.Position
+		local near = {}
+		local function add(char)
+			local root = char and char.Parent and char ~= me.Character and char:FindFirstChild("HumanoidRootPart")
+			local d = if root then (root.Position - cam).Magnitude else 1e9
+			if d < 320 then
+				table.insert(near, { char = char, d = d })
+			end
+		end
+		if limit > 0 then
+			for _, p in Players:GetPlayers() do
+				add(p.Character)
+			end
+			for char in puppets do
+				add(char)
+			end
+			table.sort(near, function(a, b)
+				return a.d < b.d
+			end)
+		end
+		local keep = {}
+		for i = 1, math.min(limit, #near) do
+			local char = near[i].char
+			keep[char] = true
+			if not rings[char] then
+				local h = Instance.new("Highlight")
+				h.FillTransparency, h.OutlineTransparency = 1, 0
+				h.OutlineColor = EDGE[char:GetAttribute("Side") or ""] or rgb(22, 26, 38)
+				h.DepthMode = Enum.HighlightDepthMode.Occluded
+				h.Adornee = char
+				h.Parent = Fx.folder
+				rings[char] = h
+			end
+		end
+		for char, h in rings do
+			if not keep[char] then
+				h:Destroy()
+				rings[char] = nil
+			end
+		end
+	end
+end)
+
+local X = CFrame.Angles
+RunService.PreSimulation:Connect(function(dt)
+	local cam = workspace.CurrentCamera.CFrame.Position
+	for char, j in puppets do
+		if not char.Parent or not j.hum or j.hum.Health <= 0 or not j["Left Hip"] then
+			puppets[char] = nil
+		elseif (j.root.Position - cam).Magnitude < 700 then
+			local v = j.root.AssemblyLinearVelocity
+			local speed = math.min(Vector3.new(v.X, 0, v.Z).Magnitude, 24)
+			j.gait += (speed / 17 - j.gait) * math.min(1, dt * 10)
+			j.t += dt * (5 + speed * 0.42)
+			local s = math.sin(j.t) * 0.85 * j.gait
+			local air = math.abs(v.Y) > 14
+			j["Right Hip"].Transform = X(if air then 0.5 else s, 0, 0)
+			j["Left Hip"].Transform = X(if air then -0.4 else -s, 0, 0)
+			-- both hands on the weapon, which bobs with every step
+			local bob = math.abs(math.cos(j.t)) * 0.12 * j.gait
+			j["Right Shoulder"].Transform = X(1.45 + bob, 0, -0.12)
+			j["Left Shoulder"].Transform = X(1.35 + bob, 0, 0.55)
+			j["Neck"].Transform = X(bob * 0.5, 0, 0)
+		end
+	end
+end)
 
 local function hold(id: string?)
 	if held == id then
@@ -180,8 +293,12 @@ function I.active(): boolean
 	return hum ~= nil and hum.Health > 0 and not me:GetAttribute("Lobby") and me:GetAttribute("Vehicle") == nil and char.PrimaryPart ~= nil
 end
 
+local HAMMER = 4 -- its slot; everybody has one
+local function arm(): string
+	return if slot == HAMMER then "Hammer" else kit.arms[slot] or kit.arms[1]
+end
 local function weapon()
-	return WDefs[kit.arms[slot] or kit.arms[1]]
+	return WDefs[arm()]
 end
 
 local function reload()
@@ -192,20 +309,78 @@ local function reload()
 		Audio.ui("click", 0.6, 0.7)
 	end
 end
+-- the hammer: which piece, how far it is turned, and the see-through preview
+local works = { piece = 1, turns = 0, swing = -10, ok = false } :: any
+local function pick(d: number)
+	works.piece = (works.piece + d - 1) % #Build.LIST + 1
+	Audio.ui("click", 0.4, 1.5)
+end
+local function preview(p, cf: CFrame?, ok: boolean)
+	if works.shown ~= p and works.ghost then
+		works.ghost:Destroy()
+		works.ghost = nil
+	end
+	works.shown = p
+	if not p or not cf then
+		if works.ghost then
+			works.ghost.Parent = nil
+		end
+		return
+	end
+	if not works.ghost then
+		local m = Instance.new("Model")
+		works.offsets = {}
+		for _, q in Build.shape(p.id).parts do
+			local part = Instance.new(if q.shape == "Truss" then "TrussPart" else "Part")
+			if q.shape == "Cylinder" then
+				part.Shape = Enum.PartType.Cylinder
+			end
+			part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+			part.Material, part.Transparency = Enum.Material.SmoothPlastic, 0.5
+			part.Size = q.size
+			part.Parent = m
+			table.insert(works.offsets, { part, q.cf })
+		end
+		works.ghost = m
+	end
+	for _, o in works.offsets do
+		o[1].CFrame = cf * o[2]
+		o[1].Color = if ok then rgb(96, 214, 255) else rgb(255, 88, 76)
+	end
+	works.ghost.Parent = Fx.folder
+end
+
 Controls.on("Reload", function(d)
 	if d and Controls.enabled then
-		reload()
+		if slot == HAMMER and I.active() then
+			works.turns = (works.turns + 1) % 8
+			Audio.ui("click", 0.4, 1.2)
+		else
+			reload()
+		end
+	end
+end)
+Controls.on("Lock", function(d)
+	if d and slot == HAMMER and I.active() and Controls.enabled then
+		pick(1)
+	end
+end)
+Controls.on("Exit", function(d)
+	if d and slot == HAMMER and I.active() and Controls.enabled then
+		local cam = workspace.CurrentCamera.CFrame
+		works.swing = os.clock()
+		Net.Action:FireServer("Unbuild", cam.Position, cam.LookVector)
 	end
 end)
 local function draw(i: number)
-	if kit.arms[i] and i ~= slot then
+	if (kit.arms[i] or i == HAMMER) and i ~= slot then
 		slot, reloadT, state.lock, state.target = i, 0, 0, nil
 		drawT, cool = 1, 0 -- the launcher's slow cycle must not hold up the pistol
 		Net.Action:FireServer("Hold", i)
 		Audio.ui("click", 0.4, 1.3)
 	end
 end
-for i = 1, 3 do
+for i = 1, 4 do
 	Controls.on("Weapon" .. i, function(d)
 		if d and I.active() and Controls.enabled then
 			draw(i)
@@ -214,7 +389,7 @@ for i = 1, 3 do
 end
 Controls.on("NextWeapon", function(d)
 	if d and I.active() then
-		draw(slot % #kit.arms + 1)
+		draw(if slot == HAMMER then 1 elseif slot >= #kit.arms then HAMMER else slot + 1)
 	end
 end)
 -- G throws a fragmentation grenade, H a smoke grenade, whatever is in the hands
@@ -285,7 +460,7 @@ local function seek(w, cam: CFrame, dt: number)
 	local best, bestDot = nil, math.cos(math.rad(w.cone or 1))
 	if w.kind == "missile" and ads > 0.6 and reloadT <= 0 and state.mag > 0 then
 		for v in View.list do
-			if v.id ~= 0 and v.d.air and not v.dead and v.team ~= me:GetAttribute("Side") then
+			if v.id ~= 0 and (v.d.air == true) ~= (w.ground == true) and not v.dead and v.team ~= me:GetAttribute("Side") then
 				local to = v.pos - cam.Position
 				local dot = cam.LookVector:Dot(to.Unit)
 				if to.Magnitude < w.range * 0.95 and dot > bestDot then
@@ -304,6 +479,50 @@ local function seek(w, cam: CFrame, dt: number)
 	Audio.tone("rwr_lock", state.lock >= 1, 0.4, 1.5)
 end
 
+-- hammer in hand: mend what is damaged, hit an enemy, otherwise put up the chosen piece
+local toolRay = RaycastParams.new()
+toolRay.FilterType = Enum.RaycastFilterType.Exclude
+toolRay.IgnoreWater = true
+local function tool(char, cam: CFrame, pull: boolean)
+	if Controls.wheel ~= 0 then
+		pick(if Controls.wheel > 0 then -1 else 1)
+	end
+	local side = me:GetAttribute("Side")
+	local p = Build.LIST[works.piece]
+	toolRay.FilterDescendantsInstances = { char, Fx.folder, workspace.CurrentCamera }
+	local hit = workspace:Raycast(cam.Position, cam.LookVector * 13, toolRay)
+	local act = nil
+	if hit then
+		local m = hit.Instance:FindFirstAncestorOfClass("Model")
+		if m and m:GetAttribute("Type") then
+			act = if m:GetAttribute("Team") ~= side then "HIT IT" elseif (m:GetAttribute("Health") or 0) < (m:GetAttribute("MaxHealth") or 0) then "REPAIR" else nil
+		elseif m and m:FindFirstChildOfClass("Humanoid") then
+			act = if m:GetAttribute("Side") ~= side then "HIT" else nil
+		end
+	end
+	local cf, why
+	local have = me:GetAttribute("Supplies") or 0
+	if not act then
+		cf, why = Build.aim(p, cam.Position, cam.LookVector, works.turns, { char, Fx.folder, workspace.CurrentCamera })
+		if cf and have < p.cost then
+			why = "Not enough supplies"
+		end
+	end
+	preview(p, cf, why == nil)
+	state.build = { list = Build.LIST, index = works.piece, piece = p, supplies = have, max = kit.supplies, why = why, act = act }
+	if pull and os.clock() - works.swing > 60 / WDefs.Hammer.rpm then
+		works.swing = os.clock()
+		if act then
+			Net.Action:FireServer("Hammer", cam.Position, cam.LookVector)
+		elseif cf and not why then
+			Net.Action:FireServer("Build", p.id, cam.Position, cam.LookVector, works.turns)
+		else
+			Audio.ui("click", 0.5, 0.6)
+			Net.Action:FireServer("Hammer", cam.Position, cam.LookVector)
+		end
+	end
+end
+
 function I.render(dt: number)
 	local char = me.Character
 	local root = char and char.PrimaryPart
@@ -317,6 +536,7 @@ function I.render(dt: number)
 		local l = root.CFrame.LookVector
 		yaw, pitch = math.atan2(-l.X, -l.Z), 0
 		slot, reloadT, kick, drawT, cool = 1, 0, 0, 1, 0
+		preview(nil, nil, false)
 		Camera.cut()
 	end
 	local d = Controls.take()
@@ -329,7 +549,7 @@ function I.render(dt: number)
 	end
 	local w = weapon()
 	local busy = os.clock() - throwAt < 0.75
-	ads += ((if Controls.zoom and reloadT <= 0 and not busy then 1 else 0) - ads) * math.min(1, dt * (if w.heavy then 7 else 12))
+	ads += ((if Controls.zoom and reloadT <= 0 and not busy and slot ~= HAMMER then 1 else 0) - ads) * math.min(1, dt * (if w.heavy then 7 else 12))
 	d *= 1 - ads * (1 - math.clamp(w.zoom / 72, 0.12, 0.6))
 	yaw -= d.X
 	pitch = math.clamp(pitch - d.Y, -1.45, 1.45)
@@ -372,10 +592,17 @@ function I.render(dt: number)
 	cool -= dt
 	local pull = Controls.fire and (not w.semi or not trigger)
 	trigger = Controls.fire
-	if pull and cool <= 0 and reloadT <= 0 and drawT < 0.3 and not busy and not state.chute then
+	Touch.tool = slot == HAMMER
+	if slot == HAMMER and not state.chute then
+		tool(char, cam, pull and drawT < 0.3 and not busy)
+	else
+		preview(nil, nil, false)
+		state.build = nil
+	end
+	if slot ~= HAMMER and pull and cool <= 0 and reloadT <= 0 and drawT < 0.3 and not busy and not state.chute then
 		if state.mag > 0 and not (w.mag == 1 and state.shotAt and os.clock() - state.shotAt < 0.4) then
 			if w.kind == "missile" and state.lock < 1 then
-				Hud.toast("Aim at an enemy aircraft and wait for the lock.")
+				Hud.toast(if w.ground then "Aim at an enemy vehicle and wait for the lock." else "Aim at an enemy aircraft and wait for the lock.")
 				cool = 1
 			else
 				cool = 60 / w.rpm
@@ -392,20 +619,28 @@ function I.render(dt: number)
 	end
 	-- weapon in hand; a thrown grenade borrows the hands for a moment
 	local tossing = os.clock() - throwAt < 0.3
-	hold(if state.chute then nil elseif tossing then throwing else kit.arms[slot])
+	hold(if state.chute then nil elseif tossing then throwing else arm())
 	sway = sway:Lerp(Vector3.new(math.clamp(d.X * 6, -0.12, 0.12), math.clamp(d.Y * 6, -0.1, 0.1), 0), math.min(1, dt * 9))
 	local dip = if reloadT > 0 then math.sin(math.clamp(1 - reloadT / w.reload, 0, 1) * math.pi) else 0
 	dip = math.max(dip, drawT, if busy and not tossing then 1 - (os.clock() - throwAt - 0.3) / 0.45 else 0)
 	local tube, pistol = w.hold == "tube", w.hold == "pistol"
 	local hip = if tube then Vector3.new(0.55, -0.42, -1.6) elseif pistol then Vector3.new(0.42, -0.46, -1.75) else Vector3.new(0.62, -0.66, -1.95)
-	local sight = (Armoury.SIGHT[kit.arms[slot]] or 0.074) * 3
-	local eye = if tube then Vector3.new((Armoury.SIDE[kit.arms[slot]] or 0) * 3, -sight, -1.1) elseif pistol then Vector3.new(0, -sight - 0.01, -1.6) else Vector3.new(0, -sight, -1.35)
+	if slot == HAMMER then
+		hip = Vector3.new(0.72, -0.95, -1.7)
+	end
+	local sight = (Armoury.SIGHT[arm()] or 0.074) * 3
+	local eye = if tube then Vector3.new((Armoury.SIDE[arm()] or 0) * 3, -sight, -1.1) elseif pistol then Vector3.new(0, -sight - 0.01, -1.6) else Vector3.new(0, -sight, -1.35)
 	local run = if sprint and not tossing then 1 else 0
 	local pos = hip:Lerp(eye, ads) + Vector3.new(-sway.X, sway.Y - dip * 0.5, kick * 0.13) + bob * 0.5
 	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4)
 	if tossing then
 		local a = (os.clock() - throwAt) / 0.3
 		off = CFrame.new(0.5 - a * 0.2, -0.75 + a * 0.95, -1.5 + math.sin(a * math.pi) * 0.7) * CFrame.Angles(-a * 1.2, 0, 0.3)
+	end
+	local blow = (os.clock() - works.swing) / 0.38
+	if slot == HAMMER and blow < 1 then -- over the shoulder and down
+		local a = if blow < 0.3 then blow / 0.3 * 0.5 elseif blow < 0.5 then 0.5 - (blow - 0.3) / 0.2 * 1.9 else -1.4 * (1 - (blow - 0.5) / 0.5)
+		off *= CFrame.new(-0.2 * math.sin(blow * math.pi), 0.25 * math.sin(blow * math.pi), 0) * CFrame.Angles(a, 0, 0.12)
 	end
 	for _, p in heldParts do
 		p.part.CFrame = cam * off * p.offset
@@ -435,6 +670,7 @@ function I.stop()
 		Audio.tone("rwr_lock", false)
 	end
 	hold(nil)
+	preview(nil, nil, false)
 	current = nil
 	Hud.soldier = nil
 end

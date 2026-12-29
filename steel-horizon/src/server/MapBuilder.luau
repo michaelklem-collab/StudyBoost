@@ -132,7 +132,7 @@ function Builder.structure(s, parent)
 		b.floors[f] = { total = 0, alive = 0, parts = {} }
 	end
 	for _, p in s.shape.parts do
-		local part = Instance.new(if p.shape == "Wedge" then "WedgePart" else "Part")
+		local part = Instance.new(if p.shape == "Wedge" then "WedgePart" elseif p.shape == "Truss" then "TrussPart" else "Part") -- a truss is a ladder
 		if p.shape == "Cylinder" then
 			part.Shape = Enum.PartType.Cylinder
 		elseif p.shape == "Ball" then

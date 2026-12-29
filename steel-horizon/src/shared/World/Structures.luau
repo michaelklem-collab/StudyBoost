@@ -32,6 +32,8 @@ local function new(name, hp)
 	return st
 end
 
+S.new = new
+
 local PANEL = { { 186, 178, 160 }, { 170, 172, 168 }, { 196, 184, 158 }, { 158, 164, 160 }, { 188, 170, 150 } }
 local GLASS = { 96, 118, 128 }
 
@@ -835,6 +837,257 @@ end
 function S.monument(color)
 	local st = new("Monument", 4)
 	return st.box("solid", 0, 0.6, 0, 34, 1.6, 34, "Concrete", { 196, 194, 190 }).box("solid", 0, 2.2, 0, 22, 1.8, 22, "Concrete", { 208, 206, 202 }).box("wall", 0, 7, 0, 10, 8, 10, "Concrete", { 176, 172, 170 }).box("wall", 0, 28, 0, 5, 34, 5, "Concrete", { 226, 222, 214 }).box("deco", 0, 47, 0, 4, 4, 4, "Metal", { 240, 196, 72 }, 1, { 45, 0, 45 })
+end
+
+-- landmarks ---------------------------------------------------------------------------
+local BRICK, CREAM, SLATE, TIMBER = { 206, 92, 70 }, { 246, 226, 180 }, { 92, 108, 136 }, { 150, 98, 60 }
+local function gable(st, x, y, z, w, d, rise, color, floor) -- two roof slopes with the ridge along x
+	local run = d / 2 + 1.5
+	local len, a = math.sqrt(run * run + rise * rise), math.deg(math.atan2(rise, run))
+	for s = -1, 1, 2 do
+		st.box("roof", x, y + rise / 2, z + s * run / 2, w + 2.4, 1, len + 0.6, "Slate", color, floor, { s * a, 0, 0 })
+	end
+end
+
+function S.fireStation(snow)
+	local st = new("Fire station", 2)
+	local w, d, h = 54, 30, 20
+	st.box("slab", 0, -3, 0, w + 4, 8, d + 4, "Concrete", { 160, 160, 162 })
+	st.box("wall", 0, h / 2, -d / 2, w, h, 1, "Brick", BRICK).box("wall", -w / 2, h / 2, 0, 1, h, d, "Brick", BRICK).box("wall", w / 2, h / 2, 0, 1, h, d, "Brick", BRICK).box("wall", 0, h - 3, d / 2, w, 6, 1, "Brick", BRICK)
+	for i = 0, 3 do
+		st.box("wall", -w / 2 + 2 + i * (w - 4) / 3, 7, d / 2, 4, 14, 1, "Brick", BRICK)
+	end
+	for i = 0, 2 do -- one gate stands open
+		local x = -w / 2 + 2 + (i + 0.5) * (w - 4) / 3
+		if i ~= 1 then
+			st.box("wall", x, 6.8, d / 2, 12.6, 12.8, 0.6, "Metal", { 248, 246, 240 }).box("deco", x, 8.6, d / 2 + 0.4, 12.6, 1.2, 0.3, "Metal", { 226, 60, 48 })
+		end
+	end
+	st.box("deco", 0, h - 2.4, d / 2 + 0.8, 34, 4, 0.6, "SmoothPlastic", { 226, 60, 48 }).text("FIRE STATION", { 255, 255, 255 })
+	st.box("roof", 0, h + 0.6, 0, w + 2, 1.4, d + 2, "Concrete", if snow then WHITE_ROOF else SLATE)
+	-- hose tower
+	st.box("wall", w / 2 - 6, h + 9, -d / 2 + 6, 10, 18, 10, "Brick", BRICK, 2).box("roof", w / 2 - 6, h + 19, -d / 2 + 6, 12, 2, 12, "Slate", { 226, 60, 48 }, 2).box("glass", w / 2 - 6, h + 13, -d / 2 + 11.2, 5, 5, 0.4, "Glass", GLASS, 2)
+	-- the engine in the open gate
+	st.box("wall", 0, 5, d / 2 + 2, 7.4, 6.4, 18, "Metal", { 232, 46, 40 }).box("glass", 0, 6.4, d / 2 + 11.2, 6.4, 3, 0.4, "Glass", GLASS).box("deco", 0, 9, d / 2 + 1, 1.8, 0.8, 19, "Metal", { 240, 240, 240 }).box("deco", 0, 8.7, d / 2 + 9.6, 5, 0.9, 1.2, "Neon", { 70, 150, 255 })
+	for s = -1, 1, 2 do
+		for k = 0, 1 do
+			st.box("deco", s * 3.4, 2, d / 2 - 3 + k * 10, 1.2, 3, 3, "Rubber", { 44, 46, 54 }, 1, nil, "Cylinder")
+		end
+	end
+	return st
+end
+
+function S.school(snow)
+	local st = new("School", 2)
+	local w, d, h = 92, 28, 13
+	st.box("slab", 0, -3, 0, w + 4, 8, d + 4, "Concrete", { 164, 162, 158 })
+	for f = 1, 2 do
+		local y = (f - 1) * h
+		for i = 1, 6 do
+			local x = -w / 2 + (i - 0.5) * w / 6
+			for s = -1, 1, 2 do
+				if not (f == 1 and s == 1 and (i == 3 or i == 4)) then
+					st.box("wall", x, y + 2.4, s * d / 2, w / 6 - 0.1, 4.8, 1, "Brick", { 238, 176, 84 }, f).box("glass", x, y + 7.6, s * d / 2, w / 6 - 2, 5.4, 0.4, "Glass", GLASS, f).box("wall", x, y + 11.6, s * d / 2, w / 6 - 0.1, 2.8, 1, "Brick", { 238, 176, 84 }, f)
+				end
+			end
+		end
+		st.box("wall", -w / 2, y + h / 2, 0, 1, h, d, "Brick", { 226, 160, 72 }, f).box("wall", w / 2, y + h / 2, 0, 1, h, d, "Brick", { 226, 160, 72 }, f)
+		st.box("slab", 0, y + h - 0.3, 0, w, 0.8, d, "Concrete", { 214, 208, 196 }, f)
+	end
+	gable(st, 0, h * 2, 0, w, d, 9, if snow then WHITE_ROOF else { 196, 74, 58 }, 2)
+	-- porch, name and clock
+	for s = -1, 1, 2 do
+		st.cyl("deco", s * 11, 6, d / 2 + 6, 1.2, 12, "Concrete", { 250, 248, 240 })
+	end
+	st.box("deco", 0, 12.8, d / 2 + 4, 28, 1.8, 9, "Concrete", { 250, 248, 240 }).box("deco", 0, 16.4, d / 2 + 0.9, 24, 4.4, 0.7, "SmoothPlastic", { 58, 110, 196 }).text("SCHOOL", { 255, 255, 255 })
+	return st.box("deco", 0, 22.6, d / 2 + 0.9, 0.7, 6, 6, "SmoothPlastic", { 252, 252, 250 }, 2, { 0, 90, 0 }, "Cylinder").box("deco", 0, 23.6, d / 2 + 1.4, 0.4, 2.4, 0.2, "SmoothPlastic", { 40, 42, 50 }, 2).box("deco", 0.8, 22.6, d / 2 + 1.4, 1.8, 0.4, 0.2, "SmoothPlastic", { 40, 42, 50 }, 2)
+end
+
+-- striped awnings round a well
+function S.market()
+	local st = new("Market", 1)
+	local tone = { { 232, 72, 62 }, { 62, 140, 220 }, { 250, 186, 50 }, { 86, 182, 92 } }
+	for i = 0, 5 do
+		local x, s = (i % 3 - 1) * 26, if i < 3 then -1 else 1
+		local z = s * 17
+		local c = tone[i % 4 + 1]
+		st.box("wall", x, 2, z, 16, 4, 6, "WoodPlanks", TIMBER)
+		for k = -1, 1, 2 do
+			st.box("deco", x + k * 7.6, 5, z - s * 4, 0.7, 10, 0.7, "Wood", TIMBER).box("deco", x + k * 7.6, 6, z + s * 3, 0.7, 12, 0.7, "Wood", TIMBER)
+		end
+		for k = 0, 4 do
+			st.box("roof", x - 7.2 + k * 3.6, 11, z - s * 0.6, 3.6, 0.5, 10, "Fabric", if k % 2 == 0 then c else { 252, 250, 244 }, 1, { s * -14, 0, 0 })
+		end
+		for k = -1, 1 do
+			st.box("deco", x + k * 4.6, 4.7, z, 3.6, 1.6, 3.6, "Wood", ({ { 226, 70, 50 }, { 250, 160, 40 }, { 120, 190, 70 } })[(k + i) % 3 + 1])
+		end
+	end
+	return st.cyl("wall", 0, 2, 0, 4.4, 4, "Cobblestone", { 176, 174, 178 }).cyl("deco", 0, 3.6, 0, 3.4, 1, "SmoothPlastic", { 80, 170, 220 }).box("deco", -4, 6.4, 0, 0.7, 9, 0.7, "Wood", TIMBER).box("deco", 4, 6.4, 0, 0.7, 9, 0.7, "Wood", TIMBER).box("roof", 0, 12, 2, 10, 0.6, 5.4, "Slate", { 196, 74, 58 }, 1, { 40, 0, 0 }).box("roof", 0, 12, -2, 10, 0.6, 5.4, "Slate", { 196, 74, 58 }, 1, { -40, 0, 0 })
+end
+
+-- old castle with a gate, four round towers and a keep; one wall has fallen in
+function S.castle(sand)
+	local st = new("Castle", 5)
+	local c = if sand then { 226, 186, 124 } else { 178, 182, 196 }
+	local c2, cap = { c[1] - 22, c[2] - 22, c[3] - 22 }, if sand then { 206, 98, 62 } else { 66, 104, 176 }
+	local w, h = 104, 24
+	for s = -1, 1, 2 do
+		for i = -1, 1 do -- curtain walls in thirds
+			if not (s == -1 and i == 1) then
+				st.box("wall", s * w / 2, h / 2 - 2, i * w / 3, 6, h + 4, w / 3 - 0.1, "Cobblestone", if i == 0 then c2 else c)
+			end
+			if not (s == 1 and i == 0) then
+				st.box("wall", i * w / 3, h / 2 - 2, s * w / 2, w / 3 - 0.1, h + 4, 6, "Cobblestone", if i == 0 then c2 else c)
+			end
+		end
+		for i = -4, 4 do
+			if math.abs(i) > 1 or s == -1 then
+				st.box("deco", i * 10, h + 1.6, s * w / 2, 5, 3.4, 6, "Cobblestone", c)
+			end
+			if not (s == -1 and i > 1) then
+				st.box("deco", s * w / 2, h + 1.6, i * 10, 6, 3.4, 5, "Cobblestone", c)
+			end
+		end
+		for q = -1, 1, 2 do
+			st.cyl("wall", s * w / 2, 16, q * w / 2, 9, 40, "Cobblestone", c, 1).cyl("deco", s * w / 2, 37, q * w / 2, 10, 4, "Cobblestone", c2, 1)
+			for k = 0, 3 do -- pointed cap in four shrinking steps
+				st.cyl("roof", s * w / 2, 41 + k * 4.4, q * w / 2, 10 - k * 2.6, 4.6, "Slate", cap, 1)
+			end
+		end
+		-- gatehouse
+		st.box("wall", s * 13, 14, w / 2, 9, 34, 12, "Cobblestone", c).box("deco", s * 13, 32.4, w / 2, 10.4, 3, 13.4, "Cobblestone", c2)
+	end
+	st.box("wall", 0, 25, w / 2, 17, 10, 8, "Cobblestone", c2).box("deco", 0, 26, w / 2 + 4.4, 8, 10, 0.4, "Fabric", cap)
+	-- keep
+	for f = 1, 2 do
+		for i = 0, 3 do
+			local a = i * math.pi / 2
+			st.box("wall", math.sin(a) * 15, (f - 1) * 20 + 10, -14 + math.cos(a) * 15, 30, 20, 3, "Cobblestone", if f == 1 then c else c2, f + 1, { 0, i * 90, 0 })
+			st.box("deco", math.sin(a) * 16.6, (f - 1) * 20 + 12, -14 + math.cos(a) * 16.6, 4, 8, 0.3, "SmoothPlastic", { 50, 54, 72 }, f + 1, { 0, i * 90, 0 })
+		end
+		st.box("slab", 0, f * 20, -14, 32, 1.6, 32, "Cobblestone", c2, f + 1)
+	end
+	for i = -1, 1 do
+		for s = -1, 1, 2 do
+			st.box("deco", i * 13, 43, -14 + s * 14.6, 5, 4, 3, "Cobblestone", c, 3)
+		end
+	end
+	st.box("deco", 0, 52, -14, 0.8, 22, 0.8, "Metal", { 240, 240, 240 }, 3).box("deco", 5.4, 59.6, -14, 10, 6, 0.3, "Fabric", cap, 3)
+	for i = 0, 4 do -- rubble in the breach
+		st.box("deco", -w / 2 + (i % 2) * 7 - 2, 1.4, w / 3 - 14 + i * 7, 6, 4, 6, "Cobblestone", c2, 1, { i * 23, i * 40, 15 })
+	end
+	return st
+end
+
+function S.hospital(snow)
+	local st = new("Hospital", 3)
+	local w, d, fh = 76, 34, 12
+	st.box("slab", 0, -4, 0, w + 4, 10, d + 4, "Concrete", { 168, 170, 174 })
+	for f = 1, 4 do
+		local y = (f - 1) * fh + 1
+		for s = -1, 1, 2 do
+			for g = -1, 1 do
+				if not (f == 1 and s == 1 and g == 0) then
+					st.box("wall", g * w / 3, y + 2, s * d / 2, w / 3 - 0.1, 4, 1, "Concrete", { 250, 250, 248 }, f)
+				end
+				st.box("glass", g * w / 3, y + 7, s * d / 2, w / 3 - 0.6, 6, 0.4, "Glass", GLASS, f)
+			end
+			st.box("wall", s * w / 2, y + fh / 2, 0, 1, fh, d, "Concrete", { 226, 236, 244 }, f)
+		end
+		st.box("slab", 0, y + fh - 0.8, 0, w + 1, 1.8, d + 1, "Concrete", { 120, 196, 214 }, f)
+	end
+	st.box("roof", 0, fh * 4 + 1.4, 0, w + 1, 1, d + 1, "Concrete", if snow then WHITE_ROOF else { 200, 204, 212 }, 4)
+	st.box("deco", 0, fh * 4 - 6, d / 2 + 1, 16, 16, 0.8, "SmoothPlastic", { 252, 252, 252 }, 4).box("deco", 0, fh * 4 - 6, d / 2 + 1.5, 11, 3.6, 0.5, "Neon", { 236, 52, 48 }, 4).box("deco", 0, fh * 4 - 6, d / 2 + 1.5, 3.6, 11, 0.5, "Neon", { 236, 52, 48 }, 4)
+	return st.box("deco", 0, 10.4, d / 2 + 6, 26, 1.4, 12, "Concrete", { 236, 52, 48 }).box("deco", -11, 5, d / 2 + 11, 1.2, 10, 1.2, "Concrete", { 250, 250, 248 }).box("deco", 11, 5, d / 2 + 11, 1.2, 10, 1.2, "Concrete", { 250, 250, 248 })
+end
+
+function S.greenhouse()
+	local st = new("Greenhouse", 1)
+	local w, d = 36, 20
+	st.box("wall", 0, 1.2, -d / 2, w, 3.4, 0.8, "Brick", BRICK).box("wall", 0, 1.2, d / 2, w, 3.4, 0.8, "Brick", BRICK)
+	for i = 0, 5 do
+		local x = -w / 2 + i * w / 5
+		st.box("deco", x, 6, -d / 2, 0.6, 12, 0.6, "Metal", { 250, 250, 248 }).box("deco", x, 6, d / 2, 0.6, 12, 0.6, "Metal", { 250, 250, 248 })
+		if i < 5 then
+			for s = -1, 1, 2 do
+				st.box("glass", x + w / 10, 7.4, s * d / 2, w / 5 - 0.6, 9, 0.3, "Glass", GLASS).box("glass", x + w / 10, 14.6, s * d / 4, w / 5 - 0.6, 0.3, 11.4, "Glass", GLASS, 1, { s * 27, 0, 0 })
+			end
+			st.box("deco", x + w / 10, 2, -4, 5, 2.6, 4, "Grass", { 88, 190, 78 }).box("deco", x + w / 10, 2, 4, 5, 2.6, 4, "Grass", if i % 2 == 0 then { 236, 98, 120 } else { 250, 190, 60 })
+		end
+	end
+	return st.box("deco", 0, 17.2, 0, w, 0.7, 0.7, "Metal", { 250, 250, 248 })
+end
+
+-- football ground with a stand and floodlights
+function S.stadium()
+	local st = new("Stadium", 2)
+	st.box("solid", 0, 0.05, 6, 84, 0.5, 52, "Grass", { 104, 196, 82 })
+	for i = -2, 2 do
+		if i % 2 == 0 then
+			st.box("deco", i * 16.8, 0.36, 6, 16.8, 0.1, 52, "Grass", { 86, 176, 70 })
+		end
+	end
+	st.box("deco", 0, 0.44, 6, 0.8, 0.1, 50, "SmoothPlastic", { 250, 250, 250 }).box("deco", 0, 0.44, -19, 82, 0.1, 0.8, "SmoothPlastic", { 250, 250, 250 }).box("deco", 0, 0.44, 31, 82, 0.1, 0.8, "SmoothPlastic", { 250, 250, 250 })
+	for s = -1, 1, 2 do
+		st.box("deco", s * 40, 4, -1, 0.7, 8, 0.7, "Metal", { 250, 250, 250 }).box("deco", s * 40, 4, 13, 0.7, 8, 0.7, "Metal", { 250, 250, 250 }).box("deco", s * 40, 8, 6, 0.7, 0.7, 14.6, "Metal", { 250, 250, 250 })
+		st.box("deco", s * 45, 20, -32, 1.4, 40, 1.4, "Metal", { 150, 158, 170 }).box("deco", s * 45, 41, -31.4, 12, 6, 1, "Metal", { 80, 88, 102 }).box("lamp", s * 45, 41, -30.7, 11, 5, 0.4, "Neon", { 255, 246, 214 })
+	end
+	for i = 0, 4 do -- terraces
+		st.box("wall", 0, 1 + i * 1.6, -26 - i * 4, 76, 2.4 + i * 3.2, 4, "Concrete", { 196, 200, 208 })
+		st.box("deco", 0, 3 + i * 3.2, -26 - i * 4, 74, 1.2, 1.6, "SmoothPlastic", if i % 2 == 0 then { 232, 66, 56 } else { 62, 132, 222 })
+	end
+	st.box("wall", 0, 14, -45, 78, 32, 1.2, "Concrete", { 214, 218, 226 }).box("roof", 0, 29, -35, 80, 1, 24, "Metal", { 62, 132, 222 }, 2, { -8, 0, 0 })
+	return st
+end
+
+function S.playground()
+	local st = new("Playground", 0.5)
+	local red, blue, yellow = { 236, 66, 56 }, { 58, 134, 226 }, { 252, 196, 48 }
+	st.box("solid", 0, 0.05, 0, 40, 0.4, 28, "Sand", { 246, 220, 160 })
+	-- slide tower
+	for i = 0, 3 do
+		st.box("deco", -12 + (i % 2) * 6, 6, -3 + math.floor(i / 2) * 6, 0.8, 12, 0.8, "Metal", blue)
+	end
+	st.box("wall", -9, 7, 0, 7, 0.7, 7, "WoodPlanks", yellow).box("roof", -9, 13, 0, 8.4, 1, 8.4, "Metal", red).box("roof", -9, 14.4, 0, 5, 2, 5, "Metal", red).box("deco", 0, 3.7, 0, 13, 0.6, 3.6, "Metal", yellow, 1, { 0, 0, -30 })
+	-- swings
+	for s = -1, 1, 2 do
+		st.box("deco", 14, 5.6, s * 7 - 1.6, 0.7, 12, 0.7, "Metal", red, 1, { 16, 0, 0 }).box("deco", 14, 5.6, s * 7 + 1.6, 0.7, 12, 0.7, "Metal", red, 1, { -16, 0, 0 }).box("deco", 14, 2.6, s * 3, 1.6, 0.4, 3, "Wood", TIMBER).box("deco", 14, 7, s * 3 - 1.3, 0.2, 8.6, 0.2, "Metal", { 200, 204, 210 }).box("deco", 14, 7, s * 3 + 1.3, 0.2, 8.6, 0.2, "Metal", { 200, 204, 210 })
+	end
+	return st.box("deco", 14, 11.2, 0, 0.9, 0.9, 16, "Metal", red).box("deco", 3, 1.6, 9, 13, 0.7, 1.8, "WoodPlanks", blue, 1, { 0, 0, 10 }).box("deco", 3, 0.9, 9, 1.4, 1.6, 1.6, "Metal", red)
+end
+
+function S.clockTower(sand)
+	local st = new("Clock tower", 3)
+	local c = if sand then CREAM else BRICK
+	for f = 1, 4 do
+		for i = 0, 3 do
+			local a = i * math.pi / 2
+			st.box("wall", math.sin(a) * 6.4, (f - 0.5) * 13, math.cos(a) * 6.4, 13.6, 13, 0.9, "Brick", if f % 2 == 0 then { c[1] - 14, c[2] - 12, c[3] - 10 } else c, f, { 0, i * 90, 0 })
+			if f < 4 then
+				st.box("glass", math.sin(a) * 6.8, (f - 0.5) * 13, math.cos(a) * 6.8, 3, 6, 0.5, "Glass", GLASS, f, { 0, i * 90, 0 })
+			else
+				st.box("deco", math.sin(a) * 7, 46, math.cos(a) * 7, 0.6, 9, 9, "SmoothPlastic", { 252, 250, 240 }, f, { 0, i * 90 + 90, 0 }, "Cylinder").box("deco", math.sin(a) * 7.4, 47.4, math.cos(a) * 7.4, 0.7, 3.4, 0.4, "SmoothPlastic", { 40, 42, 52 }, f, { 0, i * 90, 0 })
+			end
+		end
+		st.box("slab", 0, f * 13, 0, 15.4, 1.4, 15.4, "Concrete", { 250, 244, 226 }, f)
+	end
+	for k = 0, 3 do
+		st.box("roof", 0, 54.6 + k * 4, 0, 15 - k * 4, 4.2, 15 - k * 4, "Slate", { 66, 150, 140 }, 4)
+	end
+	return st
+end
+
+function S.diner(tint)
+	local st = new("Diner", 1)
+	local c = ({ { 236, 70, 84 }, { 48, 176, 190 }, { 250, 150, 50 } })[tint % 3 + 1]
+	local w, d = 36, 20
+	st.box("slab", 0, -3, 0, w + 2, 8, d + 2, "Concrete", { 166, 164, 160 })
+	st.box("wall", 0, 6, -d / 2, w, 12, 0.9, "Metal", { 244, 246, 250 }).box("wall", -w / 2, 6, 0, 0.9, 12, d, "Metal", { 244, 246, 250 }).box("wall", w / 2, 6, 0, 0.9, 12, d, "Metal", { 244, 246, 250 })
+	st.box("wall", 0, 2.4, d / 2, w, 3, 0.9, "Metal", c).box("glass", 0, 6.6, d / 2, w - 1, 5.6, 0.4, "Glass", GLASS).box("deco", 0, 10.4, d / 2 + 0.3, w + 0.6, 2, 1.2, "Neon", c)
+	st.box("roof", 0, 12.4, 0, w + 2, 1.4, d + 2, "Metal", { 250, 250, 252 })
+	-- the giant burger on the roof
+	st.cyl("deco", 0, 14.4, 0, 5.6, 2.4, "SmoothPlastic", { 232, 160, 76 }).cyl("deco", 0, 16.2, 0, 6.2, 1.2, "SmoothPlastic", { 104, 190, 74 }).cyl("deco", 0, 17.4, 0, 5.8, 1.6, "SmoothPlastic", { 122, 72, 44 }).cyl("deco", 0, 18.6, 0, 6, 0.8, "SmoothPlastic", { 254, 200, 54 }).cyl("deco", 0, 20, 0, 5.8, 2.2, "SmoothPlastic", { 238, 168, 82 }).cyl("deco", 0, 21.6, 0, 4.4, 1.4, "SmoothPlastic", { 240, 174, 90 })
+	return st
 end
 
 return S

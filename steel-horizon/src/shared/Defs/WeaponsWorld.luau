@@ -3,6 +3,7 @@
 -- behaviour and changes only what makes it different, so balance stays in one place.
 return function(W)
 	local function like(id, base, name, over)
+		assert(W[id] == nil, id .. " is already the name of another weapon")
 		local w = table.clone(W[base])
 		w.name = name
 		for k, v in over or {} do

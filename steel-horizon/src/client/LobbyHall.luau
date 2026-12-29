@@ -28,22 +28,22 @@ local gui, stage = Ui.screen("Lobby", 8)
 gui.Enabled = false
 local bw, bh, gap = if compact then 210 else 300, if compact then 74 else 104, if compact then 12 else 20
 local panel = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 12 else 34), Size = UDim2.fromOffset(bw * 2 + gap, bh + 110), Parent = stage })
-text({ Text = "CHOOSE YOUR TEAM", FontFace = Ui.HEAD, TextSize = if compact then 26 else 40, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, if compact then 32 else 48), Parent = panel })
+text({ Text = "CHOOSE YOUR TEAM", FontFace = Ui.HEAD, TextSize = if compact then 36 else 58, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, if compact then 32 else 48), Parent = panel })
 local buttons = {}
 for i, side in { "Volk", "Sokol" } do
 	local team = Config.TEAMS[side]
 	local b = button({ Text = "", BackgroundColor3 = team.color, Position = UDim2.fromOffset((i - 1) * (bw + gap), if compact then 38 else 58), Size = UDim2.fromOffset(bw, bh), Parent = panel }, function()
 		Net.Action:FireServer("Team", side)
 	end)
-	make("UICorner", { CornerRadius = UDim.new(0, 4), Parent = b })
 	buttons[side] = {
 		b = b,
-		name = text({ Text = "JOIN " .. team.name, FontFace = Ui.HEAD, TextSize = if compact then 28 else 42, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, if compact then 8 else 12), Size = UDim2.new(1, 0, 0, if compact then 34 else 50), Parent = b }),
+		name = text({ Text = "JOIN " .. team.name, FontFace = Ui.HEAD, TextSize = if compact then 40 else 60, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, if compact then 8 else 12), Size = UDim2.new(1, 0, 0, if compact then 34 else 50), Parent = b }),
 		note = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, if compact then 44 else 66), Size = UDim2.new(1, 0, 0, 22), Parent = b }),
 	}
 end
 local line = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, (if compact then 42 else 64) + bh), Size = UDim2.new(1, 0, 0, 24), Parent = panel })
-line.BackgroundColor3, line.BackgroundTransparency = Ui.PANEL, 0.25
+line.BackgroundColor3, line.BackgroundTransparency = Ui.PANEL, 0.15
+make("UICorner", { CornerRadius = UDim.new(0, 8), Parent = line })
 local links = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if compact then -22 else -40, 0, if compact then 14 else 40), Size = UDim2.fromOffset(300, 34), Parent = stage }, { Ui.list("Horizontal", 18, { HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
 local function link(label, fn, order)
 	return button({ Text = label, TextSize = if compact then 15 else 18, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = order, Parent = links }, fn)

@@ -10,9 +10,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local Defs = require(Shared.Defs.Vehicles)
 local Shop = require(Shared.Defs.Shop)
+local Store = require(script.Parent.Store)
 local P = {}
 
 local LOCK_TTL = 150 -- seconds a silent server keeps its claim
@@ -37,7 +39,7 @@ local function key(player): string
 	return "p_" .. player.UserId
 end
 local function fresh()
-	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, receipts = {} }
+	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, perks = {}, receipts = {} }
 end
 local function int(n): number
 	return if type(n) == "number" and n == n then math.clamp(math.floor(n), 0, 1e9) else 0
@@ -57,12 +59,26 @@ local function clean(raw)
 	for t, n in if type(raw.tokens) == "table" then raw.tokens else {} do
 		d.tokens[tostring(t)] = int(n)
 	end
+	for id, v in if type(raw.perks) == "table" then raw.perks else {} do
+		if v == true and type(id) == "string" then
+			d.perks[id] = true
+		end
+	end
 	for _, r in if type(raw.receipts) == "table" then raw.receipts else {} do
 		if type(r) == "string" then
 			table.insert(d.receipts, r)
 		end
 	end
 	return d
+end
+
+-- The one person who gets everything for nothing (Config.FREE_ACCESS).
+function P.free(player): boolean
+	return Config.FREE_ACCESS[string.lower(player.Name)] == true
+end
+-- a one-time purchase, whether it was sold as a game pass or as a product
+local function perk(s, id: string): boolean
+	return s.passes[id] == true or s.data.perks[id] == true
 end
 
 -- what the owner's screen needs, and nobody else's
@@ -75,7 +91,7 @@ function P.push(player)
 	for id in s.data.owned do
 		table.insert(owned, id)
 	end
-	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = s.passes.vip == true, arsenal = s.passes.arsenal == true })
+	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip"), arsenal = perk(s, "arsenal"), free = P.free(player) })
 end
 
 function P.owns(player, id: string): boolean
@@ -83,11 +99,11 @@ function P.owns(player, id: string): boolean
 	if type(d) ~= "table" or not d.tier then
 		return false
 	end
-	if d.tier <= 1 then
+	if d.tier <= 1 or P.free(player) then
 		return true
 	end
 	local s = live[player]
-	return s ~= nil and (s.passes.arsenal == true or s.data.owned[id] == true)
+	return s ~= nil and (perk(s, "arsenal") or s.data.owned[id] == true)
 end
 
 -- saving ---------------------------------------------------------------------------------------
@@ -198,7 +214,7 @@ function P.earn(player, amount: number)
 	if not s or amount <= 0 then
 		return 0
 	end
-	amount = math.floor(amount * (if s.passes.vip then 2 else 1))
+	amount = math.floor(amount * (if perk(s, "vip") then 2 else 1))
 	if s.ready then
 		s.data.credits = math.min(s.data.credits + amount, 1e9)
 		s.dirty = true
@@ -262,24 +278,34 @@ function P.order(player, kind, id)
 	if not s then
 		return
 	end
-	local function prompt(product, how)
-		if not product or product <= 0 then
+	-- item: a key of Shop.ITEMS
+	local function prompt(item: string)
+		local product = Store.id(item)
+		local how = MarketplaceService.PromptProductPurchase
+		if product <= 0 then
+			product, how = Store.pass(item), MarketplaceService.PromptGamePassPurchase
+		end
+		if product <= 0 then
 			toast(player, "This is not on sale yet.")
 			return
 		end
-		pcall(how, MarketplaceService, player, product)
+		local ok, err = pcall(how, MarketplaceService, player, product)
+		if not ok then
+			warn("Could not open the purchase window for " .. item .. ": " .. tostring(err))
+			toast(player, "Roblox could not open the purchase window. Try again in a moment.")
+		end
 	end
 	if kind == "vehicle" and type(id) == "string" and type(Defs[id]) == "table" and Defs[id].tier and Defs[id].tier > 1 and Defs[id].class ~= "infantry" then
 		if not P.owns(player, id) then
 			s.order = id
-			prompt(Shop.TIERS[Defs[id].tier].product, MarketplaceService.PromptProductPurchase)
+			prompt("tier" .. Defs[id].tier)
 		end
 	elseif kind == "pack" and type(id) == "number" and Shop.PACKS[id] then
-		prompt(Shop.PACKS[id].product, MarketplaceService.PromptProductPurchase)
+		prompt("pack" .. id)
 	elseif kind == "pass" then
 		for _, p in Shop.PASSES do
-			if p.id == id and not s.passes[p.id] then
-				prompt(p.pass, MarketplaceService.PromptGamePassPurchase)
+			if p.id == id and not perk(s, p.id) then
+				prompt(p.id)
 			end
 		end
 	end
@@ -287,15 +313,29 @@ end
 
 -- put the goods into the profile; returns false for a product this game does not know
 local function deliver(player, s, product: number): boolean
-	for _, pack in Shop.PACKS do
-		if pack.product == product then
+	local item = Store.sold(product)
+	if not item then
+		return false
+	end
+	for i, pack in Shop.PACKS do
+		if item == "pack" .. i then
 			s.data.credits = math.min(s.data.credits + pack.credits, 1e9)
 			toast(player, string.format("%d credits added. Thank you!", pack.credits))
 			return true
 		end
 	end
+	for _, p in Shop.PASSES do
+		if item == p.id then
+			if s.data.perks[p.id] then -- bought twice, on two servers at once: pay it back in credits
+				s.data.credits = math.min(s.data.credits + p.robux * 50, 1e9)
+			end
+			s.data.perks[p.id] = true
+			toast(player, p.name .. " is active. Thank you!")
+			return true
+		end
+	end
 	for tier, t in Shop.TIERS do
-		if t.product > 0 and t.product == product then
+		if item == "tier" .. tier then
 			local id = s.order
 			s.order = nil
 			if id and Defs[id].tier == tier and not P.owns(player, id) then
@@ -320,7 +360,7 @@ function P.receipt(info)
 		return Decision.NotProcessedYet
 	end
 	local t0 = os.clock()
-	while not (live[player] and live[player].ready) and os.clock() - t0 < 25 do
+	while not (live[player] and live[player].ready and Store.ready) and os.clock() - t0 < 25 do
 		task.wait(0.5)
 	end
 	local s = live[player]
@@ -343,27 +383,8 @@ function P.receipt(info)
 	return if save(player, s) then Decision.PurchaseGranted else Decision.NotProcessedYet
 end
 
--- the game's owner may hand themselves credits to try things out (host console)
-function P.isOwner(player): boolean
-	if RunService:IsStudio() then
-		return true
-	end
-	if game.CreatorType == Enum.CreatorType.User then
-		return game.CreatorId == player.UserId
-	end
-	local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
-	return ok and rank == 255
-end
-function P.gift(player, credits: number)
-	local s = live[player]
-	if s and s.ready and P.isOwner(player) then
-		s.data.credits = math.min(s.data.credits + credits, 1e9)
-		s.dirty = true
-		P.push(player)
-	end
-end
-
 function P.start()
+	Store.start()
 	MarketplaceService.ProcessReceipt = P.receipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, bought)
 		local s = live[player]

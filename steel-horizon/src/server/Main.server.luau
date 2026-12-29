@@ -31,8 +31,12 @@ local Match = require(Services.MatchService)
 local Profile = require(Services.Profile)
 local Bots = require(Services.BotService)
 local Builder = require(Services.MapBuilder)
+local Works = require(Services.Works)
 
-Match.onLoad = Bots.reset
+function Match.onLoad(...)
+	Works.reset()
+	Bots.reset(...)
+end
 
 -- requests -----------------------------------------------------------------------
 local budget = {}
@@ -140,6 +144,7 @@ handlers.Ram = function(player, parts, crackPart, crack)
 		Vehicles.ram(rec, parts, crackPart, crack)
 	end
 end
+handlers.Build, handlers.Unbuild, handlers.Hammer = Works.build, Works.unbuild, Works.hammer
 for _, op in { "Launch", "Flares", "Guide", "Reload", "Throw", "Hold" } do
 	handlers[op] = function(player, ...)
 		Weapons.action(player, op, ...)
@@ -189,6 +194,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if t10 >= 0.1 then
 		Vehicles.tick(t10, Builder.world, Builder.world.def.bases)
 		Match.tick(t10)
+		Works.tick()
 		t10 = 0
 	end
 	if t20 >= 1 / Config.NET_HZ then
@@ -198,6 +204,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if t1 >= 1 then
 		Bots.populate(t1)
+		Works.second(t1)
 		t1 = 0
 	end
 end)

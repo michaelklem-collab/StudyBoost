@@ -1,14 +1,17 @@
 --!nonstrict
 -- Interface kit: one palette, three typefaces, a handful of parts everything is built from.
+-- Round corners, thick dark edges and fat outlined headlines, as in a comic.
 local Players = game:GetService("Players")
 local Audio = require(script.Parent.Audio)
 local Settings = require(script.Parent.Settings)
 local U = {}
 local rgb = Color3.fromRGB
-U.INK, U.PANEL, U.LINE, U.BONE, U.DIM, U.AMBER, U.RED, U.GREEN = rgb(13, 16, 15), rgb(23, 27, 25), rgb(64, 70, 64), rgb(232, 228, 214), rgb(150, 154, 144), rgb(232, 163, 61), rgb(224, 82, 62), rgb(126, 214, 146)
-U.HEAD = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.SemiBold)
-U.BODY = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Regular)
-U.BOLD = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Bold)
+U.INK, U.PANEL, U.LINE, U.BONE, U.DIM, U.AMBER, U.RED, U.GREEN = rgb(18, 24, 50), rgb(38, 52, 98), rgb(84, 106, 170), rgb(255, 255, 255), rgb(184, 198, 232), rgb(255, 202, 40), rgb(255, 92, 78), rgb(110, 226, 96)
+U.HEAD = Font.new("rbxasset://fonts/families/LuckiestGuy.json", Enum.FontWeight.Regular)
+U.BODY = Font.new("rbxasset://fonts/families/Nunito.json", Enum.FontWeight.SemiBold)
+U.BOLD = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Regular)
+-- layouts are drawn for a narrow face; these run wider, so they are set a little smaller
+local WIDTH = { [U.HEAD] = 0.64, [U.BOLD] = 0.9, [U.BODY] = 0.95 }
 U.MONO = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Medium)
 U.touch = Settings.touch
 U.REF = if Settings.touch then Vector2.new(1120, 520) else Vector2.new(1600, 900)
@@ -19,6 +22,10 @@ function U.make(class: string, props, children)
 		o.BorderSizePixel = 0
 	end
 	local parent
+	local face = props.FontFace
+	if face and WIDTH[face] and props.TextSize then
+		props.TextSize *= WIDTH[face]
+	end
 	for k, v in props do
 		if k == "Parent" then
 			parent = v
@@ -28,6 +35,11 @@ function U.make(class: string, props, children)
 	end
 	for _, c in children or {} do
 		c.Parent = o
+	end
+	if face == U.HEAD and props.TextColor3 ~= U.INK then -- light headlines carry a dark outline
+		local s = Instance.new("UIStroke")
+		s.Color, s.Thickness, s.LineJoinMode = U.INK, math.clamp(props.TextSize / 11, 1, 4), Enum.LineJoinMode.Round
+		s.Parent = o
 	end
 	o.Parent = parent
 	return o
@@ -68,6 +80,11 @@ function U.button(props, onClick)
 	props.TextSize = props.TextSize or 17
 	props.BackgroundColor3 = props.BackgroundColor3 or U.PANEL
 	local b = make("TextButton", props)
+	if (props.BackgroundTransparency or 0) < 1 then
+		local h = props.Size and props.Size.Y.Offset or 0
+		make("UICorner", { CornerRadius = UDim.new(0, if h > 44 or h == 0 then 12 else 8), Parent = b })
+		make("UIStroke", { Color = U.INK, Thickness = if h > 44 or h == 0 then 3 else 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+	end
 	b.MouseEnter:Connect(function()
 		Audio.ui("click", 0.12, 1.8)
 		b:SetAttribute("Hover", true)
@@ -96,9 +113,11 @@ end
 -- modal window with a title bar; returns gui body and close()
 function U.modal(stage, title: string, w: number, h: number, onClose)
 	local shade = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = U.INK, BackgroundTransparency = 0.35, Size = UDim2.fromScale(1, 1), ZIndex = 50, Parent = stage })
-	local box = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, math.min(h, U.REF.Y - 40)), BackgroundColor3 = U.PANEL, ZIndex = 51, Parent = shade })
-	make("Frame", { BackgroundColor3 = U.AMBER, Size = UDim2.new(0, 56, 0, 3), ZIndex = 52, Parent = box })
-	U.text({ Text = title, FontFace = U.HEAD, TextSize = 28, Position = UDim2.fromOffset(28, 18), Size = UDim2.new(1, -100, 0, 36), ZIndex = 52, Parent = box })
+	local box = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, math.min(h, U.REF.Y - 40)), BackgroundColor3 = U.PANEL, ZIndex = 51, Parent = shade }, {
+		make("UICorner", { CornerRadius = UDim.new(0, 18) }),
+		make("UIStroke", { Color = U.INK, Thickness = 5 }),
+	})
+	U.text({ Text = title, FontFace = U.HEAD, TextSize = 40, TextColor3 = U.AMBER, Position = UDim2.fromOffset(28, 18), Size = UDim2.new(1, -100, 0, 36), ZIndex = 52, Parent = box })
 	local function close()
 		shade:Destroy()
 		if onClose then

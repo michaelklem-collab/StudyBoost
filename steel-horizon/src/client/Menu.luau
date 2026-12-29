@@ -120,7 +120,8 @@ function M.settings()
 	toggle(body, "Invert pitch", "Pull back to climb, for stick and mouse", "invertY")
 	toggle(body, "Radio static", "Click and hiss under command messages", "radio")
 	toggle(body, "Camera shake", nil, "shake")
-	toggle(body, "Vehicle outlines", "Dark edges, as in a drawing", "outlines")
+	toggle(body, "Outlines", "Dark edges round vehicles and soldiers, as in a drawing", "outlines")
+	toggle(body, "Comic words", "BOOM and KAPOW over explosions", "comic")
 end
 
 local MANUAL = {
@@ -128,9 +129,11 @@ local MANUAL = {
 	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
 	{ "BOATS", { { "W A S D", "Drive and steer; a boat only turns well while it is moving" }, { "Mouse", "Guns follow" }, { "LMB", "Fire" }, { "1-4", "Guns, missiles, torpedoes" }, { "Space", "Slow down" }, { "Harbour", "Stop at your own jetties for repairs and ammunition" } } },
-	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "4", "Hammer" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Javelin", "The same, against vehicles on the ground" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "HAMMER", { { "Wheel or T", "Choose a piece: walls, ramps, watchtower, bunker, mine" }, { "R", "Turn it" }, { "LMB", "Build. On a damaged friendly vehicle: repair. On an enemy: ouch" }, { "X", "Take your own piece away and get supplies back" }, { "Supplies", "Fill up by themselves. Engineers have twice as many" }, { "Supply crate", "Heals and hands out ammunition to your team" } } },
 	{ "DAMAGE", { { "Parts", "Hits break what they strike: wings, tail, engine, tracks, gun, turret, fuel, crew" }, { "R", "Put out a fire, or repair on the spot. A tank has to stand still for it" }, { "Crew hit", "Somebody else takes the seat after a few seconds" }, { "X", "Step out or eject. Until then you stay aboard, whatever is missing" } } },
 	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
+	{ "TEAMS", { { "One of each", "Your team can have one jet, one helicopter, one tank and one boat at a time" }, { "Destroyed?", "Then the place is free and anybody can take the next one" }, { "Bots", "Fill in while few people are playing, and make room for you" } } },
 	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }
 local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
@@ -194,8 +197,8 @@ function M.host()
 		bots = math.clamp(bots + d, 0, 12)
 		Net.Action:FireServer("Admin", "Bots", bots)
 	end)
-	button({ Text = "GIVE ME 10,000 CREDITS (GAME OWNER ONLY)", TextSize = 15, BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
-		Net.Action:FireServer("Admin", "Credits")
+	button({ Text = "ROBUX SHOP: SET UP", BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
+		M.shopSetup()
 	end)
 	button({ Text = "END ROUND AND VOTE", BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
 		Net.Action:FireServer("Admin", "EndRound")
@@ -222,30 +225,62 @@ function M.pause()
 	end
 end
 
+-- For the owner: which products Roblox has to have before the green buttons work, and which of
+-- them the game has found.
+function M.shopSetup()
+	local body = window("Robux shop: set up", 700, 760)
+	local function line(s, h, color)
+		return text({ Text = s, TextWrapped = true, TextSize = 16, TextColor3 = color or BONE, Size = UDim2.new(1, -14, 0, h), ZIndex = 52, Parent = body })
+	end
+	line("Only the owner of the game can do this, once, on the Roblox website:", 24, AMBER)
+	line("1.  Publish the game (Studio: File > Publish to Roblox).", 22)
+	line("2.  Open create.roblox.com, click your game, then Monetization > Developer Products.", 22)
+	line("3.  Create a product for every line below. Copy the name exactly; the price is a suggestion.", 22)
+	line("4.  Come back and press LOOK AGAIN. The game finds the products by their names.", 22)
+	for _, item in Shop.ITEMS do
+		local robux, on = Wallet.robux(item.key, item.robux)
+		local r = row(body, item.name, if on then "Found. Players can buy it." else "Not found yet")
+		text({ Text = (if on then "ON SALE   " else "") .. Wallet.ROBUX .. " " .. robux, FontFace = Ui.BOLD, TextSize = 17, TextColor3 = if on then Ui.GREEN else DIM, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(200, 30), ZIndex = 53, Parent = r })
+	end
+	button({ Text = "LOOK AGAIN", TextColor3 = INK, BackgroundColor3 = AMBER, Size = UDim2.new(1, -14, 0, 42), ZIndex = 53, Parent = body }, function()
+		Net.Action:FireServer("Admin", "Shop")
+		closeModal()
+	end)
+end
+
 -- shop ---------------------------------------------------------------------------------------
 function M.shop()
 	local body = window("Shop", 680, 680)
 	local head = text({ Text = "", FontFace = Ui.HEAD, TextSize = 24, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
 	head.Text = Wallet.comma(Wallet.credits) .. " credits" .. (if Wallet.vip then "   VIP: double credits" else "")
 	text({ Text = "Every vehicle can be unlocked just by playing: kills, sectors, flags and finished battles all pay credits. Robux only gets you there faster.", TextWrapped = true, TextSize = 16, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 44), ZIndex = 52, Parent = body })
-	local function item(label, note, product, robux, isPass, owned, fire)
+	local admin = me:GetAttribute("Admin")
+	if Wallet.free then
+		text({ Text = "Every vehicle and soldier is yours for free.", FontFace = Ui.BOLD, TextSize = 18, TextColor3 = Ui.GREEN, Size = UDim2.new(1, 0, 0, 28), ZIndex = 52, Parent = body })
+	end
+	local function item(label, note, key, robux, owned, fire)
 		local r = row(body, label, note)
-		local b = button({ Text = if owned then "OWNED" elseif product <= 0 then "NOT SET UP YET" else Wallet.ROBUX .. " " .. Wallet.robux(product, robux, isPass), TextSize = 16, TextColor3 = if owned or product <= 0 then DIM else INK, BackgroundColor3 = if owned or product <= 0 then LINE else Ui.GREEN, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(132, 36), ZIndex = 53, Parent = r }, function()
-			if not owned then
+		local cost, on = Wallet.robux(key, robux)
+		local b = button({ Text = if owned then "OWNED" elseif on then Wallet.ROBUX .. " " .. cost elseif admin then "SET UP" else "COMING SOON", TextSize = 16, TextColor3 = if owned or not on then DIM else INK, BackgroundColor3 = if owned or not on then LINE else Ui.GREEN, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(132, 36), ZIndex = 53, Parent = r }, function()
+			if owned then
+				return
+			elseif on then
 				fire()
+			elseif admin then
+				M.shopSetup()
 			end
 		end)
 		return b
 	end
 	text({ Text = "CREDITS", FontFace = Ui.HEAD, TextSize = 19, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
 	for i, p in Shop.PACKS do
-		item(p.name, Wallet.comma(p.credits) .. " credits", p.product, p.robux, false, false, function()
+		item(p.name, Wallet.comma(p.credits) .. " credits", "pack" .. i, p.robux, false, function()
 			Net.Action:FireServer("Order", "pack", i)
 		end)
 	end
 	text({ Text = "PASSES (BUY ONCE, KEEP FOR EVER)", FontFace = Ui.HEAD, TextSize = 19, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
 	for _, p in Shop.PASSES do
-		item(p.name, p.text, p.pass, p.robux, true, Wallet[p.id] == true, function()
+		item(p.name, p.text, p.id, p.robux, Wallet[p.id] == true, function()
 			Net.Action:FireServer("Order", "pass", p.id)
 		end)
 	end
@@ -316,11 +351,18 @@ local map = TacMap.widget(side, mapSize, {}, function(id)
 	M.choosePoint(id)
 end)
 local pointLine = text({ Text = "", TextSize = if compact then 14 else 17, Position = UDim2.fromOffset(0, mapSize + 8), Size = UDim2.new(1, 0, 0, 22), Parent = side })
-local go = button({ Text = "DEPLOY", FontFace = Ui.HEAD, TextSize = if compact then 26 else 34, TextColor3 = INK, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, if compact then 54 else 76), Parent = side }, function()
+local go = button({ Text = "DEPLOY", FontFace = Ui.HEAD, TextSize = if compact then 32 else 46, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, if compact then 54 else 76), Parent = side }, function()
 	M.requestDeploy()
 end)
-local pay = button({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 22 else 30, TextColor3 = INK, BackgroundColor3 = Ui.GREEN, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.34, 0, 0, if compact then 54 else 76), Visible = false, Parent = side }, function()
-	Net.Action:FireServer("Order", "vehicle", pick.id)
+local pay = button({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 26 else 36, BackgroundColor3 = Ui.GREEN, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.34, 0, 0, if compact then 54 else 76), Visible = false, Parent = side }, function()
+	local _, on = Wallet.robux("tier" .. Defs[pick.id].tier, 0)
+	if on then
+		Net.Action:FireServer("Order", "vehicle", pick.id)
+	elseif me:GetAttribute("Admin") then
+		M.shopSetup()
+	else
+		M.notice("Buying with Robux is coming soon. Unlock it with credits.")
+	end
 end)
 local menuBar = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PX, 0, topY), Size = UDim2.fromOffset(700, 34), Parent = deploy }, { Ui.list("Horizontal", if compact then 16 else 26, { HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
 local sideButton
@@ -362,10 +404,10 @@ local function describe()
 		local t = {}
 		for _, id in d.arms do
 			local w = WDefs[id]
-			table.insert(t, w.name .. '   <font color="#969A90">' .. w.mag .. " / " .. w.reserve .. "</font>")
+			table.insert(t, w.name .. '   <font color="#B8C6E8">' .. w.mag .. " / " .. w.reserve .. "</font>")
 		end
 		table.insert(t, d.frags .. " grenades, " .. d.smokes .. " smoke")
-		cArms.Text = table.concat(t, "\n") .. '\n<font color="#969A90">' .. d.text .. "</font>"
+		cArms.Text = table.concat(t, "\n") .. '\n<font color="#B8C6E8">' .. d.text .. "</font>"
 		return
 	end
 	cName.Text = d.name
@@ -381,7 +423,7 @@ local function describe()
 	end
 	local t = {}
 	for _, w in d.weapons or {} do
-		table.insert(t, WDefs[w[1]].name .. '   <font color="#969A90">' .. w[2] .. "</font>")
+		table.insert(t, WDefs[w[1]].name .. '   <font color="#B8C6E8">' .. w[2] .. "</font>")
 	end
 	cArms.Text = if #t > 0 then table.concat(t, "\n") else "Unarmed. Fast, light, four seats for a rifle squad."
 end
@@ -409,13 +451,22 @@ local function fillList()
 		text({ Text = d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
 		local tag = d.nation .. "  " .. Shop.TIERS[d.tier].name
 		text({ Text = tag, TextSize = if compact then 12 else 14, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -12, 0.5, 4), Parent = b })
-		text({ Text = if d.tier == 1 then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
+		text({ Text = if d.tier == 1 or Wallet.free then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
 		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
 		rows[id] = { b = b, mark = mark }
 	end
 end
 
 local tabButtons, flagButtons = {}, {}
+local TAB = {}
+for _, c in CLASS do
+	TAB[c[1]] = c[2]
+end
+local SLOT = { jet = "jet", heli = "helicopter", tank = "tank", boat = "boat" }
+-- who has my side's only jet, tank, helicopter or boat: "" nobody, "bot" a bot that makes room
+function M.taken(class: string): string
+	return match:GetAttribute("Slot_" .. (me:GetAttribute("Side") or "Volk") .. "_" .. class) or ""
+end
 local refresh
 local function water(): boolean -- does this map have harbours?
 	local m = Maps[match:GetAttribute("Map") or ""]
@@ -452,7 +503,7 @@ function refresh()
 			tabButtons[c[1]] = b
 		end
 		b.Visible = table.find(allowed, c[1]) ~= nil and (c[1] ~= "boat" or water())
-		b.TextColor3 = if c[1] == pick.class then BONE else Color3.fromRGB(186, 188, 176)
+		b.TextColor3 = if c[1] == pick.class then BONE else DIM
 		b.Rule.Visible = c[1] == pick.class
 	end
 	fillList()
@@ -692,7 +743,19 @@ function M.update(dt: number, state: string)
 			local t = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
 			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER
-			go.TextColor3 = if t > 0 then DIM else INK
+			go.TextColor3 = if t > 0 then DIM else BONE
+			local taken = M.taken(pick.class)
+			if t <= 0 and taken ~= "" and taken ~= "bot" then -- one per team, and somebody has it
+				go.Text, go.BackgroundColor3, go.TextColor3 = "IN USE", LINE, BONE
+				pointLine.Text = "Your team's " .. SLOT[pick.class] .. ": " .. taken
+			end
+			for class, b in tabButtons do
+				local limit = Config.LIMIT[class]
+				if limit then
+					local used = if M.taken(class) ~= "" and M.taken(class) ~= "bot" then 1 else 0
+					b.Text = TAB[class] .. "  " .. (limit - used) .. "/" .. limit
+				end
+			end
 			local locked = not Wallet.owns(pick.id)
 			local robux = locked and pick.class ~= "infantry" -- soldiers are credits only
 			pay.Visible = robux
@@ -704,8 +767,10 @@ function M.update(dt: number, state: string)
 				local free = Wallet.token(d)
 				local can = free or Wallet.credits >= price
 				go.Text = if can and os.clock() - buyAt < 3 then "TAP AGAIN" elseif free then "USE FREE UNLOCK" elseif can then "UNLOCK " .. Wallet.comma(price) else "NEED " .. Wallet.comma(price - Wallet.credits) .. " MORE"
-				go.BackgroundColor3, go.TextColor3 = if can then AMBER else LINE, if can then INK else BONE
-				pay.Text = Wallet.ROBUX .. " " .. Wallet.robux(tier.product, tier.robux)
+				go.BackgroundColor3, go.TextColor3 = if can then AMBER else LINE, BONE
+				local cost, on = Wallet.robux("tier" .. d.tier, tier.robux)
+				pay.Text = if on then Wallet.ROBUX .. " " .. cost else "SOON"
+				pay.BackgroundColor3, pay.TextColor3 = if on then Ui.GREEN else LINE, if on then BONE else DIM
 			end
 			map.draw(m.bases, pick.point, nil)
 			if Controls.device == "gamepad" and not GuiService.SelectedObject then

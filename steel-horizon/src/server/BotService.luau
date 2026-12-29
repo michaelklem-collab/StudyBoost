@@ -16,11 +16,13 @@ local Weapons = require(script.Parent.WeaponService)
 local Damage = require(script.Parent.Damage)
 local Match = require(script.Parent.MatchService)
 local Weather = require(script.Parent.WeatherService)
+local Squad = require(script.Parent.Squad)
 local B = {}
 local clamp, abs, floor, min, max = math.clamp, math.abs, math.floor, math.min, math.max
 
 local NAMES = { "Berkut", "Granit", "Sever", "Yastreb", "Vympel", "Topaz", "Ural", "Baikal", "Kedr", "Amur", "Zarya", "Grom", "Sapsan", "Iskra", "Onega", "Tundra", "Kobalt", "Rubin", "Vektor", "Orion", "Kamen", "Burya", "Altai", "Lazur" }
-local MIX = { jet = 3, heli = 2, tank = 4, ifv = 3, apc = 1, boat = 2, car = 0, infantry = 0 }
+local MIX = { jet = 3, heli = 2, tank = 4, ifv = 3, apc = 2, boat = 2, car = 0, infantry = 0 } -- infantry comes from Squad
+local ON_FOOT = 0.45 -- share of a side's bots who are soldiers
 local bots = {} -- [rec] = brain
 local waiting = { Volk = 0, Sokol = 0 }
 local world, grid
@@ -212,6 +214,11 @@ local function pickTarget(rec, range, filter)
 	return best
 end
 
+-- soldiers are worth a burst when nothing bigger is about
+local function pickFoot(rec, range)
+	return (Squad.nearestFoot(rec.root.Position, rec.team, range))
+end
+
 -- solves the lead for a projectile, gravity included
 local function lead(from, fromVel, target, speed, g)
 	local rel = target.root.Position - from
@@ -364,7 +371,7 @@ local function flyHeli(b, dt)
 		b.think = 0.6
 		b.target = pickTarget(rec, 1500, function(o)
 			return o.d.class ~= "jet"
-		end)
+		end) or pickFoot(rec, 600)
 		b.sees = b.target ~= nil and visible(pos, b.target, rec)
 		b.threat = Weapons.threatsTo(rec)
 		if not b.goal or (Vector3.new(b.goal.X, pos.Y, b.goal.Z) - pos).Magnitude < 220 or b.goalAge > 60 then
@@ -418,12 +425,12 @@ local function flyHeli(b, dt)
 				b.burst = 0.7
 			end
 			if b.burst > 0 and abs(math.atan2(-la.X, -la.Z)) < 1.4 and rec.cool[gun] < os.clock() then
-				local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 0.022
+				local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (if t.d.class == "infantry" then 0.05 else 0.022)
 				Weapons.request(rec, nil, gun, cf:PointToWorldSpace(Vector3.new(0, -5, -14)), (ld.Unit + j).Unit)
 			end
 		end
 		local slot = slotOf(rec, isWire)
-		if slot and not t.d.air and range > 300 and cf.LookVector:Dot(rel.Unit) > 0.93 and os.clock() - (b.fox or 0) > 14 then
+		if slot and not t.d.air and t.d.class ~= "infantry" and range > 300 and cf.LookVector:Dot(rel.Unit) > 0.93 and os.clock() - (b.fox or 0) > 14 then
 			b.fox = os.clock()
 			Weapons.request(rec, nil, slot, pos - cf.UpVector * 5, rel.Unit)
 		elseif cf.LookVector:Dot(rel.Unit) > 0.985 and range < 900 and not t.d.air then
@@ -449,7 +456,7 @@ local function gunnery(b, dt, t, power, steer)
 	if t and d.turret then
 		local muzzle = pos + cf.UpVector * (if d.boat then d.turretY * Config.STUDS_PER_M + 3 else 5)
 		local range = (t.root.Position - pos).Magnitude
-		local soft = t.d.class == "car" or t.d.class == "apc"
+		local soft = t.d.class == "car" or t.d.class == "apc" or t.d.class == "infantry"
 		local slot, w
 		if d.class ~= "tank" and not soft and not t.d.air and range > 200 then
 			slot, w = slotOf(rec, isWire)
@@ -471,7 +478,7 @@ local function gunnery(b, dt, t, power, steer)
 				b.aimed = 0
 			end
 			if b.aimed > 0.5 + b.nerve * 0.5 and rec.cool[slot] < os.clock() and (w.rpm < 60 or os.clock() % 2.4 < 1) then
-				local e = 0.011 * (1.3 - b.skill * 0.5) * clamp(range / 600, 0.4, 1.5)
+				local e = (if t.d.class == "infantry" then 0.034 else 0.011) * (1.3 - b.skill * 0.5) * clamp(range / 600, 0.4, 1.5)
 				local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * e
 				Weapons.request(rec, nil, slot, muzzle + ld.Unit * 12, (ld.Unit + j).Unit)
 				firing = w.rpm > 60
@@ -506,7 +513,7 @@ local function drive(b, dt)
 		b.think = 0.7
 		b.target = pickTarget(rec, 1050, function(o)
 			return o.d.class ~= "jet" and (not o.d.air or d.class ~= "tank") and not (o.smokeUntil and o.smokeUntil > os.clock())
-		end)
+		end) or pickFoot(rec, 450)
 		b.sees = b.target ~= nil and visible(pos + Vector3.new(0, 6, 0), b.target, rec)
 		if not b.path and not b.routing then
 			b.routing = true
@@ -692,7 +699,9 @@ local function choose(side)
 	end
 	local class, need = nil, -1e9
 	for _, c in mode.classes do
-		if (MIX[c] > 0 or (mode.free and c == "car")) and (c :: string ~= "boat" or world.docks) then
+		local limit = Config.LIMIT[c]
+		local room = limit == nil or #Match.holders(side, c) < limit
+		if room and MIX[c] > 0 and (c :: string ~= "boat" or world.docks) then
 			local n = MIX[c] - (have[c] or 0) * 1.6 + math.random() * 0.8
 			if n > need then
 				class, need = c, n
@@ -704,6 +713,9 @@ local function choose(side)
 		if Defs[id].class == class and #Defs[id].weapons > 0 then
 			table.insert(list, id)
 		end
+	end
+	if #list == 0 then -- the side has all the machines it may have
+		return nil
 	end
 	-- keep to machines about as good as the ones people are using
 	local tier = Match.battleTier()
@@ -719,9 +731,17 @@ local function choose(side)
 	return list[math.random(math.clamp(near, math.min(3, #list), #list))]
 end
 
-function B.add(side: string)
+function B.add(side: string, want: number)
+	local foot = table.find(Match.mode.classes, "infantry") ~= nil
+	if foot and Squad.count(side) < floor(want * ON_FOOT + 0.5) then
+		Squad.add(side)
+		return
+	end
 	local id = choose(side)
 	if not id then
+		if foot then -- every machine there may be is taken
+			Squad.add(side)
+		end
 		return
 	end
 	nameAt = nameAt % #NAMES + 1
@@ -746,9 +766,13 @@ end
 function B.reset(w, layout, mode)
 	table.clear(bots)
 	world = w
-	grid = nil
-	if table.find(mode.classes, "tank") or table.find(mode.classes, "ifv") then
-		grid = B.buildGrid(w, layout)
+	grid = B.buildGrid(w, layout)
+	Squad.reset(w)
+	Squad.route, Squad.objective = B.route, B.objective
+	Squad.walkable = function(x, z)
+		local i, j = cellOf(x, z)
+		local c = buffer.readu8(grid, i * N + j)
+		return c > 0 and c < 12
 	end
 	Match.folder:SetAttribute("Bots", mode.bots)
 	waiting.Volk, waiting.Sokol = 0, 0
@@ -806,6 +830,7 @@ function B.step(frame)
 			end
 		end
 	end
+	Squad.step(frame)
 	for rec, b in bots do
 		if rec.gone then
 			bots[rec] = nil
@@ -863,7 +888,33 @@ function B.step(frame)
 	end
 end
 
--- 1 Hz: humans replace bots one for one
+-- Takes one bot out of the game where nobody is looking.
+local function withdraw(side: string): boolean
+	local function unseen(pos, range)
+		for _, p in watchers do
+			if (p - pos).Magnitude < range then
+				return false
+			end
+		end
+		return true
+	end
+	for _, b in Weapons.soldiers do
+		if b.team == side and unseen(b.root.Position, 420) then
+			Squad.remove(b)
+			return true
+		end
+	end
+	for rec in bots do
+		if rec.team == side and not rec.dead and not rec.down and next(rec.crew) == nil and unseen(rec.root.Position, 1300) then
+			Vehicles.destroy(rec)
+			bots[rec] = nil
+			return true
+		end
+	end
+	return false
+end
+
+-- 1 Hz: bots play while there are few people on the server; humans replace them one for one
 function B.populate(dt)
 	if not Match.live then
 		return
@@ -884,12 +935,15 @@ function B.populate(dt)
 				n += 1
 			end
 		end
+		n += Squad.count(side)
 		if n < want - humans then
 			waiting[side] += dt
 			if waiting[side] > 2.5 then
 				waiting[side] = 0
-				B.add(side)
+				B.add(side, want - humans)
 			end
+		elseif n > want - humans then
+			withdraw(side)
 		end
 	end
 end

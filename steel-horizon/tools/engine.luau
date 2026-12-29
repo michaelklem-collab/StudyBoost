@@ -192,7 +192,7 @@ local function info(class)
 	return c
 end
 local SIGNALS = {}
-for s in string.gmatch("PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged", "%S+") do
+for s in string.gmatch("PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged AttributeChanged", "%S+") do
 	SIGNALS[s] = true
 end
 E.all = 0
@@ -486,6 +486,7 @@ function methods:SetAttribute(k, v)
 		if self._as[k] then
 			self._as[k]:Fire()
 		end
+		self.AttributeChanged:Fire(k)
 	end
 end
 function methods:GetAttributeChangedSignal(k)
@@ -498,6 +499,11 @@ function methods:GetPropertyChangedSignal(k)
 end
 function methods:GetChildren()
 	return table.clone(self._ch)
+end
+function methods:ClearAllChildren()
+	for _, c in self:GetChildren() do
+		c:Destroy()
+	end
 end
 function methods:GetDescendants()
 	local out = {}
@@ -641,6 +647,10 @@ function methods:TakeDamage(n)
 	self.Health = math.max(0, self.Health - n)
 end
 function methods:ChangeState() end
+function methods:Move(dir)
+	assert(self._c == "Humanoid" and dir.X == dir.X, "Move")
+	rawset(self, "_walk", if dir.Magnitude > 1 then dir.Unit else dir)
+end
 function methods:GetState()
 	return Enum.HumanoidStateType.Running
 end
@@ -705,8 +715,33 @@ E.passes = {}
 function methods:UserOwnsGamePassAsync(user, pass)
 	return E.passes[user .. "|" .. pass] == true
 end
-function methods:GetProductInfoAsync()
-	return { PriceInRobux = 123 }
+-- developer products of the pretend game: {id, name}. As on Roblox, the list also shows a
+-- number that cannot be bought.
+E.products = {}
+function methods:GetProductInfoAsync(id)
+	for _, p in E.products do
+		if p.id == id then
+			return { Name = p.name, PriceInRobux = 123, IsForSale = true }
+		end
+	end
+	return { Name = "Somebody else's thing", PriceInRobux = 123 }
+end
+function methods:GetDeveloperProductsAsync()
+	local at = 1
+	local pages = { IsFinished = #E.products <= 4 }
+	function pages:GetCurrentPage()
+		local out = {}
+		for i = at, math.min(at + 3, #E.products) do
+			local p = E.products[i]
+			table.insert(out, { Name = p.name, ProductId = p.id * 1000, DeveloperProductId = p.id })
+		end
+		return out
+	end
+	function pages:AdvanceToNextPageAsync()
+		at += 4
+		pages.IsFinished = at + 3 >= #E.products
+	end
+	return pages
 end
 function methods:GetPlayerByUserId(id)
 	for _, p in self:GetPlayers() do
@@ -1186,7 +1221,9 @@ function E.side(server: boolean)
 	end }
 	env.OverlapParams = env.RaycastParams
 	env.Random = { new = function()
-		return { NextNumber = function(_, a, b)
+		return { NextInteger = function(_, a, b)
+			return math.random(a, b)
+		end, NextNumber = function(_, a, b)
 			return if a then a + (b - a) * math.random() else math.random()
 		end, NextUnitVector = function()
 			return Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5).Unit
@@ -1332,12 +1369,17 @@ function E.step(dt)
 			local a = w.Magnitude * dt
 			local rot = if a > 1e-6 then CFrame.fromAxisAngle(w.Unit, a) * cf.Rotation else cf.Rotation
 			if m:FindFirstChildOfClass("Humanoid") then
+				local walk = rawget(m:FindFirstChildOfClass("Humanoid"), "_walk")
+				if walk and m:FindFirstChildOfClass("Humanoid").Health > 0 then
+					local s = m:FindFirstChildOfClass("Humanoid").WalkSpeed
+					v = Vector3.new(walk.X * s, v.Y, walk.Z * s)
+				end
 				o._p.AssemblyLinearVelocity = v - Vector3.new(0, 90 * dt, 0)
 				local wd = world()
 				local g = wd and math.max(wd:height(p.X, p.Z), wd.sea) + 3 or p.Y
 				if p.Y < g then
 					p = Vector3.new(p.X, g, p.Z)
-					o._p.AssemblyLinearVelocity = Vector3.zero
+					o._p.AssemblyLinearVelocity = if walk then Vector3.new(v.X, 0, v.Z) else Vector3.zero
 				end
 				local h = m:FindFirstChildOfClass("Humanoid")
 				h._floor = if p.Y <= g + 0.1 then Enum.Material.Grass else Enum.Material.Air

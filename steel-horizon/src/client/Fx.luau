@@ -83,7 +83,7 @@ local BURST = {
 	big = {
 		{ tex = CORE, color = hue(rgb(255, 250, 206), rgb(255, 196, 60), rgb(255, 92, 28)), size = seq(0.3, 1.1, 1.3), alpha = seq(0, 0.1, 1), life = { 0.3, 0.6 }, speed = { 0.6, 1.8 }, drag = 4, light = 1, bright = 6, n = 14, z = 2 },
 		{ tex = FIRE, color = hue(rgb(255, 224, 110), rgb(255, 132, 36), rgb(206, 48, 24)), size = seq(0.35, 1.0, 0.9), alpha = seq(0.05, 0.35, 1), life = { 0.55, 1.15 }, speed = { 0.8, 2.6 }, drag = 3.4, acc = 0.9, light = 0.9, bright = 4, n = 22, z = 1 },
-		{ tex = PUFF, color = hue(rgb(214, 104, 48), dark, ash, grey), size = seq(0.5, 1.4, 2.0, 2.5), alpha = seq(0.12, 0.25, 0.62, 1), life = { 2.6, 5.5 }, speed = { 0.5, 1.7 }, drag = 1.9, acc = 0.34, light = 0, n = 26, rot = 14 },
+		{ tex = PUFF, color = hue(rgb(214, 104, 48), dark, ash, grey), size = seq(0.5, 1.4, 2.0, 2.5), alpha = seq(0.12, 0.25, 0.62, 1), life = { 2.6, 5.5 }, speed = { 0.5, 1.7 }, drag = 1.9, acc = 0.34, light = 0, n = 12, rot = 14 },
 		{ tex = SPARK, color = hue(rgb(255, 226, 150), rgb(255, 110, 30)), size = seq(0.05, 0.03, 0), alpha = seq(0, 0, 1), life = { 0.5, 1.4 }, speed = { 3, 7.5 }, drag = 1.1, acc = -2.6, light = 1, bright = 8, n = 34 },
 		{ tex = SHOCK, color = hue(rgb(255, 250, 240)), size = seq(0.4, 3.4), alpha = seq(0.55, 1), life = { 0.22, 0.26 }, speed = { 0, 0 }, light = 0.6, n = 1, z = 1 },
 	},
@@ -230,6 +230,95 @@ function Fx.shake(pos: Vector3?, power: number)
 	Fx.trauma = math.min(1, Fx.trauma + power / (1 + (d / 90) ^ 1.5))
 end
 
+-- comic blast: a heap of balls that pops up, swells and shrinks away again
+local puffs, puffPool = {}, {}
+local HOT = { rgb(255, 244, 150), rgb(255, 206, 50), rgb(255, 146, 30), rgb(250, 86, 34) }
+local SOOT = { rgb(255, 255, 255), rgb(222, 226, 236), rgb(150, 156, 176), rgb(84, 86, 108) }
+function Fx.puffs(pos: Vector3, size: number, n: number, up: number?)
+	n = math.floor(n * Settings.q().fx + 0.5)
+	for i = 1, n do
+		if #puffs >= 90 then
+			return
+		end
+		local p = table.remove(puffPool)
+		if not p then
+			p = Instance.new("Part")
+			p.Shape = Enum.PartType.Ball
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		end
+		local hot = i * 2 <= n
+		p.Material = if hot then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Color = if hot then HOT[rand:NextInteger(1, 4)] else SOOT[rand:NextInteger(1, 4)]
+		p.Size = Vector3.one * 0.1
+		p.CFrame = CFrame.new(pos)
+		p.Parent = folder
+		local d = rand:NextUnitVector()
+		d = Vector3.new(d.X, math.abs(d.Y) * 0.9 + (up or 0.15), d.Z)
+		table.insert(puffs, {
+			part = p, t = 0, pos = pos,
+			life = if hot then rand:NextNumber(0.35, 0.6) else rand:NextNumber(0.9, 1.9),
+			go = d * size * rand:NextNumber(0.35, if hot then 0.8 else 1.15),
+			size = size * (if hot then rand:NextNumber(0.6, 1.05) else rand:NextNumber(0.45, 0.9)),
+		})
+	end
+end
+
+-- a word on a star over the blast, now and then
+local WORDS = { { "POW!", "BAM!", "BANG!" }, { "BOOM!", "KAPOW!", "BLAM!" }, { "KABOOM!", "BADABOOM!" } }
+local words, wordAt = {}, 0
+local COMIC = Font.new("rbxasset://fonts/families/LuckiestGuy.json", Enum.FontWeight.Regular)
+local function word()
+	local host_ = Instance.new("Part")
+	host_.Anchored, host_.CanCollide, host_.CanQuery, host_.CanTouch, host_.Transparency, host_.Size = true, false, false, false, 1, Vector3.one * 0.2
+	local gui = Instance.new("BillboardGui")
+	gui.LightInfluence, gui.MaxDistance, gui.Enabled = 0, 1400, false
+	for i = 0, 5 do -- two stars of three turned squares each
+		local f = Instance.new("Frame")
+		local s = if i < 3 then 0.56 else 0.44
+		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(s, s)
+		f.BorderSizePixel, f.Rotation, f.ZIndex = 0, i * 30, i + 1
+		f.BackgroundColor3 = if i < 3 then rgb(250, 86, 34) else rgb(255, 216, 50)
+		f.Parent = gui
+	end
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency, label.Size, label.ZIndex = 1, UDim2.fromScale(1, 0.34), 9
+	label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	label.FontFace, label.TextScaled, label.TextColor3 = COMIC, true, rgb(255, 255, 255)
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Color, stroke.Thickness = rgb(24, 22, 40), 3
+	stroke.Parent = label
+	gui.Parent = host_
+	host_.Parent = folder
+	return { part = host_, gui = gui, label = label, t = 9 }
+end
+function Fx.word(pos: Vector3, size: number)
+	local now = os.clock()
+	if not Settings.get("comic") or now < wordAt then
+		return
+	end
+	local w
+	for i = 1, 3 do
+		words[i] = words[i] or word()
+		if words[i].t > 0.95 then
+			w = words[i]
+			break
+		end
+	end
+	if not w then
+		return
+	end
+	wordAt = now + 0.35
+	local list = WORDS[if size < 10 then 1 elseif size < 22 then 2 else 3]
+	w.label.Text, w.label.Rotation = list[rand:NextInteger(1, #list)], rand:NextNumber(-14, 14)
+	w.part.CFrame = CFrame.new(pos)
+	w.size, w.t = math.clamp(size * 1.7, 14, 52), 0
+	w.gui.StudsOffset = Vector3.new(0, w.size * 0.55, w.size * 0.6) -- up, and in front of the smoke
+	w.gui.Size = UDim2.fromScale(1, 1)
+	w.gui.Enabled = true
+end
+
 function Fx.explosion(pos: Vector3, radius: number, kind: string?)
 	local size = math.clamp(radius * 0.62, 5, 46)
 	local cam = workspace.CurrentCamera.CFrame.Position
@@ -239,8 +328,17 @@ function Fx.explosion(pos: Vector3, radius: number, kind: string?)
 	end
 	if kind == "air" and radius < 30 then
 		Fx.burst("air", facing(pos), size * 0.8)
+		if dist < 1600 then
+			Fx.puffs(pos, size * 0.7, 9, -0.4)
+		end
 	else
 		Fx.burst("big", facing(pos), size)
+		if dist < 2600 then
+			Fx.puffs(pos, size, 22)
+		end
+		if dist < 1000 then
+			Fx.word(pos, size)
+		end
 		if kind == "ground" then
 			Fx.burst("dirt", facing(pos), size)
 			if dist < 1500 then
@@ -657,6 +755,33 @@ function Fx.update(dt: number)
 			f.e.Enabled, f.l.Enabled = false, false
 			Fx.release(f.tr)
 			table.remove(flares, k)
+		end
+	end
+	for k = #puffs, 1, -1 do
+		local p = puffs[k]
+		p.t += dt / p.life
+		if p.t >= 1 then
+			p.part.Parent = nil
+			table.insert(puffPool, p.part)
+			puffs[k] = puffs[#puffs]
+			puffs[#puffs] = nil
+		else
+			local out = 1 - (1 - p.t) ^ 3
+			-- swells past its size, then shrinks to nothing
+			local s = if p.t < 0.22 then math.sin(p.t / 0.22 * 1.9) * 1.06 else 1 - ((p.t - 0.22) / 0.78) ^ 2
+			p.part.Size = Vector3.one * math.max(p.size * s, 0.1)
+			n += 1
+			bulkParts[n], bulkCF[n] = p.part, CFrame.new(p.pos + p.go * out)
+		end
+	end
+	for _, w in words do
+		if w.gui.Enabled then
+			w.t += dt
+			local s = if w.t < 0.12 then w.t / 0.12 * 1.25 elseif w.t < 0.2 then 1.25 - (w.t - 0.12) / 0.08 * 0.25 elseif w.t < 0.75 then 1 else math.max(0, 1 - (w.t - 0.75) / 0.2)
+			w.gui.Size = UDim2.fromScale(w.size * s, w.size * s)
+			if w.t > 0.95 then
+				w.gui.Enabled = false
+			end
 		end
 	end
 	for k = n + 1, #bulkParts do
