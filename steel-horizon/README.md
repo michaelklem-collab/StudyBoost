@@ -140,6 +140,7 @@ extra movement check.
 tools/check.sh
 ```
 
-Needs `lune` and `rojo` on the path. It flies and drives every vehicle against its real-world
+Needs `lune` and `rojo` on the path. After changing a vehicle model, run `lune run tools/bake-rigs`
+so its wheels and size match in the physics. It flies and drives every vehicle against its real-world
 figures, validates every theatre, plays all seven modes, fires every weapon, runs a round through to the
 vote and the next battle, and tests the lobby, fair teams, unlocks, saving and purchases.

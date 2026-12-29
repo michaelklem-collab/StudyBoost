@@ -11,6 +11,7 @@ Mesh.__index = Mesh
 local V = vector.create
 local floor, abs, cos, sin, pi, min, max = math.floor, math.abs, math.cos, math.sin, math.pi, math.min, math.max
 Mesh.V = V
+Mesh.pause = nil :: (() -> ())? -- the client sets this so that building a model never holds up a frame
 
 function Mesh.new()
 	local self = setmetatable({}, Mesh)
@@ -100,6 +101,9 @@ end
 
 -- Emit triangles in local space. Closed solids are flipped to face outwards.
 function Mesh:emit(list, orient: boolean?, hidden)
+	if Mesh.pause then
+		Mesh.pause()
+	end
 	local bucket = self.tris[self.current]
 	local out = bucket[self.material]
 	if not out then
@@ -466,6 +470,9 @@ function Mesh:finish(uvBounds)
 			local at = {}
 			local keys = table.create(count)
 			for i = 1, count, 3 do
+				if i % 900 == 1 and Mesh.pause then
+					Mesh.pause()
+				end
 				local a, b, c = list[i], list[i + 1], list[i + 2]
 				local nn = vector.cross(b - a, c - a) -- area weighted
 				local f = (i + 2) // 3
@@ -487,6 +494,9 @@ function Mesh:finish(uvBounds)
 			local count2 = 0
 			local cmin, cmax = V(1e9, 1e9, 1e9), V(-1e9, -1e9, -1e9)
 			for i = 1, count do
+				if i % 300 == 1 and Mesh.pause then
+					Mesh.pause()
+				end
 				local f = (i + 2) // 3
 				local fu = vector.normalize(fnrm[f])
 				local sum = V(0, 0, 0)

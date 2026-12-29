@@ -27,6 +27,8 @@ local function breathe()
 	end
 end
 
+Mesh.pause = breathe
+
 local function dress(part, matName: string)
 	local m = Mats[matName] or Mats.metal
 	part.Anchored = true

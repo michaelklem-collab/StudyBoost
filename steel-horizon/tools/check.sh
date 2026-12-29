@@ -12,6 +12,7 @@ export -f job; export out
 t="lune run tools"
 {
 	echo "job build rojo build default.project.json -o $out/game.rbxl"
+	echo "job rigs $t/bake-rigs check"
 	echo "job physics-60hz $t/test-physics"
 	echo "job physics-30hz env HZ=30 $t/test-physics"
 	echo "job round $t/test-round"

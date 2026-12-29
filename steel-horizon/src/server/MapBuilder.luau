@@ -148,7 +148,7 @@ function Builder.structure(s, parent)
 			if p.kind == "lamp" then
 				part:AddTag("Lamp")
 			end
-		elseif p.size.Magnitude < 5 then
+		elseif p.size.Magnitude < 5 or (p.kind == "deco" and b.name == "Town house") then
 			part.CastShadow = false
 		end
 		if p.text then

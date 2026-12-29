@@ -79,7 +79,15 @@ function W.new(id: string)
 			self:road({ p(a, -60), { (a.x + b.x) / 2 + bow, (a.z + b.z) / 2 }, p(b, 60) })
 		end
 	end
+	if def.urban then -- avenues joining the districts on each bank
+		self:road({ p(by.A, 0), { (by.A.x + by.B.x) / 2, (by.A.z + by.B.z) / 2 - 120 }, p(by.B, -85) })
+		self:road({ p(by.D, 85), { (by.D.x + by.E.x) / 2, (by.D.z + by.E.z) / 2 + 160 }, p(by.E, 60) })
+	end
 	self:wayside()
+	self.lots, self.built = {}, {}
+	if def.urban then
+		self:avenues()
+	end
 	return self
 end
 
@@ -118,6 +126,61 @@ function W:wayside()
 				-- plots stop short of the carriageway so no road crosses one
 				self:pad(x, z, 62, 62, level(a[3]), 44)
 				table.insert(self.sites, { x = x, z = z, y = level(a[3]), kind = kinds[(#self.sites + d.seed) % #kinds + 1], yaw = math.deg(math.atan2(a[1] - x, a[2] - z)) })
+			end
+		end
+	end
+end
+
+-- town houses shoulder to shoulder along every street outside the bases and districts
+local LOT = 32
+function W:avenues()
+	local d = self.def
+	local hw, hd = 28, 14
+	for ri, r in self.roads do
+		for i = 3, #r - 3 do
+			for side = -1, 1, 2 do
+				for row = 1, 2 do
+					local a, b = r[i], r[i + 1]
+					local dx, dz = b[1] - a[1], b[2] - a[2]
+					local m = max(sqrt(dx * dx + dz * dz), 0.01)
+					dx, dz = dx / m, dz / m
+					local off = (if row == 1 then 44 else 128) * side
+					local x, z = a[1] - dz * off, a[2] + dx * off
+					local ok = W.hash(floor(x / 60), floor(z / 60), 7 + row) < (if row == 1 then 0.86 else 0.34)
+					for _, q in d.zones do
+						local reach = if q.kind == "city" then q.size * 0.62 else q.size + 40
+						ok = ok and not (abs(q.x - x) < reach and abs(q.z - z) < reach)
+					end
+					for _, q in d.bases do
+						ok = ok and not (abs(q.x - x) < 1120 and abs(q.z - z) < 640)
+					end
+					for _, q in self.sites do
+						ok = ok and abs(q.x - x) + abs(q.z - z) > 150
+					end
+					for _, q in self.lots do
+						ok = ok and (q.x - x) ^ 2 + (q.z - z) ^ 2 > 64 ^ 2
+					end
+					local lo, hi = 1e9, -1e9
+					for sx = -1, 1 do
+						for sz = -1, 1 do
+							if ok then
+								local px, pz = x + dx * hw * sx - dz * hd * sz, z + dz * hw * sx + dx * hd * sz
+								local h = self:height(px, pz)
+								lo, hi = min(lo, h), max(hi, h)
+								local o = self.overlay[floor(px / CELL + 0.5) * 65536 + floor(pz / CELL + 0.5)]
+								ok = not (o and o[3] < 24) -- keep off every carriageway
+							end
+						end
+					end
+					if ok and hi - lo < 11 and lo > self.sea + 9 then
+						table.insert(self.lots, { x = x, z = z, y = hi + 0.4, yaw = math.deg(math.atan2(dx, dz)) + 90, k = W.hash(i, ri * 4 + side + row, d.seed) })
+						for gx = floor((x - 40) / LOT), floor((x + 40) / LOT) do
+							for gz = floor((z - 40) / LOT), floor((z + 40) / LOT) do
+								self.built[gx * 65536 + gz] = true
+							end
+						end
+					end
+				end
 			end
 		end
 	end
@@ -351,7 +414,7 @@ function W:scatter(cx: number, cz: number, density: number?)
 			local isRock = roll > 0.988
 			if (roll < cover * 0.8 + 0.006 or isRock) and (not density or W.hash(gx, gz, 5) < density) then
 				local h, pad, road = self:height(x, z)
-				if pad < 0.35 and road < 0.02 and h > self.sea + 7 and not self:field(x, z) then
+				if pad < 0.35 and road < 0.02 and h > self.sea + 7 and not self:field(x, z) and not self.built[floor(x / LOT) * 65536 + floor(z / LOT)] then
 					local hx = self:height(x + 6, z)
 					local hz = self:height(x, z + 6)
 					local slope = sqrt((hx - h) ^ 2 + (hz - h) ^ 2) / 6

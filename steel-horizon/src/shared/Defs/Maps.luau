@@ -26,7 +26,7 @@ M.Siberia = {
 	sky = { clock = 9.1, clouds = 0.66, density = 0.4, haze = 2.2, tint = { 214, 228, 244 } }, weather = { "snow", "clear", "blizzard", "snow" },
 }
 M.City = {
-	name = "Novy Grad", sub = "Eastern European city", biome = "temperate", seed = 37, amp = 48, freq = 1 / 1900, detail = 6, sea = -24, river = { amp = 260, freq = 1 / 2100, width = 110, depth = 46, z = 0 },
+	name = "Novy Grad", sub = "Eastern European city", biome = "temperate", seed = 37, amp = 48, freq = 1 / 1900, detail = 6, sea = -24, river = { amp = 260, freq = 1 / 2100, width = 110, depth = 46, z = 0 }, urban = true,
 	bases = bases(16, 16, 0, 0),
 	zones = { { id = "A", name = "Railway Works", x = -1400, z = 900, kind = "factory", size = 320 }, { id = "B", name = "Lenina Prospekt", x = 500, z = 760, kind = "city", size = 700 }, { id = "C", name = "Central Bridge", x = -40, z = 0, kind = "bridge", size = 220 }, { id = "D", name = "Old Town", x = -480, z = -780, kind = "city", size = 700 }, { id = "E", name = "Power Station", x = 1500, z = -900, kind = "powerplant", size = 320 } },
 	forest = 0.25, trees = { "oak", "birch" },

@@ -337,6 +337,30 @@ function L.build(w)
 			place(shape("sandbags", 7), 16, 34, 180)
 		end
 	end
+	for _, q in w.lots do
+		put(shape("townhouse", 3 + floor(q.k * 2.99), floor(q.k * 977) % 6), q.x, q.z, q.yaw, q.y)
+	end
+	if def.urban then
+		for ri, r in w.roads do
+			for i = 6, #r - 6, 14 do
+				local p, q = r[i], r[i + 1]
+				local dx, dz = q[1] - p[1], q[2] - p[2]
+				local m = math.max(math.sqrt(dx * dx + dz * dz), 0.01)
+				local s = if (i // 14) % 2 == 0 then 1 else -1
+				local x, z = p[1] - dz / m * 23 * s, p[2] + dx / m * 23 * s
+				local free = true
+				for _, b in def.bases do
+					free = free and not (math.abs(b.x - x) < 1040 and math.abs(b.z - z) < 540)
+				end
+				for _, zn in def.zones do
+					free = free and not (math.abs(zn.x - x) < zn.size * 0.6 and math.abs(zn.z - z) < zn.size * 0.6)
+				end
+				if free then
+					put(shape("lamp"), x, z, math.deg(math.atan2(p[1] - x, p[2] - z)))
+				end
+			end
+		end
+	end
 	-- the road network: town signs, checkpoints, wrecks of earlier fighting, pylons
 	local named = {}
 	local function clearOf(x, z, m)
@@ -388,7 +412,7 @@ function L.build(w)
 			local dx, dz = q[1] - p[1], q[2] - p[2]
 			local m = math.sqrt(dx * dx + dz * dz)
 			local nx, nz = -dz / m, dx / m
-			if ri % 2 == 1 then
+			if ri % 2 == 1 and not def.urban then
 				local x, z = p[1] + nx * 56, p[2] + nz * 56
 				local h, pad = w:height(x, z)
 				if h > w.sea + 6 and pad < 0.5 then

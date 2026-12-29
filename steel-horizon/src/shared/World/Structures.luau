@@ -102,6 +102,36 @@ function S.block(bays, floors, tint)
 	return st.box("roof", 0, top + 0.3, 0, w + 1.4, 0.7, dep + 1.4, "Asphalt", { 74, 74, 76 }, floors).box("deco", w * 0.25, top + 2, 0, 5, 3.6, 4, "Brick", { 140, 96, 78 }, floors)
 end
 
+-- Street-side town house. A dark core with floor bands and piers running right through it
+-- gives windows on both faces for about a dozen parts, so a whole avenue stays cheap.
+function S.townhouse(floors, tint)
+	local st = new("Town house", 2)
+	local c = ({ { 196, 172, 128 }, { 176, 118, 92 }, { 188, 184, 170 }, { 150, 162, 158 }, { 204, 188, 150 }, { 168, 138, 120 } })[tint % 6 + 1]
+	local band = { c[1] - 22, c[2] - 20, c[3] - 16 }
+	local w, dep, fh = 54, 26, 10
+	local top = floors * fh + 2
+	local half = top / 2
+	st.box("slab", 0, -6, 0, w + 1, 18, dep + 1.6, "Concrete", band, 1) -- footing and plinth in one
+	for f = 1, 2 do
+		st.box("wall", 0, half * (f - 0.5), 0, w - 2, half, dep, "SmoothPlastic", { 46, 58, 66 }, f)
+	end
+	for f = 1, floors do
+		st.box("deco", 0, f * fh + 0.6, 0, w, 4, dep + 0.8, "Concrete", c, if f * fh < half then 1 else 2)
+	end
+	for i = 0, 4 do
+		local edge = i == 0 or i == 4
+		st.box(if edge then "wall" else "deco", (i / 4 - 0.5) * (w - 2.4), half, 0, if edge then 2.6 else 5, top, dep + 1.2, "Concrete", if edge then band else c, 1)
+	end
+	if floors <= 3 then
+		for s = -1, 1, 2 do
+			st.box("roof", 0, top + 5, s * (dep / 4 + 0.4), w + 2, 10, dep / 2 + 1.6, "Slate", if tint % 2 == 0 then { 132, 62, 48 } else { 74, 78, 84 }, 2, { 0, if s == 1 then 180 else 0, 0 }, "Wedge")
+		end
+	else
+		st.box("roof", 0, top + 0.8, 0, w + 1.6, 1.8, dep + 2.4, "Concrete", band, 2)
+	end
+	return st
+end
+
 function S.house(tint, snow)
 	local st = new("House", 1)
 	local walls = ({ { 126, 98, 70 }, { 92, 118, 132 }, { 148, 132, 92 }, { 104, 128, 96 }, { 150, 104, 78 } })[tint % 5 + 1]

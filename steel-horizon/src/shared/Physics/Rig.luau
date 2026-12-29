@@ -2,7 +2,7 @@
 -- Derives physics rigs (wheel mounts, inertia, collision hull) from the visual models,
 -- so what you see and what collides always agree.
 local Config = require(script.Parent.Parent.Config)
-local Registry = require(script.Parent.Parent.Models.Registry)
+local RigData = require(script.Parent.RigData) -- measured from the models by tools/bake-rigs
 local S = Config.STUDS_PER_M
 local Rig = {}
 local cache = {}
@@ -28,7 +28,7 @@ function Rig.ground(id, d)
 	if r then
 		return r
 	end
-	local m = Registry.get(id, 0.5)
+	local m = RigData[id]
 	local wheels, zs = {}, {}
 	local sumY = 0
 	local travel = (if d.tracked then 0.36 else 0.42) * S
@@ -88,7 +88,7 @@ function Rig.air(id, d)
 	if r then
 		return r
 	end
-	local m = Registry.get(id, 0.5)
+	local m = RigData[id]
 	local hull = {}
 	for _, h in HULLS[d.class](m.bounds) do
 		table.insert(hull, { h[1] * S, h[2] * S })
