@@ -1,0 +1,57 @@
+{
+  "name": "Brainrot World",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Config": { "$path": "src/config" },
+      "Remotes": {
+        "$className": "Folder",
+        "Request": { "$className": "RemoteFunction" },
+        "Sync": { "$className": "RemoteEvent" },
+        "Notify": { "$className": "RemoteEvent" }
+      }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 60,
+        "CharacterWalkSpeed": 28,
+        "CharacterJumpHeight": 11,
+        "CharacterUseJumpPower": false
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
+    "Workspace": {
+      "$properties": {
+        "FallenPartsDestroyHeight": -200,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 768,
+        "StreamOutBehavior": "Opportunistic",
+        "SignalBehavior": "Deferred"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "ShadowMap",
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.3,
+        "ShadowSoftness": 0.4,
+        "Brightness": 2.4,
+        "Ambient": [0.45, 0.45, 0.55],
+        "OutdoorAmbient": [0.56, 0.56, 0.66],
+        "ClockTime": 14.2,
+        "GeographicLatitude": 32
+      }
+    }
+  }
+}
