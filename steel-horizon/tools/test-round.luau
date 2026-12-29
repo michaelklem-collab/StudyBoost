@@ -13,6 +13,7 @@ local Match = server.require("src/server/MatchService")
 local Vehicles = server.require("src/server/VehicleService")
 E.game._p.CreatorId = 101
 E.join(me)
+E.enlist(me, server)
 local client = E.side(false)
 for _, q in client.require("src/client/Settings").PRESETS do
 	q.tex = 32

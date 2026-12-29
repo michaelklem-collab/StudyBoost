@@ -24,6 +24,7 @@ local Vehicles = require(Services.VehicleService)
 local Weapons = require(Services.WeaponService)
 local Infantry = require(Services.Infantry)
 local Match = require(Services.MatchService)
+local Profile = require(Services.Profile)
 local Bots = require(Services.BotService)
 local Builder = require(Services.MapBuilder)
 
@@ -62,6 +63,9 @@ function handlers.Seat(player)
 	end
 end
 function handlers.Redeploy(player)
+	if not player:GetAttribute("Side") then
+		return
+	end
 	local rec = Vehicles.byPlayer[player]
 	if rec then
 		Vehicles.leave(player)
@@ -80,14 +84,24 @@ function handlers.Vote(player, i)
 		player:SetAttribute("Vote", i)
 	end
 end
-function handlers.Side(player)
-	Match.switchSide(player)
+function handlers.Team(player, side)
+	Match.chooseTeam(player, side)
+end
+function handlers.Lobby(player)
+	Match.toLobby(player)
+end
+function handlers.Buy(player, id)
+	Profile.buy(player, id)
+end
+function handlers.Order(player, kind, id)
+	Profile.order(player, kind, id)
 end
 function handlers.Admin(player, key, a, b)
 	Match.admin(player, key, a, b)
 end
 function handlers.Sync(player)
 	Net.Event:FireClient(player, "Felled", Destruction.snapshot())
+	Profile.push(player)
 end
 for _, op in { "Launch", "Flares", "Guide", "Reload" } do
 	handlers[op] = function(player, ...)
@@ -118,9 +132,14 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- loops -----------------------------------------------------------------------------
-local t10, t20, t1 = 0, 0, 0
+local t10, t20, t1, tSlow = 0, 0, 0, 0
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
+	tSlow += dt
+	if tSlow >= 1 then
+		Match.second(tSlow)
+		tSlow = 0
+	end
 	if not Match.live then
 		return
 	end

@@ -189,7 +189,17 @@ function S.scene(E, path, range: number?)
 	local function comps(cf)
 		return { cf:GetComponents() }
 	end
+	local lights, signs = {}, {}
 	for _, o in E.workspace:GetDescendants() do
+		if o._c == "PointLight" and (o.Parent.CFrame.Position - at).Magnitude < 600 then
+			local q = o.Parent.CFrame.Position
+			table.insert(lights, { q.X, q.Y, q.Z, o.Color.R, o.Color.G, o.Color.B, o.Range, o.Brightness })
+		elseif o._c == "SurfaceGui" and o.Parent and o.Parent._i.ancestors.BasePart and (o.Parent.CFrame.Position - at).Magnitude < 600 then
+			local t = o:FindFirstChildOfClass("TextLabel")
+			if t and named(o.Face, "") == "Back" then
+				table.insert(signs, { m = comps(o.Parent.CFrame), w = o.Parent.Size.X, h = o.Parent.Size.Y, d = o.Parent.Size.Z, t = t.Text, z = t.TextSize / 24, c = css(t.TextColor3, 1) })
+			end
+		end
 		if o._i.ancestors.BasePart and o._c ~= "Terrain" then
 			local tr = o.Transparency
 			local lt = o._p.LocalTransparencyModifier or 0
@@ -271,7 +281,7 @@ function S.scene(E, path, range: number?)
 	end
 	local L = E.game:GetService("Lighting")
 	local cl = cam.CFrame
-	fs.writeFile(path, serde.encode("json", { cam = comps(cl), fov = cam.FieldOfView, parts = parts, meshes = meshes, skins = skins, terrain = { n = N + 1, h = hs, c = cs, xz = near }, sea = w.sea, clock = L.ClockTime }))
+	fs.writeFile(path, serde.encode("json", { cam = comps(cl), fov = cam.FieldOfView, parts = parts, meshes = meshes, skins = skins, terrain = { n = N + 1, h = hs, c = cs, xz = near }, sea = w.sea, clock = L.ClockTime, lights = lights, signs = signs, inside = cam.CFrame.Position.Y > 3900 }))
 	return #parts
 end
 

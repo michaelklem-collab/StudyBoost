@@ -181,7 +181,7 @@ end
 function I.active(): boolean
 	local char = me.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	return hum ~= nil and hum.Health > 0 and me:GetAttribute("Vehicle") == nil and char.PrimaryPart ~= nil
+	return hum ~= nil and hum.Health > 0 and not me:GetAttribute("Lobby") and me:GetAttribute("Vehicle") == nil and char.PrimaryPart ~= nil
 end
 
 local function reload()

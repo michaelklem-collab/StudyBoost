@@ -31,6 +31,7 @@ server.run("src/server/Main.server")
 local Match = server.require("src/server/MatchService")
 E.game._p.CreatorId = 101
 E.join(me)
+E.enlist(me, server)
 Match.admin(me, "Match", mode, map)
 local client = E.side(false)
 local Settings = client.require("src/client/Settings")

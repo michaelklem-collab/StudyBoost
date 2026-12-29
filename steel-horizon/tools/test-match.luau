@@ -26,6 +26,7 @@ end
 local Match = server.require("src/server/MatchService")
 E.game._p.CreatorId = 101
 E.join(me)
+E.enlist(me, server)
 Match.admin(me, "Match", mode, map)
 local real = os.clock()
 local client = E.side(false)
@@ -65,7 +66,7 @@ local t0 = E.now
 real = os.clock()
 local maxSpeed, maxAlt = 0, -1e9
 local Pilot = client.require("src/client/Pilot")
-local air = string.sub(ride, 1, 3) == "Su-" or string.sub(ride, 1, 3) == "MiG"
+local air = ride ~= "infantry" and server.require("src/shared/Defs/Vehicles")[ride].class == "jet"
 while E.now - t0 < secs do
 	local t = E.now - t0
 	if t > 0.5 and t < 0.5 + dt * 1.5 then

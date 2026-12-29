@@ -13,8 +13,10 @@ E.world = function()
 end
 local Match = server.require("src/server/MatchService")
 local Defs = server.require("src/shared/Defs/Vehicles")
+local WDefs = server.require("src/shared/Defs/Weapons")
 E.game._p.CreatorId = 101
 E.join(me)
+E.enlist(me, server)
 Match.admin(me, "Match", "FreeRoam", map)
 Match.admin(me, "Bots", 0)
 local client = E.side(false)
@@ -71,6 +73,15 @@ for i = first, math.min(last, #ids) do
 		for k = 1, #d.weapons do
 			tap(({ "One", "Two", "Three", "Four", "Five" })[k])
 			tap("T")
+			if WDefs[d.weapons[k][1]].seeker == "laser" then
+				for _ = 1, 40 do -- bring the ground under the aim point first
+					if Pilot.hud.designate then
+						break
+					end
+					E.mouse(0, if E.workspace.CurrentCamera.CFrame.LookVector.Y > -0.35 then 14 else 0)
+					run(0.1)
+				end
+			end
 			E.key("Space", d.air)
 			run(0.7)
 			E.key("Space", false)
@@ -87,7 +98,7 @@ for i = first, math.min(last, #ids) do
 		tap("V")
 		E.key(if d.air then "LeftShift" else "W", false)
 		for k, w in d.weapons do
-			if (v.model:GetAttribute("Ammo" .. k) or 0) >= w[2] and w[1] ~= "R73" and w[1] ~= "R77" and w[1] ~= "R27" and w[1] ~= "R37" and w[1] ~= "Igla" then
+			if (v.model:GetAttribute("Ammo" .. k) or 0) >= w[2] and not table.find({ "ir", "radar" }, WDefs[w[1]].seeker or "") then
 				table.insert(notes, w[1] .. " never fired")
 			end
 		end

@@ -27,6 +27,8 @@ local Soldier = require(C.Soldier)
 local Hud = require(C.Hud)
 local Cockpit = require(C.Cockpit)
 local Showroom = require(C.Showroom)
+local Wallet = require(C.Wallet)
+local LobbyHall = require(C.LobbyHall)
 local Factory = require(C.Factory)
 local TacMap = require(C.TacMap)
 local Touch = require(C.Touch)
@@ -145,6 +147,14 @@ function on.Eject(id)
 	end
 end
 on.Launch, on.Hurt, on.Hit, on.Kill, on.Points, on.Toast, on.Radio = Hud.launch, Hud.hurt, Hud.hit, Hud.kill, Hud.points, Hud.toast, Hud.radio
+function on.Toast(s)
+	Hud.toast(s)
+	Menu.notice(s)
+end
+function on.Profile(p)
+	Wallet.set(p)
+end
+on.Unlocked = Menu.unlocked
 on.Recoil = Pilot.recoil
 Net.Event.OnClientEvent:Connect(function(op, ...)
 	local f = on[op]
@@ -201,7 +211,7 @@ RunService.PreSimulation:Connect(function(dt)
 end)
 
 local lostAt, lostPos, lostYaw = -100, nil, 0
-local wasSeat, slowAt = nil, 0
+local wasSeat, slowAt, wasLobby = nil, 0, false
 local function frame(dt: number)
 	if match:GetAttribute("Phase") == "Live" and Factory.pending() == 0 then
 		Settings.sample(dt)
@@ -227,7 +237,10 @@ local function frame(dt: number)
 		Pilot.stop()
 	end
 	local mode
-	if Pilot.view then
+	if me:GetAttribute("Lobby") then
+		mode = "lobby"
+		Showroom.hide()
+	elseif Pilot.view then
 		mode = "vehicle"
 	elseif Soldier.active() then
 		mode = "foot"
@@ -240,9 +253,20 @@ local function frame(dt: number)
 	local live = match:GetAttribute("Phase") == "Live"
 	Controls.enabled = live and Menu.modal == nil and (mode == "vehicle" or mode == "foot")
 	Controls.poll(dt)
-	UserInputService.MouseBehavior = if Controls.enabled and not Settings.touch then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+	if mode ~= "lobby" then -- there Roblox's own camera steers the mouse
+		UserInputService.MouseBehavior = if Controls.enabled and not Settings.touch then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+	end
 	UserInputService.MouseIconEnabled = not Controls.enabled
 
+	LobbyHall.update(dt, mode == "lobby")
+	Sky.inside = mode == "lobby"
+	if mode == "lobby" then
+		Audio.inside, wasLobby = 1, true
+		lostAt, lostPos = -100, nil
+		Soldier.stop()
+	elseif wasLobby then
+		Audio.inside, wasLobby = 0, false
+	end
 	local cam = workspace.CurrentCamera.CFrame.Position
 	View.updateAll(dt, cam)
 	if mode == "vehicle" then
@@ -254,7 +278,7 @@ local function frame(dt: number)
 	elseif mode == "menu" then
 		Soldier.stop()
 		Showroom.render(dt)
-	else
+	elseif mode ~= "lobby" then
 		Soldier.stop()
 		if lostPos then -- stay with the wreck for a moment
 			lostYaw += dt * 0.12
@@ -276,7 +300,7 @@ local function frame(dt: number)
 	Cockpit.update(dt)
 	Hud.update(dt, if live and (mode == "vehicle" or mode == "foot") then mode else "none")
 	Menu.update(dt, mode)
-	Touch.update(if mode == "vehicle" or mode == "foot" then mode else "none")
+	Touch.update(if mode == "vehicle" or mode == "foot" or mode == "lobby" then mode else "none")
 	if os.clock() - slowAt > 1 then
 		slowAt = os.clock()
 		Sky.slow()

@@ -18,6 +18,9 @@ local Showroom = require(script.Parent.Showroom)
 local Settings = require(script.Parent.Settings)
 local Controls = require(script.Parent.Controls)
 local Factory = require(script.Parent.Factory)
+local Wallet = require(script.Parent.Wallet)
+local Audio = require(script.Parent.Audio)
+local Shop = require(Shared.Defs.Shop)
 local M = {}
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -124,6 +127,7 @@ local MANUAL = {
 	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
 	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2", "AK-74M, RPG-7" }, { "Shift", "Sprint" }, { "E", "Board a friendly vehicle" } } },
+	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
 	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "X", "Step out, or eject in flight" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }
 local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
@@ -187,6 +191,9 @@ function M.host()
 		bots = math.clamp(bots + d, 0, 12)
 		Net.Action:FireServer("Admin", "Bots", bots)
 	end)
+	button({ Text = "GIVE ME 10,000 CREDITS (GAME OWNER ONLY)", TextSize = 15, BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
+		Net.Action:FireServer("Admin", "Credits")
+	end)
 	button({ Text = "END ROUND AND VOTE", BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 38), ZIndex = 53, Parent = body }, function()
 		Net.Action:FireServer("Admin", "EndRound")
 		closeModal()
@@ -212,12 +219,66 @@ function M.pause()
 	end
 end
 
+-- shop ---------------------------------------------------------------------------------------
+function M.shop()
+	local body = window("Shop", 680, 680)
+	local head = text({ Text = "", FontFace = Ui.HEAD, TextSize = 24, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
+	head.Text = Wallet.comma(Wallet.credits) .. " credits" .. (if Wallet.vip then "   VIP: double credits" else "")
+	text({ Text = "Every vehicle can be unlocked just by playing: kills, sectors, flags and finished battles all pay credits. Robux only gets you there faster.", TextWrapped = true, TextSize = 16, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 44), ZIndex = 52, Parent = body })
+	local function item(label, note, product, robux, isPass, owned, fire)
+		local r = row(body, label, note)
+		local b = button({ Text = if owned then "OWNED" elseif product <= 0 then "NOT SET UP YET" else Wallet.ROBUX .. " " .. Wallet.robux(product, robux, isPass), TextSize = 16, TextColor3 = if owned or product <= 0 then DIM else INK, BackgroundColor3 = if owned or product <= 0 then LINE else Ui.GREEN, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(132, 36), ZIndex = 53, Parent = r }, function()
+			if not owned then
+				fire()
+			end
+		end)
+		return b
+	end
+	text({ Text = "CREDITS", FontFace = Ui.HEAD, TextSize = 19, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
+	for i, p in Shop.PACKS do
+		item(p.name, Wallet.comma(p.credits) .. " credits", p.product, p.robux, false, false, function()
+			Net.Action:FireServer("Order", "pack", i)
+		end)
+	end
+	text({ Text = "PASSES (BUY ONCE, KEEP FOR EVER)", FontFace = Ui.HEAD, TextSize = 19, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
+	for _, p in Shop.PASSES do
+		item(p.name, p.text, p.pass, p.robux, true, Wallet[p.id] == true, function()
+			Net.Action:FireServer("Order", "pass", p.id)
+		end)
+	end
+	text({ Text = "Single vehicles: pick a locked one in the hangar and press the green button.", TextSize = 15, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 34), ZIndex = 52, Parent = body })
+	if Wallet.temp then
+		text({ Text = "Test session: progress is not being saved.", TextSize = 15, TextColor3 = RED, Size = UDim2.new(1, -14, 0, 26), ZIndex = 52, Parent = body })
+	end
+end
+
+-- short messages while no HUD is on screen
+local _, noticeStage = Ui.screen("Notice", 20)
+local noticeUntil, noticeOn = 0, false
+local noticeLabel = make("TextLabel", { Text = "", FontFace = Ui.BOLD, TextSize = if compact then 17 else 21, TextColor3 = INK, BackgroundColor3 = AMBER, AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 196 else 250), Size = UDim2.fromOffset(0, if compact then 36 else 44), Visible = false, Parent = noticeStage }, { Ui.pad(18, 0) })
+function M.notice(s: string)
+	noticeLabel.Text = s
+	noticeUntil = os.clock() + 4.5
+end
+function M.unlocked(id: string)
+	Hud.toast(Defs[id].name .. " unlocked")
+	M.notice(Defs[id].name .. " unlocked!")
+	Audio.ui("radio_static", 0.6, 1.4)
+end
+
 -- deploy ------------------------------------------------------------------------------------
 local CLASS = { { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "UTILITY" }, { "infantry", "INFANTRY" } }
-local ORDER = {
-	jet = { "Su-35S", "Su-57", "Su-30SM", "Su-27", "Su-33", "Su-34", "MiG-29", "MiG-35", "MiG-31" }, heli = { "Ka-52", "Mi-28", "Mi-24", "Mi-8", "Mi-17" }, tank = { "T-90M", "T-14", "T-80BVM", "T-72B3" }, ifv = { "BMP-3", "BMP-2", "BMD-4" }, apc = { "BTR-82A", "BTR-80" }, car = { "UAZ-469", "Ural-4320", "KamAZ-6350" }, infantry = { "infantry" },
-}
-local pick = { class = "jet", id = "Su-35S", point = "HOME" }
+local ORDER = { infantry = { "infantry" } } :: { [string]: { string } }
+for _, id in Defs.ORDER do
+	local c = Defs[id].class
+	ORDER[c] = ORDER[c] or {}
+	table.insert(ORDER[c], id)
+end
+local nation = nil :: string? -- hangar filter
+local pick = { class = "jet", id = "F-5E", point = "HOME" }
+local function first(class): string
+	return if class == "infantry" then "infantry" else Wallet.best(class)
+end
 local deploy = make("Frame", { Name = "Deploy", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = stage })
 do -- scrims keep type legible over any weather
 	local function scrim(props, rot, from)
@@ -234,8 +295,9 @@ text({ Text = Config.TITLE, FontFace = Ui.HEAD, TextSize = if compact then 28 el
 local where = text({ Text = "", TextSize = if compact then 14 else 18, TextColor3 = DIM, Position = UDim2.fromOffset(PX, topY + (if compact then 32 else 54)), Size = UDim2.fromOffset(560, 22), Parent = deploy })
 local tabsY = topY + (if compact then 62 else 98)
 local tabs = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY), Size = UDim2.fromOffset(700, 34), Parent = deploy }, { Ui.list("Horizontal", if compact then 14 else 20) })
-local listH = if compact then 250 else 520
-local list = make("ScrollingFrame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY + 46), Size = UDim2.fromOffset(if compact then 230 else 330, listH), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = LINE, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = deploy }, { Ui.list("Vertical", 3) })
+local listH = if compact then 330 else 610
+local flags = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY + 40), Size = UDim2.fromOffset(500, 28), Parent = deploy }, { Ui.list("Horizontal", 4) })
+local list = make("ScrollingFrame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(PX, tabsY + (if compact then 70 else 84)), Size = UDim2.fromOffset(if compact then 236 else 350, listH), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = LINE, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = deploy }, { Ui.list("Vertical", 3) })
 
 -- card: name, character, stats, armament
 local card = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, if compact then 290 else 440, 1, if compact then -18 else -44), Size = UDim2.fromOffset(if compact then 440 else 680, if compact then 170 else 230), Parent = deploy })
@@ -254,13 +316,20 @@ local pointLine = text({ Text = "", TextSize = if compact then 14 else 17, Posit
 local go = button({ Text = "DEPLOY", FontFace = Ui.HEAD, TextSize = if compact then 26 else 34, TextColor3 = INK, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, if compact then 54 else 76), Parent = side }, function()
 	M.requestDeploy()
 end)
+local pay = button({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 22 else 30, TextColor3 = INK, BackgroundColor3 = Ui.GREEN, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.34, 0, 0, if compact then 54 else 76), Visible = false, Parent = side }, function()
+	Net.Action:FireServer("Order", "vehicle", pick.id)
+end)
 local menuBar = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PX, 0, topY), Size = UDim2.fromOffset(700, 34), Parent = deploy }, { Ui.list("Horizontal", if compact then 16 else 26, { HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
 local sideButton
 local function link(label, fn, order)
 	return button({ Text = label, TextSize = if compact then 14 else 16, TextColor3 = BONE, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = order, Parent = menuBar }, fn)
 end
+local creditLink = link("", function()
+	M.shop()
+end, 0)
+creditLink.TextColor3 = AMBER
 sideButton = link("", function()
-	Net.Action:FireServer("Side")
+	Net.Action:FireServer("Lobby")
 end, 1)
 link("SCORES", function()
 	M.scores(true)
@@ -289,7 +358,7 @@ local function describe()
 	end
 	local d = Defs[pick.id]
 	cName.Text = d.name
-	cRole.Text = d.nick .. "   " .. (d.role or "Armour") .. (if d.seats and d.seats > 1 then "   crew " .. d.seats else "")
+	cRole.Text = Shop.NATION_NAME[d.nation] .. "   Tier " .. Shop.TIERS[d.tier].name .. "   " .. (d.role or "Armour") .. (if d.seats and d.seats > 1 and not compact then "   crew " .. d.seats else "")
 	for _, s in STATS[if d.air then d.class else "ground"] do
 		local v = d[s[2]]
 		if type(v) == "number" then
@@ -319,29 +388,53 @@ local function fillList()
 	table.clear(rows)
 	for i, id in ORDER[pick.class] do
 		local d = Defs[id]
+		local soldier = id == "infantry"
+		if not soldier and nation and d.nation ~= nation then
+			continue
+		end
+		local mineToo = soldier or Wallet.owns(id)
 		local b = button({ Text = "", BackgroundColor3 = PANEL, BackgroundTransparency = 0.55, LayoutOrder = i, Size = UDim2.new(1, -8, 0, if compact then 40 else 50), Parent = list }, function()
 			M.choose(id)
 		end)
-		text({ Text = if d and id ~= "infantry" then d.name else "Rifleman", FontFace = Ui.HEAD, TextSize = if compact then 18 else 23, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
-		text({ Text = if d and id ~= "infantry" then d.nick else "AK-74M, RPG-7", TextSize = if compact then 12 else 15, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -14, 1, 0), Parent = b })
+		text({ Text = if soldier then "Rifleman" else d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
+		local tag = if soldier then "FREE" else d.nation .. "  " .. Shop.TIERS[d.tier].name
+		text({ Text = tag, TextSize = if compact then 12 else 14, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -12, 0.5, 4), Parent = b })
+		if not soldier then
+			text({ Text = if d.tier == 1 then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
+		end
 		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
 		rows[id] = { b = b, mark = mark }
 	end
 end
 
-local tabButtons = {}
-local function refresh()
+local tabButtons, flagButtons = {}, {}
+local refresh
+function refresh()
 	local allowed = mode().classes
 	if not table.find(allowed, pick.class) then
 		pick.class = allowed[1]
-		pick.id = ORDER[pick.class][1]
+		pick.id = first(pick.class)
+	end
+	for i, n in { "ALL", table.unpack(Shop.NATIONS) } do
+		local key = if n ~= "ALL" then n else nil
+		local b = flagButtons[n]
+		if not b then
+			b = button({ Text = n, TextSize = if compact then 12 else 14, LayoutOrder = i, Size = UDim2.fromOffset(if compact then 36 else 52, if compact then 24 else 28), Parent = flags }, function()
+				nation = key
+				refresh()
+			end)
+			flagButtons[n] = b
+		end
+		b.BackgroundColor3 = if nation == key then AMBER else PANEL
+		b.TextColor3 = if nation == key then INK else BONE
+		b.Visible = pick.class ~= "infantry"
 	end
 	for i, c in CLASS do
 		local b = tabButtons[c[1]]
 		if not b then
 			b = button({ Text = c[2], TextSize = if compact then 14 else 17, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = i, Parent = tabs }, function()
 				pick.class = c[1]
-				M.choose(ORDER[c[1]][1])
+				M.choose(first(c[1]))
 			end)
 			b:SetAttribute("Rule", true)
 			make("Frame", { Name = "Rule", BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 3), Parent = b })
@@ -377,8 +470,22 @@ function M.choosePoint(id: string)
 		Hud.toast("Only infantry, APCs and light vehicles deploy at a sector you hold.")
 	end
 end
-local askedAt = 0
+local askedAt, buyAt = 0, -10
 function M.requestDeploy()
+	if not Wallet.owns(pick.id) then
+		local d = Defs[pick.id]
+		if Wallet.token(d) or Wallet.credits >= Shop.price(d) then
+			if os.clock() - buyAt < 3 then -- second tap confirms
+				buyAt = -10
+				Net.Action:FireServer("Buy", pick.id)
+			else
+				buyAt = os.clock()
+			end
+		else
+			M.shop()
+		end
+		return
+	end
 	local wait = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
 	if wait > 0 or os.clock() - askedAt < 1.2 then
 		return
@@ -500,7 +607,7 @@ local lFill = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.fromScale(0
 local lTip = text({ Text = TIPS[math.random(#TIPS)], TextSize = if compact then 15 else 19, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.new(0, PX + 4, 0.5, 70), Size = UDim2.new(0, if compact then 420 else 620, 0, 60), ZIndex = 101, Parent = load })
 local loadShown, readyAt, tipAt, progress = true, nil, 0, 0
 
-local shown = nil
+local shown, suggested = nil, false
 local acc = 0
 -- mode: "menu" when nothing is being controlled
 function M.update(dt: number, state: string)
@@ -513,7 +620,7 @@ function M.update(dt: number, state: string)
 	elseif not readyAt then
 		readyAt = now
 	end
-	local wait = building or (state == "menu" and not Showroom.ready() and pick.id ~= "infantry" and now - (readyAt or now) < 12 and loadShown)
+	local wait = state ~= "lobby" and building or (state == "menu" and not Showroom.ready() and pick.id ~= "infantry" and now - (readyAt or now) < 12 and loadShown)
 	Factory.boost = wait
 	if wait then
 		loadShown = true
@@ -539,9 +646,13 @@ function M.update(dt: number, state: string)
 	M.deploying = state == "menu"
 	deploy.Visible = deployOn
 	if state == "menu" and (phase == "Live") then
-		local sig = tostring(me:GetAttribute("Side")) .. tostring(match:GetAttribute("Mode")) .. tostring(match:GetAttribute("Map"))
+		local sig = tostring(me:GetAttribute("Side")) .. tostring(match:GetAttribute("Mode")) .. tostring(match:GetAttribute("Map")) .. Wallet.version
 		if shown ~= sig then
 			shown = sig
+			if Wallet.ready and not suggested then -- open on the best machine they own
+				suggested = true
+				pick.id = first(pick.class)
+			end
 			if pick.point ~= "HOME" then
 				pick.point = "HOME"
 			end
@@ -554,7 +665,8 @@ function M.update(dt: number, state: string)
 			local md = mode()
 			where.Text = md.name .. "   " .. m.name .. (if md.free then "" else "   " .. clock(left("EndsAt")))
 			local s = me:GetAttribute("Side") or "Volk"
-			sideButton.Text = "SIDE: " .. Config.TEAMS[s].name
+			sideButton.Text = Config.TEAMS[s].name .. " TEAM: LEAVE"
+			creditLink.Text = Wallet.comma(Wallet.credits) .. " CREDITS   SHOP"
 			sideButton.TextColor3 = Config.TEAMS[s].color
 			hostLink.Visible = me:GetAttribute("Admin") == true
 			if pick.point ~= "HOME" and pick.point ~= "AIR" and not zoneOpen(pick.point) then
@@ -570,6 +682,19 @@ function M.update(dt: number, state: string)
 			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER
 			go.TextColor3 = if t > 0 then DIM else INK
+			local locked = not Wallet.owns(pick.id)
+			pay.Visible = locked
+			go.Size = UDim2.new(if locked then 0.64 else 1, 0, 0, if compact then 54 else 76)
+			go.TextSize = if locked then (if compact then 17 else 23) else if compact then 26 else 34
+			if locked then
+				local d = Defs[pick.id]
+				local price, tier = Shop.price(d), Shop.TIERS[d.tier]
+				local free = Wallet.token(d)
+				local can = free or Wallet.credits >= price
+				go.Text = if can and os.clock() - buyAt < 3 then "TAP AGAIN" elseif free then "USE FREE UNLOCK" elseif can then "UNLOCK " .. Wallet.comma(price) else "NEED " .. Wallet.comma(price - Wallet.credits) .. " MORE"
+				go.BackgroundColor3, go.TextColor3 = if can then AMBER else LINE, if can then INK else BONE
+				pay.Text = Wallet.ROBUX .. " " .. Wallet.robux(tier.product, tier.robux)
+			end
 			map.draw(m.bases, pick.point, nil)
 			if Controls.device == "gamepad" and not GuiService.SelectedObject then
 				GuiService.SelectedObject = go
@@ -592,7 +717,9 @@ function M.update(dt: number, state: string)
 		fillScores()
 	end
 	-- end of round
-	local ending = phase == "End" or phase == "Vote"
+	local ending = (phase == "End" or phase == "Vote") and state ~= "lobby"
+	noticeOn = state ~= "vehicle" and state ~= "foot"
+	noticeLabel.Visible = noticeOn and now < noticeUntil
 	result.Visible = ending
 	if ending then
 		closeModal()

@@ -134,9 +134,9 @@ tap("Menu", "II", 46, -40, -480, ALL)
 function T.update(mode: string)
 	local v = Pilot.view
 	local bit = if mode == "foot" then FOOT elseif v and v.d.air then AIR else GROUND
-	local on = mode ~= "none" and Controls.enabled
+	local on = mode ~= "none" and mode ~= "lobby" and Controls.enabled
 	gui.Enabled = on
-	GuiService.TouchControlsEnabled = mode == "foot"
+	GuiService.TouchControlsEnabled = mode == "foot" or mode == "lobby"
 	if not on then
 		return
 	end

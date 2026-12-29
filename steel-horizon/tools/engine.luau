@@ -11,7 +11,7 @@ local UDim2, UDim = roblox.UDim2, roblox.UDim
 local E = { errors = {}, warnings = {}, now = 0, counts = {}, sent = {}, terrain = 0, realStart = os.clock() }
 
 -- names newer than the bundled reflection database, checked by hand against the current docs
-local NEWER = { ImageContent = "ImageLabel", LocalTransparencyModifier = "BasePart" }
+local NEWER = { ProcessReceipt = "MarketplaceService", ImageContent = "ImageLabel", LocalTransparencyModifier = "BasePart" }
 local ENUM_NEW = {}
 
 -- file reads yield to Lune's own scheduler, so every source is loaded up front
@@ -192,7 +192,7 @@ local function info(class)
 	return c
 end
 local SIGNALS = {}
-for s in string.gmatch("Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged", "%S+") do
+for s in string.gmatch("PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged", "%S+") do
 	SIGNALS[s] = true
 end
 E.all = 0
@@ -648,6 +648,55 @@ end
 function methods:GetInstanceRemovedSignal(t)
 	return tagState(t).removed
 end
+-- a data store that behaves like the real one: values are copied, and it can fail or be slow
+E.store, E.storeFails, E.storeWrites, E.closing = {}, false, 0, {}
+local function deep(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local o = {}
+	for k, x in v do
+		o[k] = deep(x)
+	end
+	return o
+end
+function methods:GetDataStore(name)
+	return { UpdateAsync = function(_, key, f)
+		task.wait(0.05)
+		assert(not E.storeFails, "data store is down")
+		local v = f(deep(E.store[name .. "/" .. key]))
+		if v ~= nil then
+			E.storeWrites += 1
+			E.store[name .. "/" .. key] = deep(v)
+		end
+		return v
+	end }
+end
+E.prompts = {}
+function methods:PromptProductPurchase(player, id)
+	table.insert(E.prompts, { player = player, product = id })
+end
+function methods:PromptGamePassPurchase(player, id)
+	table.insert(E.prompts, { player = player, pass = id })
+end
+E.passes = {}
+function methods:UserOwnsGamePassAsync(user, pass)
+	return E.passes[user .. "|" .. pass] == true
+end
+function methods:GetProductInfoAsync()
+	return { PriceInRobux = 123 }
+end
+function methods:GetPlayerByUserId(id)
+	for _, p in self:GetPlayers() do
+		if p.UserId == id then
+			return p
+		end
+	end
+	return nil
+end
+function methods:BindToClose(f)
+	table.insert(E.closing, f)
+end
 function methods:CollisionGroupSetCollidable() end
 function methods:RegisterCollisionGroup() end
 function methods:AddItem(o, t)
@@ -1004,7 +1053,7 @@ end
 -- environment ----------------------------------------------------------------------------------------
 game = new("DataModel", "game")
 game._p.PrivateServerId, game._p.PrivateServerOwnerId, game._p.CreatorId = "", 0, 0
-game._p.CreatorType = Enum.CreatorType.User
+game._p.CreatorType, game._p.JobId = Enum.CreatorType.User, "server-A"
 E.game = game
 local ws = game:GetService("Workspace")
 E.workspace = ws
@@ -1178,6 +1227,24 @@ function E.join(p)
 	Players.PlayerAdded:Fire(p)
 end
 E.parent = setParent
+-- puts a joined player on a team with every vehicle unlocked, as most tests want
+function E.enlist(p, server, side)
+	local Profile = server.require("src/server/Profile")
+	for _ = 1, 90 do
+		if Profile.live[p] and Profile.live[p].ready and p.Character then
+			break
+		end
+		E.step(1 / 30)
+	end
+	assert(Profile.live[p] and Profile.live[p].ready, "profile never loaded")
+	Profile.live[p].passes.arsenal = true
+	server.require("src/server/MatchService").chooseTeam(p, side or "Volk")
+	assert(p:GetAttribute("Side"), "did not join a team")
+end
+function E.leave(p)
+	setParent(p, nil)
+	Players.PlayerRemoving:Fire(p)
+end
 
 -- one frame: render, simulate, heartbeat
 function E.step(dt)
@@ -1235,6 +1302,7 @@ function E.mouse(dx, dy)
 	uis.InputChanged:Fire({ KeyCode = Enum.KeyCode.Unknown, UserInputType = Enum.UserInputType.MouseMovement, Delta = Vector3.new(dx, dy, 0), Position = Vector3.zero }, false)
 end
 E.newEnums = ENUM_NEW
+E.task = task
 E.under = under
 _ = task_
 _ = UDim

@@ -12,6 +12,7 @@ local ViewFx = require(script.Parent.ViewFx)
 local K = {}
 K.snap = true -- jump straight to the target weather
 K.greyout, K.redout, K.blur = 0, 0, false
+K.inside = false -- in the briefing hall: its own light, no weather
 local match = ReplicatedStorage:WaitForChild("Match")
 local rgb = Color3.fromRGB
 
@@ -81,6 +82,21 @@ end
 function K.update(frame: number)
 	-- light changes slowly: ten updates a second look the same as sixty
 	held += frame
+	if K.inside then
+		if held >= 0.1 then
+			held = 0
+			Lighting.ClockTime, Lighting.Brightness, Lighting.ExposureCompensation = 12, 1.6, 0.1
+			Lighting.Ambient, Lighting.OutdoorAmbient = rgb(150, 150, 146), rgb(150, 150, 146)
+			Lighting.GlobalShadows = Settings.q().shadows
+			atmo.Density, atmo.Haze, atmo.Glare = 0, 0, 0
+			rays.Intensity, bloom.Intensity = 0, 0.5
+			grade.Contrast, grade.Saturation, grade.Brightness, grade.TintColor = 0.08, 0.02, 0, Color3.new(1, 1, 1)
+			rain.Enabled, flakes.Enabled, grit.Enabled, dof.Enabled = false, false, false, false
+			Audio.weather.wind, Audio.weather.rain, Audio.weather.snow = 0, 0, 0
+		end
+		K.snap = true
+		return
+	end
 	if held < 0.1 and flashT <= 0 and not K.snap and K.greyout + K.redout < 0.01 and dof.Enabled == K.blur then
 		if rain.Enabled or flakes.Enabled or grit.Enabled then
 			follow(frame, workspace.CurrentCamera.CFrame.Position)

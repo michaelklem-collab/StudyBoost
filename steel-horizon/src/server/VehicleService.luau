@@ -255,6 +255,9 @@ function V.damage(rec, amount: number, info)
 	if info.killer and info.killer.team == rec.team and info.killer.id ~= rec.id then
 		return 0 -- no team kills
 	end
+	if info.killer and not rec.bot and os.clock() - rec.born < 5 and not rec.fired then
+		return 0 -- five seconds to get off the pad; opening fire ends it
+	end
 	local lp = if info.pos then rec.root.CFrame:PointToObjectSpace(info.pos) else Vector3.zero
 	local S = Config.STUDS_PER_M
 	local dealt = amount

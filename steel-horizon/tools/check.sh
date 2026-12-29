@@ -15,13 +15,14 @@ t="lune run tools"
 	echo "job physics-60hz $t/test-physics"
 	echo "job physics-30hz env HZ=30 $t/test-physics"
 	echo "job round $t/test-round"
+	echo "job lobby $t/test-lobby"
 	for m in Countryside Siberia City Mountains Airbase Desert Coast; do echo "job world-$m $t/test-world $m"; done
-	for r in "1 7" "8 13" "14 19" "20 26"; do echo "job fleet-${r/ /-} $t/test-fleet $r"; done
+	for r in "1 9" "10 18" "19 27" "28 36" "37 45" "46 54" "55 62" "63 70"; do echo "job fleet-${r/ /-} $t/test-fleet $r"; done
 	echo "job match-conquest $t/test-match Conquest Countryside Su-35S 25"
 	echo "job match-teambattle $t/test-match TeamBattle Siberia Mi-28 20"
-	echo "job match-combinedarms $t/test-match CombinedArms Coast BMD-4 20"
-	echo "job match-airsuperiority $t/test-match AirSuperiority Mountains MiG-31 40"
-	echo "job match-tankbattle $t/test-match TankBattle Desert T-90M 20"
+	echo "job match-combinedarms $t/test-match CombinedArms Coast ZBD-04A 20"
+	echo "job match-airsuperiority $t/test-match AirSuperiority Mountains F-15C 40"
+	echo "job match-tankbattle $t/test-match TankBattle Desert M1A2 20"
 	echo "job match-ctf $t/test-match CTF City infantry 20"
 	echo "job match-freeroam env TOUCH=1 $t/test-match FreeRoam Airbase Ka-52 20"
 } | xargs -d '\n' -P "${JOBS:-4}" -I{} bash -c '{}'

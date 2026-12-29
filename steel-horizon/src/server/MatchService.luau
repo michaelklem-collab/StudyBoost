@@ -17,6 +17,9 @@ local Vehicles = require(script.Parent.VehicleService)
 local Weapons = require(script.Parent.WeaponService)
 local Weather = require(script.Parent.WeatherService)
 local Infantry = require(script.Parent.Infantry)
+local Profile = require(script.Parent.Profile)
+local Lobby = require(script.Parent.Lobby)
+local Shop = require(Shared.Defs.Shop)
 local M = {}
 local SIDES = { "Volk", "Sokol" }
 local OTHER = { Volk = "Sokol", Sokol = "Volk" }
@@ -36,6 +39,7 @@ M.onLoad = nil
 local forced = nil -- admin override {mode, map}
 local respawnAt = {}
 local skipVote = false
+local startedAt = 0
 
 local function now()
 	return workspace:GetServerTimeNow()
@@ -67,8 +71,8 @@ for _, side in SIDES do
 end
 local function focusHome(player, delay: number?)
 	task.delay(delay or 0, function()
-		if player.Parent and not player:GetAttribute("Alive") and not Vehicles.byPlayer[player] then
-			player.ReplicationFocus = homes[player:GetAttribute("Side") or "Volk"]
+		if player.Parent and player:GetAttribute("Side") and not player:GetAttribute("Alive") and not Vehicles.byPlayer[player] then
+			player.ReplicationFocus = homes[player:GetAttribute("Side")]
 		end
 	end)
 end
@@ -84,7 +88,20 @@ local function headcount(side)
 	return n
 end
 
+M.headcount = headcount
+
+-- Fair teams: you may only join a side that is not already bigger than the other, so the
+-- two can never differ by more than one when people join.
+function M.mayJoin(player, side): boolean
+	local mine = player:GetAttribute("Side")
+	local n = headcount(side) - (if mine == side then 1 else 0)
+	local other = headcount(OTHER[side]) - (if mine == OTHER[side] then 1 else 0)
+	return n <= other
+end
+
+local joinedAt = {}
 function M.assign(player, side)
+	joinedAt[player] = os.clock()
 	player:SetAttribute("Side", side)
 	player.Team = Teams:FindFirstChild(Config.TEAMS[side].name)
 	focusHome(player)
@@ -100,6 +117,9 @@ function M.award(player, points: number, why: string)
 			ls.Score.Value = player:GetAttribute("Score")
 		end
 		Net.Event:FireClient(player, "Points", points, why)
+		if not M.mode.free then -- the sandbox is for practice, not for farming
+			Profile.earn(player, points * Shop.CREDITS_PER_POINT)
+		end
 	end
 end
 
@@ -116,9 +136,81 @@ local function joined(player)
 		player:SetAttribute(n, 0)
 	end
 	player:SetAttribute("Alive", false)
-	M.assign(player, if headcount("Volk") <= headcount("Sokol") then "Volk" else "Sokol")
 	player:SetAttribute("Admin", M.isAdmin(player))
+	Lobby.enter(player)
 end
+
+-- lobby and teams ------------------------------------------------------------------
+function M.chooseTeam(player, side)
+	if player:GetAttribute("Side") or (side ~= "Volk" and side ~= "Sokol" and side ~= "Any") then
+		return
+	end
+	if side == "Any" then
+		local r, b = headcount("Volk"), headcount("Sokol")
+		side = if r == b then SIDES[math.random(2)] elseif r < b then "Volk" else "Sokol"
+	end
+	if not M.mayJoin(player, side) then
+		Net.Event:FireClient(player, "Toast", Config.TEAMS[side].name .. " has more players. Join " .. Config.TEAMS[OTHER[side]].name .. " to keep it fair.")
+		return
+	end
+	respawnAt[player] = 0
+	player:SetAttribute("RespawnAt", nil)
+	player:SetAttribute("Alive", false)
+	M.assign(player, side)
+	Lobby.leave(player)
+end
+
+function M.toLobby(player)
+	if not player:GetAttribute("Side") or player:GetAttribute("Alive") then
+		return
+	end
+	player:SetAttribute("Side", nil)
+	player.Team = nil
+	joinedAt[player] = nil
+	Lobby.enter(player)
+end
+
+-- When people leave, the split can become unfair. Bots fill the gap at once, and the
+-- newest player on the bigger side is moved: while waiting to deploy if possible,
+-- otherwise after a short grace period.
+local unfair = 0
+function M.rebalance(dt)
+	local r, b = headcount("Volk"), headcount("Sokol")
+	Lobby.text(r, b, M.mode.name .. "   " .. Maps[M.mapId].name .. (if M.mode.free then "" else string.format("   RED %d : %d BLUE", M.score.Volk, M.score.Sokol)))
+	if math.abs(r - b) < 2 then
+		unfair = 0
+		return
+	end
+	unfair += dt
+	local big = if r > b then "Volk" else "Sokol"
+	local waiting, any
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("Side") == big then
+			local t = joinedAt[p] or 0
+			if not any or t > (joinedAt[any] or 0) then
+				any = p
+			end
+			if not p:GetAttribute("Alive") and (not waiting or t > (joinedAt[waiting] or 0)) then
+				waiting = p
+			end
+		end
+	end
+	local who = waiting or (unfair > Config.REBALANCE and any)
+	if not who then
+		return
+	end
+	if who:GetAttribute("Alive") then
+		Vehicles.leave(who)
+		M.dropFlag(who)
+		Infantry.remove(who)
+		who:SetAttribute("Alive", false)
+		respawnAt[who] = 0
+	end
+	M.assign(who, OTHER[big])
+	unfair = 0
+	Net.Event:FireClient(who, "Toast", "Teams were uneven, so you now fight for " .. Config.TEAMS[OTHER[big]].name .. ".")
+end
+Lobby.onGate = M.chooseTeam
 
 function M.isAdmin(player): boolean
 	return RunService:IsStudio() or (game.PrivateServerId ~= "" and game.PrivateServerOwnerId == player.UserId) or (game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId)
@@ -261,8 +353,15 @@ function M.requestSpawn(player, id, point, air)
 		return
 	end
 	local side = player:GetAttribute("Side")
+	if not side then
+		return
+	end
 	local class = if id == "infantry" then "infantry" else Defs[id] and Defs[id].class
 	if not class or type(Defs[id]) == "function" or not table.find(M.mode.classes, class) then
+		return
+	end
+	if class ~= "infantry" and not Profile.owns(player, id) then
+		Net.Event:FireClient(player, "Toast", "Unlock the " .. Defs[id].name .. " first.")
 		return
 	end
 	local zone
@@ -318,6 +417,9 @@ function M.dropFlag(player)
 end
 
 local function whereIs(player)
+	if not player:GetAttribute("Side") then
+		return nil -- in the lobby
+	end
 	local rec = Vehicles.byPlayer[player]
 	if rec and not rec.dead then
 		return rec.root.Position, rec.root.AssemblyLinearVelocity.Magnitude, rec
@@ -493,6 +595,9 @@ end
 -- flow -----------------------------------------------------------------------------
 local function everyoneOut()
 	for _, p in Players:GetPlayers() do
+		if not p:GetAttribute("Side") then
+			continue -- waiting in the lobby
+		end
 		Vehicles.leave(p)
 		Infantry.remove(p)
 		p:SetAttribute("Alive", false)
@@ -575,6 +680,7 @@ function M.load(modeId: string, mapId: string)
 	if M.onLoad then
 		M.onLoad(w, layout, mode)
 	end
+	startedAt = now()
 	phase("Live", if mode.free then 1e7 else Config.ROUND_TIME)
 	Net.Event:FireAllClients("Radio", "start", mode.name, Maps[mapId].name)
 end
@@ -627,6 +733,20 @@ local function vote(): (string, string)
 	return o[1], o[2]
 end
 
+-- everyone who took part is paid at the end of a battle
+function M.payday(win)
+	if M.mode.free or now() - startedAt < 120 then
+		return
+	end
+	for _, p in Players:GetPlayers() do
+		local side = p:GetAttribute("Side")
+		if side and ((p:GetAttribute("Score") :: any) or 0) > 0 then
+			local n = Profile.earn(p, if side == win then Shop.WIN else Shop.LOSS)
+			Net.Event:FireClient(p, "Toast", (if side == win then "Victory bonus: " else "Battle bonus: ") .. n .. " credits")
+		end
+	end
+end
+
 function M.run()
 	local modeId, mapId = "Conquest", "Countryside"
 	if game.PrivateServerId ~= "" then
@@ -644,6 +764,7 @@ function M.run()
 			win = winner()
 		until win or forced or skipVote
 		if not forced then
+			M.payday(win or leader())
 			folder:SetAttribute("Winner", win or if M.mode.free then "Draw" else leader())
 			phase("End", 14)
 			task.wait(14)
@@ -656,6 +777,10 @@ end
 -- private-server controls ------------------------------------------------------------
 function M.admin(player, key, a, b)
 	if not M.isAdmin(player) then
+		return
+	end
+	if key == "Credits" then
+		Profile.gift(player, 10000) -- the owner of the game only, checked in there
 		return
 	end
 	if key == "Match" and Modes[a] and Maps[b] and type(Modes[a]) == "table" and Modes[a].classes and Maps[b].name then
@@ -671,16 +796,40 @@ function M.admin(player, key, a, b)
 	end
 end
 
-function M.switchSide(player)
-	local side = player:GetAttribute("Side")
-	if player:GetAttribute("Alive") or (headcount(OTHER[side]) - headcount(side) >= 1 and not M.mode.free) then
-		Net.Event:FireClient(player, "Toast", "Teams would be unbalanced.")
-		return
+-- How strong the machines on the field should be: bots pick around the average tier the
+-- humans are using, so beginners in free vehicles do not meet a sky full of Su-57s.
+function M.battleTier(): number
+	local sum, n = 0, 0
+	for _, p in Players:GetPlayers() do
+		local rec = Vehicles.byPlayer[p]
+		if rec then
+			sum += rec.d.tier
+			n += 1
+		end
 	end
-	M.assign(player, OTHER[side])
+	return if n > 0 then sum / n else 2
+end
+
+-- 1 Hz housekeeping
+local minute = 0
+function M.second(dt)
+	M.rebalance(dt)
+	minute += dt
+	if minute >= 60 then
+		minute = 0
+		if M.live and not M.mode.free then
+			for _, p in Players:GetPlayers() do
+				if p:GetAttribute("Side") and p:GetAttribute("Alive") then
+					Profile.earn(p, Shop.MINUTE)
+				end
+			end
+		end
+	end
 end
 
 function M.start()
+	Lobby.build()
+	Profile.start()
 	for _, p in Players:GetPlayers() do
 		task.spawn(joined, p)
 	end
@@ -688,6 +837,7 @@ function M.start()
 	Players.PlayerRemoving:Connect(function(p)
 		M.dropFlag(p)
 		respawnAt[p] = nil
+		joinedAt[p] = nil
 	end)
 	task.spawn(M.run)
 end

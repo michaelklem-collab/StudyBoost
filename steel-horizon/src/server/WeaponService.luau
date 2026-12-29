@@ -113,6 +113,9 @@ local function resolve(p, hit, vel)
 end
 
 function W.shoot(rec, player, w, origin, dir, inherit)
+	if rec then
+		rec.fired = true -- ends spawn protection
+	end
 	local spread = w.spread or 0
 	local d = (dir + Vector3.new((math.random() - 0.5), (math.random() - 0.5), (math.random() - 0.5)) * spread * 2).Unit
 	local vel = d * w.speed + (inherit or Vector3.zero)
@@ -121,6 +124,9 @@ function W.shoot(rec, player, w, origin, dir, inherit)
 end
 
 function W.launch(rec, player, w, origin, dir, inherit, target, point)
+	if rec then
+		rec.fired = true
+	end
 	missileId = missileId % 65000 + 1
 	local m = {
 		id = missileId, pos = origin, dir = dir, vel = inherit + (if w.mount == "drop" then Vector3.new(0, -8, 0) else dir * w.speed), w = w, t = 0, target = target, point = point,
@@ -502,7 +508,7 @@ function W.infantryFire(player, slot, origin, dir)
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not (s and w and head and hum) or hum.Health <= 0 or typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not (dir.Magnitude > 0.5 and dir.Magnitude < 1.5) then
+	if not (s and w and head and hum) or not player:GetAttribute("Side") or hum.Health <= 0 or typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not (dir.Magnitude > 0.5 and dir.Magnitude < 1.5) then
 		return
 	end
 	local now = os.clock()

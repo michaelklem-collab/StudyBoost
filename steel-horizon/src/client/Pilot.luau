@@ -74,6 +74,7 @@ function P.start(v, seat: number, world)
 	lock.id, lock.t, lock.locked = nil, 0, false
 	designated = nil
 	slot, second = 1, nil
+	instructor = true -- a fresh aircraft always starts with the flight assistant on
 	if P.driver then
 		sim = Sim.new(v.model, world.sea)
 		v.sim = sim

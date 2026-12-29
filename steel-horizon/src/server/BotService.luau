@@ -623,7 +623,18 @@ local function choose(side)
 			table.insert(list, id)
 		end
 	end
-	return list[math.random(#list)]
+	-- keep to machines about as good as the ones people are using
+	local tier = Match.battleTier()
+	table.sort(list, function(a, b)
+		return math.abs(Defs[a].tier - tier) < math.abs(Defs[b].tier - tier)
+	end)
+	local near = 0
+	for _, id in list do
+		if math.abs(Defs[id].tier - tier) <= 1.01 then
+			near += 1
+		end
+	end
+	return list[math.random(math.clamp(near, math.min(3, #list), #list))]
 end
 
 function B.add(side: string)
@@ -736,6 +747,9 @@ function B.populate(dt)
 		return
 	end
 	local want = Match.folder:GetAttribute("Bots") or 0
+	if want > 0 then -- the smaller team is always topped up to the size of the bigger one
+		want = math.max(want, Match.headcount("Volk"), Match.headcount("Sokol"))
+	end
 	for _, side in { "Volk", "Sokol" } do
 		local humans, n = 0, 0
 		for _, p in Players:GetPlayers() do
