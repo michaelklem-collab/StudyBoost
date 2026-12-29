@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs every check that works without Roblox Studio. Needs lune and rojo on PATH
 # (https://github.com/lune-org/lune, https://github.com/rojo-rbx/rojo).
-# Up to four jobs at a time; a minute or two on four cores.
+# Up to four jobs at a time; about ten minutes on four cores.
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d)
 job() { # name, command...
@@ -20,11 +20,14 @@ t="lune run tools"
 	echo "job limits $t/test-limits"
 	echo "job squad $t/test-squad"
 	echo "job squad-city $t/test-squad City"
+	for r in score siege streaks turrets; do echo "job modes-$r $t/test-modes $r"; done
+	for r in menus battle end; do echo "job ui-$r $t/test-ui $r"; echo "job ui-$r-touch env TOUCH=1 $t/test-ui $r"; done
 	for m in Countryside Siberia City Mountains Airbase Desert Coast Forest Industrial; do echo "job world-$m $t/test-world $m"; done
 	for r in "1 9" "10 18" "19 27" "28 36" "37 45" "46 54" "55 62" "63 70"; do echo "job fleet-${r/ /-} $t/test-fleet $r"; done
 	echo "job fleet-boats env BOATS=1 $t/test-fleet 1 99 Coast"
 	echo "job layout $t/test-layout"
-	echo "job foot $t/test-foot"
+	echo "job foot-damage $t/test-foot"
+	for r in "1 6" "7 12" "13 18" "19 24" "25 99"; do echo "job foot-${r/ /-} $t/test-foot $r"; done
 	for b in "Countryside ground" "Coast ground" "Desert air" "Coast menu"; do echo "job base-${b/ /-} $t/test-base $b"; done
 	echo "job crash $t/test-crash"
 	echo "job damage $t/test-damage"
@@ -35,6 +38,10 @@ t="lune run tools"
 	echo "job match-airsuperiority $t/test-match AirSuperiority Mountains F-15C 40"
 	echo "job match-tankbattle $t/test-match TankBattle Desert M1A2 20"
 	echo "job match-ctf $t/test-match CTF City infantry 20"
+	echo "job match-deathmatch $t/test-match TeamDeathmatch Forest infantry 15"
+	echo "job match-domination $t/test-match Domination Industrial infantry 15"
+	echo "job match-hill $t/test-match KingOfTheHill City infantry 15"
+	echo "job match-siege $t/test-match SpawnSiege Desert M1A2 15"
 	echo "job match-nomesh env NOMESH=1 $t/test-match Conquest Countryside M1A2 20"
 	echo "job match-boats $t/test-match Conquest Countryside MkVI 20"
 	echo "job match-freeroam env TOUCH=1 $t/test-match FreeRoam Airbase Ka-52 20"

@@ -14,6 +14,7 @@ local View = require(script.Parent.View)
 local T = {}
 local N = 256
 local HALF = Config.MAP_HALF
+local match = ReplicatedStorage:WaitForChild("Match")
 local current, content, busy = nil, nil, nil
 local images = {}
 
@@ -139,6 +140,28 @@ function T.widget(parent, size: number, props, onPick)
 				b.Position = UDim2.fromOffset(x, y)
 				b.Visible = available == nil or available[z.Name] == true
 			end
+		end
+		local cores = match:FindFirstChild("Cores")
+		for _, c in if cores then cores:GetChildren() else {} do -- generators
+			if (c:GetAttribute("Health") or 0) > 0 then
+				local x, y = at(c:GetAttribute("Position"))
+				G:bracket(x, y, if big then 9 else 6, 2, Hud.teamColor(c:GetAttribute("Side")))
+				if big then
+					G:text(x, y, tostring(c:GetAttribute("Index")), 13, Ui.BONE, 0.5, Canvas.BOLD)
+				end
+			end
+		end
+		for _, part in Hud.spotted do -- what the recon sweep sees
+			if part.Parent then
+				local x, y = at(part.Position)
+				G:diamond(x, y, if big then 6 else 4, 2, Hud.teamColor(if side == "Volk" then "Sokol" else "Volk"))
+			end
+		end
+		for _, q in Hud.strikes do -- fire missions
+			local x, y = at(q.pos)
+			local r = if big then 9 else 6
+			G:line(x - r, y - r, x + r, y + r, 3, Hud.teamColor(q.side))
+			G:line(x - r, y + r, x + r, y - r, 3, Hud.teamColor(q.side))
 		end
 		for v in View.list do
 			if v.id ~= 0 and not v.dead and v.team == side and (v.model:GetAttribute("Pilot") or 0) ~= 0 then

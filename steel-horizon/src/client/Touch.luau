@@ -134,7 +134,7 @@ hold("touchZoom", "AIM", 66, -204, -170, ALL)
 hold("touchBrake", "BRAKE", 66, -286, -66, AIR + GROUND)
 tap("NextWeapon", "WPN", 60, -128, -218, ALL)
 tap("Flares", "FLARE", 60, -52, -214, AIR + GROUND)
-tap("Lock", "HOLD", 54, -276, -146, AIR)
+tap("Lock", "HOLD", 54, -276, -146, AIR, nil, "Driver")
 tap("Gear", "GEAR", 50, -350, -58, AIR, "jet")
 tap("Camera", "VIEW", 50, -200, -252, AIR + GROUND)
 tap("Reload", "RELOAD", 60, -52, -214, FOOT)
@@ -152,6 +152,7 @@ tap("Flaps", "SMOKE", 54, -204, -246, FOOT)
 tap("Enter", "BOARD", 66, -290, -76, FOOT + TOOL)
 tap("Reload", "REPAIR", 54, -350, -130, AIR + GROUND)
 tap("Exit", "EXIT", 50, -134, -288, AIR + GROUND)
+tap("Seat", "DRIVE", 66, -286, -152, AIR + GROUND, nil, "Passenger") -- from a passenger seat to the wheel
 tap("Map", "MAP", 46, -60, -288, ALL)
 tap("Menu", "II", 46, -40, -480, ALL)
 
@@ -165,7 +166,8 @@ function T.update(mode: string)
 		return
 	end
 	local ready = (me:GetAttribute("Rewards") or "") ~= ""
-	local sig = tostring(v and v.type) .. bit .. tostring(ready)
+	local passenger = v ~= nil and (me:GetAttribute("Seat") or 1) > 1
+	local sig = tostring(v and v.type) .. bit .. tostring(ready) .. tostring(passenger)
 	if sig == T.sig and T.last == v then
 		return
 	end
@@ -173,7 +175,7 @@ function T.update(mode: string)
 	base.Visible = mode ~= "foot"
 	rail.Visible = v ~= nil and v.d.air == true
 	for _, e in buttons do
-		e.b.Visible = bit32.band(e.show, bit) ~= 0 and (e.class == nil or (v and v.d.class == e.class)) and (e.need == nil or ready)
+		e.b.Visible = bit32.band(e.show, bit) ~= 0 and (e.class == nil or (v and v.d.class == e.class)) and (e.need == nil or (e.need == "Rewards" and ready) or (e.need == "Passenger" and passenger) or (e.need == "Driver" and not passenger))
 	end
 	if T.last ~= v then
 		T.last = v

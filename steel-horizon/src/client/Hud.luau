@@ -422,6 +422,7 @@ end
 
 -- a recon sweep shows every enemy, through walls
 local spotted, spotAt = {}, 0
+H.spotted = spotted
 local function recon(W, HH, from: Vector3)
 	local side = me:GetAttribute("Side")
 	local left = (match:GetAttribute("Recon" .. tostring(side)) or 0) - workspace:GetServerTimeNow()
@@ -1266,10 +1267,11 @@ local function infantry(W, HH, s)
 	if b then -- the hammer: supplies, the chosen piece, and what a click does
 		G:text(x, y - 32, "BUILDING SUPPLIES", 14, DIM, 1)
 		G:text(x, y, string.format("%d", b.supplies), 34, if b.supplies < b.piece.cost then RED else BONE, 1, Canvas.BOLD)
-		local by = HH - (if Settings.touch then 78 else 104)
-		for o = -2, 2 do
+		local by = HH - (if Settings.touch then 98 else 104)
+		local wide, step = if Settings.touch then 1 else 2, if Settings.touch then 112 else 132 -- the BOARD button stands beside it
+		for o = -wide, wide do
 			local p = b.list[(b.index + o - 1) % #b.list + 1]
-			local bx, half = cx + o * 132, if o == 0 then 66 else 60
+			local bx, half = cx + o * step, step / 2 - (if o == 0 then 0 else 6)
 			G:rect(bx - half, by, half * 2, 40, if o == 0 then AMBER else INK, if o == 0 then 0.05 else 0.4)
 			G:text(bx, by + 13, p.name, 15, if o == 0 then INK else BONE, 0.5, Canvas.BOLD)
 			G:text(bx, by + 29, tostring(p.cost), 13, if o == 0 then INK elseif b.supplies < p.cost then RED else DIM, 0.5)
@@ -1368,8 +1370,9 @@ local function moments(W, HH)
 		local t = now - b[3]
 		local a = clamp(t - 3.8, 0, 0.7) / 0.7
 		local grow = 1 + 0.6 * max(0, 1 - t * 5)
-		G:text(W / 2, HH * 0.33, b[1], 30 * grow, AMBER, 0.5, Canvas.HEAD, a)
-		G:text(W / 2, HH * 0.33 + 28, b[2], 14, BONE, 0.5, Canvas.BOLD, a)
+		local y = HH * (if Settings.touch then 0.45 else 0.33)
+		G:text(W / 2, y, b[1], 30 * grow, AMBER, 0.5, Canvas.HEAD, a)
+		G:text(W / 2, y + 28, b[2], 14, BONE, 0.5, Canvas.BOLD, a)
 	end
 	if level and now - level.t < 5 then
 		local t = now - level.t

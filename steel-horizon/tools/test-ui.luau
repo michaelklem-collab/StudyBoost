@@ -234,6 +234,7 @@ if part == "menus" then
 		end
 	end
 	run(0.5)
+	check("walking works again after the menu", me.Character:FindFirstChildOfClass("Humanoid").WalkSpeed > 5)
 	check("mode chosen, now the team", me:GetAttribute("ModePick") == on and shows("Lobby", "JOIN RED") and shows("Lobby", "JOIN BLUE"))
 	snap("ui-team")
 	for _, o in gui.Lobby:GetDescendants() do
@@ -408,7 +409,8 @@ elseif part == "end" then
 	run(1)
 	me:SetAttribute("Score", 420)
 	me:SetAttribute("Kills", 9)
-	match:SetAttribute("ScoreVolk", 60)
+	Match.score.Volk, Match.score.Sokol = 58, 41
+	match:SetAttribute("ScoreVolk", 58)
 	match:SetAttribute("ScoreSokol", 41)
 	run(0.3)
 	Match.admin(me, "EndRound")

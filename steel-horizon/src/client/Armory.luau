@@ -492,6 +492,7 @@ local function put()
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 			p.Size, p.CFrame, p.Color, p.Material = size, AT * cf, color, Enum.Material.SmoothPlastic
 			p.Parent = room
+			return p
 		end
 		part(Vector3.new(1, 420, 420), CFrame.new(0, -0.5, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(150, 168, 214), Enum.PartType.Cylinder)
 		part(Vector3.new(0.2, 130, 130), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(184, 200, 238), Enum.PartType.Cylinder)

@@ -126,6 +126,18 @@ local function display(id, side, x)
 end
 
 local active, body = false, nil
+local rooted = nil -- how fast somebody walked before the main menu held them in place
+local function hold(hum, on: boolean)
+	if on and not rooted then
+		rooted = { hum, hum.WalkSpeed, hum.JumpPower }
+		hum.WalkSpeed, hum.JumpPower = 0, 0
+	elseif not on and rooted then
+		if rooted[1].Parent then
+			rooted[1].WalkSpeed, rooted[1].JumpPower = rooted[2], rooted[3]
+		end
+		rooted = nil
+	end
+end
 local acc = 1
 -- away: the armory is open, which has its own screen and camera
 function L.update(dt: number, on: boolean, away: boolean?)
@@ -147,6 +159,7 @@ function L.update(dt: number, on: boolean, away: boolean?)
 		end
 	end
 	if not on then
+		hold(nil, false)
 		return
 	end
 	gui.Enabled = not away
@@ -154,11 +167,23 @@ function L.update(dt: number, on: boolean, away: boolean?)
 		body = nil
 		return
 	end
-	-- camera: Roblox's own once the character stands there, a fixed view of the hall before
+	-- camera: the two jets behind the main menu, then Roblox's own once the character stands there
 	local cam = workspace.CurrentCamera
 	local char = me.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum then
+	if rooted and rooted[1] ~= hum then
+		rooted = nil
+	end
+	hold(hum, home and hum ~= nil)
+	if home then
+		body = nil
+		local t = os.clock() * 0.12
+		local eye = (AT * CFrame.new(8 + math.sin(t) * 16, 9 + math.cos(t * 0.7) * 3, 2)).Position
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.FieldOfView = 60
+		cam.CFrame = CFrame.lookAt(eye, (AT * CFrame.new(34, 9, -56)).Position) -- the buttons cover the left side
+		cam.Focus = cam.CFrame * CFrame.new(0, 0, -20)
+	elseif hum then
 		if body ~= hum then
 			body = hum
 			cam.CameraType = Enum.CameraType.Custom
