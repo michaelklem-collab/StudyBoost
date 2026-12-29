@@ -62,6 +62,11 @@ function I.dress(char, team: string, look)
 		end
 	end
 	char:SetAttribute("Hat", look and look.hat or "helmet")
+	local owner = look and Players:GetPlayerFromCharacter(char)
+	if owner then -- for the podium at the end
+		owner:SetAttribute("Outfit", look.outfit)
+		owner:SetAttribute("Hat", look.hat)
+	end
 	char:SetAttribute("Side", team) -- clients add helmet, vest and rifle meshes
 end
 

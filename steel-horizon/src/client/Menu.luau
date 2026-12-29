@@ -20,7 +20,10 @@ local Controls = require(script.Parent.Controls)
 local Factory = require(script.Parent.Factory)
 local Wallet = require(script.Parent.Wallet)
 local Audio = require(script.Parent.Audio)
+local Armory = require(script.Parent.Armory)
+local Victory = require(script.Parent.Victory)
 local Shop = require(Shared.Defs.Shop)
+local Gear = require(Shared.Defs.Gear)
 local M = {}
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -32,9 +35,13 @@ local PX = if compact then 22 else 52
 M.modal = nil -- close function of the open window
 M.deploying = false
 M.wasEnding = false
+M.voting = false
+M.lastClass = nil :: string?
 M.scores = nil :: any
 M.choosePoint = nil :: any
 M.requestDeploy = nil :: any
+M.notice = nil :: any
+M.changed = function() end -- settings or buttons changed: Main.client stores them
 local gui, stage = Ui.screen("Menu", 10)
 
 local function closeModal()
@@ -104,6 +111,63 @@ local function range(body, label, note, key, lo, hi, step, fmt)
 	end)
 end
 
+-- every action with its key and its controller button; click one, then press the new one
+function M.keys()
+	local body = window("Buttons", 760, 720)
+	local waiting = nil
+	local cells = {}
+	local function show()
+		for name, c in cells do
+			for i = 1, 2 do
+				local on = waiting ~= nil and waiting[1] == name and waiting[2] == i
+				local fixed = i == 1 and Controls.keyName(Controls.BINDS[name][1]) == "Mouse"
+				c[i].Text = if on then "PRESS..." elseif fixed then "Mouse" else Controls.keyName(Controls.BINDS[name][i])
+				c[i].BackgroundColor3, c[i].TextColor3 = if on then AMBER else LINE, if on then INK else BONE
+			end
+		end
+	end
+	local function wait(name: string, i: number)
+		if i == 1 and Controls.keyName(Controls.BINDS[name][1]) == "Mouse" then
+			return -- firing and aiming stay on the mouse
+		end
+		waiting = { name, i }
+		show()
+		Controls.capture = function(k)
+			if k ~= Enum.KeyCode.Escape and not Controls.rebind(name, i, k) then
+				M.notice("That one cannot be used here.")
+			end
+			waiting = nil
+			show()
+			M.changed()
+		end
+	end
+	text({ Text = "Click a button, then press the new one. Escape cancels. Moving and jumping stay where they are.", TextWrapped = true, TextSize = 16, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 28), ZIndex = 52, Parent = body })
+	local h = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -14, 0, 24), ZIndex = 52, Parent = body })
+	for i, n in { "KEYBOARD", "CONTROLLER" } do
+		text({ Text = n, FontFace = Ui.BOLD, TextSize = 15, TextColor3 = AMBER, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.new(1, -330 + (i - 1) * 168, 0, 0), Size = UDim2.fromOffset(160, 24), ZIndex = 52, Parent = h })
+	end
+	for _, e in Controls.NAMES do
+		local rr = row(body, e[2])
+		cells[e[1]] = {}
+		for i = 1, 2 do
+			cells[e[1]][i] = button({ Name = "Bind" .. e[1] .. i, Text = "", TextSize = 16, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, -330 + (i - 1) * 168, 0.5, 0), Size = UDim2.fromOffset(160, 32), ZIndex = 53, Parent = rr }, function()
+				wait(e[1], i)
+			end)
+		end
+	end
+	button({ Text = "BACK TO THE STANDARD BUTTONS", TextSize = 16, BackgroundColor3 = LINE, Size = UDim2.new(1, -14, 0, 40), ZIndex = 53, Parent = body }, function()
+		Controls.load(nil)
+		show()
+		M.changed()
+	end)
+	show()
+	local close = M.modal
+	M.modal = function()
+		Controls.capture = nil
+		close()
+	end
+end
+
 function M.settings()
 	local body = window("Settings", 640, 640)
 	toggle(body, "Automatic graphics", "Turns graphics down by itself if the game lags", "auto")
@@ -117,6 +181,9 @@ function M.settings()
 	range(body, "Field of view", nil, "fov", 55, 95, 5, "%d")
 	range(body, "HUD size", nil, "hudScale", 0.6, 1.5, 0.1, "%.1f")
 	range(body, "Volume", nil, "volume", 0, 1, 0.1, "%d%%")
+	range(body, "Music", nil, "music", 0, 1, 0.1, "%d%%")
+	local keys = row(body, "Buttons", "Change every key and every controller button")
+	button({ Text = "CHANGE", TextSize = 15, TextColor3 = INK, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(110, 32), ZIndex = 53, Parent = keys }, M.keys)
 	toggle(body, "Invert pitch", "Pull back to climb, for stick and mouse", "invertY")
 	toggle(body, "Radio static", "Click and hiss under command messages", "radio")
 	toggle(body, "Camera shake", nil, "shake")
@@ -130,14 +197,17 @@ local MANUAL = {
 	{ "HELICOPTERS", { { "Mouse", "Heading and nose attitude" }, { "W A S D", "Cyclic: lean to move" }, { "Shift  Ctrl", "Collective: climb and descend" }, { "LMB", "Chin gun" }, { "Space", "Rockets, or guided missile: keep the aim point on target" }, { "I", "Engines" } } },
 	{ "ARMOUR", { { "W A S D", "Drive. Neutral steer on the spot when stationary" }, { "Mouse", "Turret follows, at the speed of its real traverse" }, { "RMB or V", "Gunner's sight; wheel changes magnification" }, { "LMB", "Fire" }, { "1-4", "Select weapon" }, { "Space", "Brake" }, { "F", "Smoke" } } },
 	{ "BOATS", { { "W A S D", "Drive and steer; a boat only turns well while it is moving" }, { "Mouse", "Guns follow" }, { "LMB", "Fire" }, { "1-4", "Guns, missiles, torpedoes" }, { "Space", "Slow down" }, { "Harbour", "Stop at your own jetties for repairs and ammunition" } } },
-	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Rifle, rocket launcher, pistol" }, { "4", "Hammer" }, { "G", "Throw a grenade" }, { "H", "Throw smoke" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Javelin", "The same, against vehicles on the ground" }, { "Shift", "Sprint" }, { "E", "Get into a friendly vehicle, and out again" } } },
-	{ "HAMMER", { { "Wheel or T", "Choose a piece: walls, ramps, watchtower, bunker, mine" }, { "R", "Turn it" }, { "LMB", "Build. On a damaged friendly vehicle: repair. On an enemy: ouch" }, { "X", "Take your own piece away and get supplies back" }, { "Supplies", "Fill up by themselves. Engineers have twice as many" }, { "Supply crate", "Heals and hands out ammunition to your team" } } },
+	{ "ON FOOT", { { "LMB  RMB", "Fire, aim" }, { "R", "Reload" }, { "1  2  3", "Main weapon, launcher, pistol" }, { "4", "Hammer" }, { "E or G", "Throw a grenade, or set off your charges" }, { "H", "Throw smoke" }, { "F", "Melee attack" }, { "T", "Emotes: T again or a number chooses one" }, { "K", "Call a killstreak reward" }, { "Stinger, Igla", "Aim at an aircraft, wait for LOCKED, then fire" }, { "Javelin", "The same, against vehicles on the ground" }, { "Shift", "Sprint" }, { "E", "Beside a friendly vehicle: get in. Inside: get out" } } },
+	{ "KILLSTREAKS", { { "3 in a row", "Recon sweep: your team sees every enemy" }, { "5 in a row", "Airstrike: jets drop a line of bombs where you aim" }, { "8 in a row", "Gunship: a helicopter circles and shoots what it sees" }, { "12 in a row", "Artillery barrage on the area you mark" }, { "How", "Press K, aim at the ground, fire. The aim button cancels" }, { "Keep it", "A reward stays yours until you use it, even after you are hit" } } },
+	{ "LEVELS AND ARMORY", { { "Experience", "Every point counts: eliminations, assists, objectives, wins" }, { "Levels", "Each one pays credits and unlocks equipment; some give a free vehicle" }, { "Bonus", "The higher your level, the more credits you earn, up to double" }, { "Armory", "Weapons, attachments, skins, uniforms, emotes, upgrades and paint" }, { "My loadout", "The first soldier on the deploy screen carries what you chose there" } } },
+	{ "GAME MODES", { { "Team Deathmatch", "Every elimination is a point" }, { "Domination", "Hold the three sectors; each one pays by the second" }, { "King of the Hill", "One hill that moves. Stand on it alone" }, { "Spawn Siege", "Blow up their three generators, protect yours" }, { "Capture the Flag", "Bring their flag to your own" } } },
+	{ "HAMMER", { { "Wheel or T", "Choose a piece: walls, ramps, bunker, mine, turrets" }, { "R", "Turn it" }, { "LMB", "Build. On a damaged friendly vehicle: repair. On an enemy: ouch" }, { "X", "Take your own piece away and get supplies back" }, { "Supplies", "Fill up by themselves. Engineers have twice as many" }, { "Supply crate", "Heals and hands out ammunition to your team" }, { "Sentry gun", "Shoots at soldiers and light vehicles by itself. Two turrets per player" }, { "Missile turret", "Shoots at aircraft. Hit it with the hammer to fill it up" } } },
 	{ "DAMAGE", { { "Parts", "Hits break what they strike: wings, tail, engine, tracks, gun, turret, fuel, crew" }, { "R", "Put out a fire, or repair on the spot. A tank has to stand still for it" }, { "Crew hit", "Somebody else takes the seat after a few seconds" }, { "E or X", "Get out; X in the air is the parachute. You stay aboard until then, whatever is missing" } } },
 	{ "CREDITS", { { "Tier I", "Free for everyone, right away" }, { "Tier II to V", "Unlock with credits, or with Robux if you are in a hurry" }, { "Earn", "Kills, sectors, flags, time in battle, and a bonus at the end" } } },
 	{ "TEAMS", { { "One of each", "Your team can have one jet, one helicopter, one tank and one boat in the battle at a time" }, { "Destroyed?", "Then the place is free and anybody can take the next one" }, { "Bots", "Fill in while few people are playing, and make room for you" } } },
 	{ "ALWAYS", { { "V", "Cockpit or external view" }, { "C (hold)", "Look around freely" }, { "E or X", "Get out. In flight only X: eject" }, { "J", "Take the controls from the passenger seat" }, { "M", "Tactical map" }, { "Tab", "Scoreboard" }, { "P", "Menu" } } },
 }
-local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
+local TOUCH = { { "Left stick", "Fly toward, drive or walk" }, { "Drag the right side", "Look and aim" }, { "Amber lever", "Throttle, or collective in helicopters" }, { "FIRE", "Guns" }, { "MELEE", "Knife" }, { "EMOTE", "Gestures" }, { "STRIKE", "Killstreak reward: tap, aim, FIRE" }, { "RUN", "Sprint" }, { "HAMMER", "Build" }, { "LAUNCH", "Missiles, rockets, bombs" }, { "HOLD", "Fix a laser point" }, { "WPN", "Next weapon" }, { "VIEW", "Cockpit or external view" } }
 function M.manual()
 	local body = window("Field manual", 720, 720)
 	local groups = if compact then { { "TOUCH", TOUCH } } else MANUAL
@@ -208,11 +278,14 @@ function M.host()
 end
 
 function M.pause()
-	local body = window("Paused", 400, if me:GetAttribute("Admin") then 440 else 390)
+	local body = window("Paused", 400, if me:GetAttribute("Admin") then 500 else 450)
 	local function item(label, fn)
 		button({ Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 19, BackgroundColor3 = LINE, BackgroundTransparency = 0.6, Size = UDim2.new(1, -14, 0, 46), ZIndex = 53, Parent = body }, fn):FindFirstChildOfClass("UIPadding")
 	end
 	item("   Resume", closeModal)
+	if not me:GetAttribute("Alive") then
+		item("   Armory", M.armory)
+	end
 	item("   Settings", M.settings)
 	item("   Field manual", M.manual)
 	if me:GetAttribute("Admin") then
@@ -249,12 +322,17 @@ function M.shopSetup()
 	end)
 end
 
+function M.armory()
+	closeModal()
+	Armory.open()
+end
+
 -- shop ---------------------------------------------------------------------------------------
 function M.shop()
 	local body = window("Shop", 680, 680)
 	local head = text({ Text = "", FontFace = Ui.HEAD, TextSize = 24, TextColor3 = AMBER, Size = UDim2.new(1, 0, 0, 34), ZIndex = 52, Parent = body })
 	head.Text = Wallet.comma(Wallet.credits) .. " credits" .. (if Wallet.vip then "   VIP: double credits" else "")
-	text({ Text = "Every vehicle can be unlocked just by playing: kills, sectors, flags and finished battles all pay credits. Robux only gets you there faster.", TextWrapped = true, TextSize = 16, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 44), ZIndex = 52, Parent = body })
+	text({ Text = "Everything can be unlocked just by playing. Robux only gets you there faster, and the style pack is looks only.", TextWrapped = true, TextSize = 16, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 44), ZIndex = 52, Parent = body })
 	local admin = me:GetAttribute("Admin")
 	if Wallet.free then
 		text({ Text = "Every vehicle and soldier is yours for free.", FontFace = Ui.BOLD, TextSize = 18, TextColor3 = Ui.GREEN, Size = UDim2.new(1, 0, 0, 28), ZIndex = 52, Parent = body })
@@ -285,6 +363,7 @@ function M.shop()
 			Net.Action:FireServer("Order", "pass", p.id)
 		end)
 	end
+	button({ Text = "WEAPONS, SKINS AND UPGRADES FOR CREDITS: TO THE ARMORY", TextSize = 16, TextColor3 = INK, BackgroundColor3 = AMBER, Size = UDim2.new(1, -14, 0, 40), ZIndex = 53, Parent = body }, M.armory)
 	text({ Text = "Single vehicles: pick a locked one in the hangar and press the green button.", TextSize = 15, TextColor3 = DIM, Size = UDim2.new(1, -14, 0, 34), ZIndex = 52, Parent = body })
 	if Wallet.temp then
 		text({ Text = "Test session: progress is not being saved.", TextSize = 15, TextColor3 = RED, Size = UDim2.new(1, -14, 0, 26), ZIndex = 52, Parent = body })
@@ -293,12 +372,13 @@ end
 
 -- short messages while no HUD is on screen
 local _, noticeStage = Ui.screen("Notice", 20)
-local noticeUntil, noticeOn = 0, false
+local noticeUntil = 0
 local noticeLabel = make("TextLabel", { Text = "", FontFace = Ui.BOLD, TextSize = if compact then 17 else 21, TextColor3 = INK, BackgroundColor3 = AMBER, AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 196 else 250), Size = UDim2.fromOffset(0, if compact then 36 else 44), Visible = false, Parent = noticeStage }, { Ui.pad(18, 0) })
 function M.notice(s: string)
 	noticeLabel.Text = s
 	noticeUntil = os.clock() + 4.5
 end
+Armory.notice = M.notice
 function M.unlocked(id: string)
 	Hud.toast(Defs[id].name .. " unlocked")
 	M.notice(Defs[id].name .. " unlocked!")
@@ -306,15 +386,15 @@ function M.unlocked(id: string)
 end
 
 -- deploy ------------------------------------------------------------------------------------
-local CLASS = { { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "UTILITY" }, { "boat", "BOATS" }, { "infantry", "INFANTRY" } }
-local ORDER = { infantry = Defs.KITS } :: { [string]: { string } }
+local CLASS = { { "infantry", "SOLDIERS" }, { "jet", "JETS" }, { "heli", "HELICOPTERS" }, { "tank", "TANKS" }, { "ifv", "IFV" }, { "apc", "APC" }, { "car", "JEEPS" }, { "boat", "BOATS" } }
+local ORDER = { infantry = { "Custom", table.unpack(Defs.KITS) } } :: { [string]: { string } }
 for _, id in Defs.ORDER do
 	local c = Defs[id].class
 	ORDER[c] = ORDER[c] or {}
 	table.insert(ORDER[c], id)
 end
 local nation = nil :: string? -- hangar filter
-local pick = { class = "jet", id = "F-5E", point = "HOME" }
+local pick = { class = "infantry", id = "Custom", point = "HOME" }
 local function first(class): string
 	return Wallet.best(class)
 end
@@ -377,10 +457,11 @@ creditLink.TextColor3 = AMBER
 sideButton = link("", function()
 	Net.Action:FireServer("Lobby")
 end, 1)
+link("ARMORY", M.armory, 1).TextColor3 = AMBER
 link("SCORES", function()
 	M.scores(true)
 end, 2)
-link("FIELD MANUAL", M.manual, 3)
+link(if compact then "HELP" else "FIELD MANUAL", M.manual, 3)
 link("SETTINGS", M.settings, 4)
 local hostLink = link("HOST", M.host, 5)
 
@@ -401,6 +482,21 @@ local function describe()
 	cArms.TextWrapped = d.class == "infantry"
 	if d.class == "infantry" then
 		cName.Text = d.name
+		if d.custom then
+			local l = Wallet.loadout or Gear.fresh()
+			cRole.Text = d.role
+			local t = {}
+			for _, slot in Gear.SLOTS do
+				local id = l[slot]
+				local n = 0
+				for _ in l.mods[id] or {} do
+					n += 1
+				end
+				table.insert(t, WDefs[id].name .. (if n > 0 then '   <font color="#B8C6E8">' .. n .. (if n == 1 then " attachment" else " attachments") .. "</font>" else ""))
+			end
+			cArms.Text = table.concat(t, "\n") .. '\n<font color="#FFCA28">Change it in the ARMORY</font>'
+			return
+		end
 		cRole.Text = Shop.NATION_NAME[d.nation] .. "   Tier " .. Shop.TIERS[d.tier].name .. "   " .. d.role
 		local t = {}
 		for _, id in d.arms do
@@ -442,7 +538,7 @@ local function fillList()
 	table.clear(rows)
 	for i, id in ORDER[pick.class] do
 		local d = Defs[id]
-		if nation and d.nation ~= nation then
+		if nation and d.nation ~= nation and not d.custom then
 			continue
 		end
 		local mineToo = Wallet.owns(id)
@@ -450,9 +546,9 @@ local function fillList()
 			M.choose(id)
 		end)
 		text({ Text = d.name, FontFace = Ui.HEAD, TextSize = if compact then 17 else 22, TextColor3 = if mineToo then BONE else DIM, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -20, 1, 0), Parent = b })
-		local tag = d.nation .. "  " .. Shop.TIERS[d.tier].name
+		local tag = if d.custom then "" else d.nation .. "  " .. Shop.TIERS[d.tier].name
 		text({ Text = tag, TextSize = if compact then 12 else 14, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, -12, 0.5, 4), Parent = b })
-		text({ Text = if Shop.STARTER[id] or Wallet.free then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
+		text({ Text = if d.custom then "YOURS" elseif Shop.STARTER[id] or Wallet.free then "FREE" elseif mineToo then "UNLOCKED" else Wallet.comma(Shop.price(d)), FontFace = Ui.BOLD, TextSize = if compact then 12 else 14, TextColor3 = if mineToo then Ui.GREEN else AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0, 0, 0.5, -2), Size = UDim2.new(1, -12, 0.5, 0), Parent = b })
 		local mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(0, 4, 1, 0), Parent = b })
 		rows[id] = { b = b, mark = mark }
 	end
@@ -518,9 +614,19 @@ end
 
 function M.choose(id: string)
 	pick.id = id
+	if pick.point == "HOME" and Defs[id].class ~= M.lastClass and mode().forward then
+		pick.point = "FRONT" -- soldiers start near the fighting where the rules allow it; update() checks
+	end
+	M.lastClass = Defs[id].class
 	refresh()
 end
+local function frontOk(): boolean
+	return mode().forward == true and (pick.class == "infantry" or pick.class == "car" or pick.class == "apc")
+end
 local function zoneOpen(id): boolean
+	if id == "FRONT" then
+		return frontOk()
+	end
 	local z = match:FindFirstChild(id)
 	return (pick.class == "infantry" or pick.class == "car" or pick.class == "apc") and z ~= nil and z:GetAttribute("Owner") == me:GetAttribute("Side")
 end
@@ -568,9 +674,9 @@ Controls.on("Map", function(d)
 end)
 
 -- scoreboard --------------------------------------------------------------------------------------
-local board = make("Frame", { Name = "Scores", BackgroundColor3 = INK, BackgroundTransparency = 0.12, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if compact then 760 else 980, if compact then 440 else 600), Visible = false, ZIndex = 30, Parent = stage })
+local board = make("Frame", { Name = "Scores", BackgroundColor3 = INK, BackgroundTransparency = 0.12, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if compact then 860 else 1100, if compact then 460 else 640), Visible = false, ZIndex = 30, Parent = stage })
 local columns = {}
-local COL = { { "DisplayName", 0, 0.52 }, { "Score", 0.52, 0.18 }, { "Kills", 0.7, 0.15 }, { "Deaths", 0.85, 0.15 } }
+local COL = { { "DisplayName", 0, 0.4 }, { "Level", 0.4, 0.1 }, { "Score", 0.5, 0.15 }, { "Kills", 0.65, 0.12 }, { "Assists", 0.77, 0.12 }, { "Deaths", 0.89, 0.11 } }
 for i, s in { "Volk", "Sokol" } do
 	local c = make("Frame", { BackgroundTransparency = 1, Position = UDim2.new((i - 1) * 0.5, 28, 0, 24), Size = UDim2.new(0.5, -56, 1, -48), ZIndex = 31, Parent = board }, { Ui.list("Vertical", 2) })
 	text({ Text = Config.TEAMS[s].name, FontFace = Ui.HEAD, TextSize = 28, TextColor3 = Config.TEAMS[s].color, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = -2, ZIndex = 31, Parent = c })
@@ -579,9 +685,9 @@ end
 local function line(c, i: number)
 	local r = c.rows[i]
 	if not r then
-		r = { frame = make("Frame", { BackgroundColor3 = PANEL, BackgroundTransparency = if i % 2 == 0 then 0.4 else 0.75, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = i, ZIndex = 31, Parent = c.frame }), cells = {} }
+		r = { frame = make("Frame", { BackgroundColor3 = PANEL, BackgroundTransparency = if i % 2 == 0 then 0.4 else 0.75, Size = UDim2.new(1, 0, 0, if compact then 22 else 30), LayoutOrder = i, ZIndex = 31, Parent = c.frame }), cells = {} }
 		for k, col in COL do
-			r.cells[k] = text({ Text = "", TextSize = 16, FontFace = if k == 1 then Ui.BODY else Ui.MONO, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = if k == 1 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right, Position = UDim2.new(col[2], 8, 0, 0), Size = UDim2.new(col[3], -16, 1, 0), ZIndex = 32, Parent = r.frame })
+			r.cells[k] = text({ Text = "", TextSize = 16, FontFace = if k == 1 then Ui.BODY else Ui.MONO, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = if k == 1 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right, Position = UDim2.new(col[2], if k == 1 then 8 else 0, 0, 0), Size = UDim2.new(col[3], -8, 1, 0), ZIndex = 32, Parent = r.frame })
 		end
 		c.rows[i] = r
 	end
@@ -600,13 +706,13 @@ local function fillScores()
 			return (a:GetAttribute("Score") or 0) > (b:GetAttribute("Score") or 0)
 		end)
 		local h = line(c, 1)
-		for k, n in { "Name", "Score", "Kills", "Lost" } do
+		for k, n in { "Name", "LV", "Score", "Kills", "Help", "Lost" } do
 			h.cells[k].Text, h.cells[k].TextColor3 = n, DIM
 		end
 		for i, p in list_ do
 			local r = line(c, i + 1)
 			r.cells[1].Text = p.DisplayName
-			for k = 2, 4 do
+			for k = 2, #COL do
 				r.cells[k].Text = tostring(p:GetAttribute(COL[k][1]) or 0)
 			end
 			for _, cell in r.cells do
@@ -637,20 +743,41 @@ end)
 local result = make("Frame", { Name = "Result", BackgroundColor3 = INK, BackgroundTransparency = 0.3, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 40, Parent = stage })
 local rTitle = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 60 else 110, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, if compact then 0.06 else 0.12), Size = UDim2.new(1, 0, 0, if compact then 70 else 120), ZIndex = 41, Parent = result })
 local rSub = text({ Text = "", TextSize = if compact then 17 else 22, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, if compact then 0.06 else 0.12, if compact then 74 else 124), Size = UDim2.new(1, 0, 0, 28), ZIndex = 41, Parent = result })
-local cards = {}
-local cw, ch = if compact then 300 else 380, if compact then 220 else 270
+-- the three best of the winners, under the podium
+local tops = {}
 for i = 1, 3 do
-	local b = button({ Text = "", BackgroundColor3 = PANEL, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, (i - 2) * (cw + 20), 0.4, 0), Size = UDim2.fromOffset(cw, ch), ZIndex = 41, Parent = result }, function()
-		Net.Action:FireServer("Vote", i)
-	end)
-	cards[i] = {
-		b = b,
-		map = text({ Text = "", FontFace = Ui.HEAD, TextSize = 30, Position = UDim2.fromOffset(22, 20), Size = UDim2.new(1, -40, 0, 38), ZIndex = 42, Parent = b }),
-		mode = text({ Text = "", TextSize = 18, TextColor3 = AMBER, Position = UDim2.fromOffset(22, 60), Size = UDim2.new(1, -40, 0, 24), ZIndex = 42, Parent = b }),
-		desc = text({ Text = "", TextSize = 16, TextColor3 = DIM, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(22, 94), Size = UDim2.new(1, -44, 0, 80), ZIndex = 42, Parent = b }),
-		votes = text({ Text = "", FontFace = Ui.MONO, TextSize = 26, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 22, 1, -16), Size = UDim2.new(1, -40, 0, 32), ZIndex = 42, Parent = b }),
-		mark = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.new(1, 0, 0, 4), ZIndex = 42, Parent = b }),
+	local x = ({ 0, -1, 1 })[i]
+	local f = make("Frame", { BackgroundColor3 = INK, BackgroundTransparency = 0.2, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, x * (if compact then 250 else 360), 1, if compact then -24 else -70), Size = UDim2.fromOffset(if compact then 230 else 330, if compact then 62 else 92), ZIndex = 41, Parent = result }, { make("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+	tops[i] = {
+		f = f,
+		name = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 24 else 36, TextColor3 = if i == 1 then AMBER else BONE, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(6, if compact then 6 else 10), Size = UDim2.new(1, -12, 0, if compact then 26 else 38), ZIndex = 42, Parent = f }),
+		note = text({ Text = "", TextSize = if compact then 14 else 18, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, if compact then 34 else 54), Size = UDim2.new(1, 0, 0, 22), ZIndex = 42, Parent = f }),
 	}
+end
+local rScores = button({ Text = "SCOREBOARD", FontFace = Ui.HEAD, TextSize = if compact then 18 else 24, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PX, 0, if compact then 14 else 40), Size = UDim2.fromOffset(if compact then 150 else 210, if compact then 36 else 48), ZIndex = 44, Parent = result }, function()
+	M.scores(not board.Visible)
+end)
+
+-- the vote: a row of modes and a row of maps, one vote in each
+local cards = { Mode = {}, Map = {} }
+local cw, ch, cg = if compact then 236 else 330, if compact then 122 else 206, if compact then 12 else 20
+local voteY = if compact then 118 else 210
+for n, what in { "Mode", "Map" } do
+	local y = voteY + (n - 1) * (ch + (if compact then 40 else 64))
+	local h = text({ Text = if what == "Mode" then "GAME MODE" else "MAP", FontFace = Ui.HEAD, TextSize = if compact then 24 else 34, TextColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.5, -(cw * 2 + cg * 1.5), 0, y - 4), Size = UDim2.fromOffset(400, if compact then 26 else 38), ZIndex = 41, Parent = result })
+	cards[what].head = h
+	for i = 1, 4 do
+		local b = button({ Name = "Vote" .. what .. i, Text = "", BackgroundColor3 = PANEL, Position = UDim2.new(0.5, (i - 3) * (cw + cg) + cg / 2, 0, y), Size = UDim2.fromOffset(cw, ch), ZIndex = 41, Parent = result }, function()
+			Net.Action:FireServer("Vote", what, i)
+		end)
+		cards[what][i] = {
+			b = b,
+			name = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 23 else 34, Position = UDim2.fromOffset(16, if compact then 8 else 14), Size = UDim2.new(1, -24, 0, if compact then 26 else 38), ZIndex = 42, Parent = b }),
+			desc = text({ Text = "", TextSize = if compact then 13 else 17, TextColor3 = DIM, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(16, if compact then 36 else 58), Size = UDim2.new(1, -28, 0, if compact then 48 else 84), ZIndex = 42, Parent = b }),
+			votes = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 15 else 21, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, if compact then -5 else -10), Size = UDim2.new(1, -28, 0, if compact then 20 else 28), ZIndex = 42, Parent = b }),
+			bar = make("Frame", { BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(0, 0, 0, 4), ZIndex = 42, Parent = b }),
+		}
+	end
 end
 
 -- loading ------------------------------------------------------------------------------------------------
@@ -661,6 +788,10 @@ local TIPS = {
 	"Flares beat infrared missiles. Radar missiles must be out-turned or outrun; low flying helps.",
 	"Descending slowly straight down puts a helicopter in its own wash. Keep some forward speed.",
 	"Park on your own base with the engine idle to rearm and repair.",
+	"Three eliminations in a row earn a recon sweep, five an airstrike, eight a gunship. Press K to use them.",
+	"Set up your own weapons, attachments and skins in the ARMORY.",
+	"A sentry gun built with the hammer keeps shooting while you do something else.",
+	"Every level pays credits, and the bonus on everything you earn grows with it.",
 	"Trees fall, walls break, and floors come down with whoever is standing on them.",
 }
 local load = make("Frame", { Name = "Loading", BackgroundColor3 = INK, Size = UDim2.fromScale(1, 1), ZIndex = 100, Parent = stage })
@@ -707,6 +838,7 @@ function M.update(dt: number, state: string)
 	end
 	-- deploy screen
 	local deployOn = state == "menu" and phase == "Live" and not wait
+	deployOn = deployOn and not Armory.isOpen()
 	M.deploying = state == "menu"
 	deploy.Visible = deployOn
 	if state == "menu" and (phase == "Live") then
@@ -717,9 +849,7 @@ function M.update(dt: number, state: string)
 				suggested = true
 				pick.id = first(pick.class)
 			end
-			if pick.point ~= "HOME" then
-				pick.point = "HOME"
-			end
+			pick.point = if frontOk() then "FRONT" else "HOME"
 			refresh()
 		else
 			Showroom.show(pick.id)
@@ -731,7 +861,7 @@ function M.update(dt: number, state: string)
 			local s = me:GetAttribute("Side") or "Volk"
 			sideButton.Text = Config.TEAMS[s].name .. " TEAM: LEAVE"
 			creditLink.Text = Wallet.comma(Wallet.credits) .. " CREDITS   SHOP"
-			sideButton.TextColor3 = Config.TEAMS[s].color
+			sideButton.TextColor3 = Config.TEAMS[s].color:Lerp(BONE, 0.4)
 			hostLink.Visible = me:GetAttribute("Admin") == true
 			if pick.point ~= "HOME" and pick.point ~= "AIR" and not zoneOpen(pick.point) then
 				pick.point = "HOME"
@@ -741,7 +871,7 @@ function M.update(dt: number, state: string)
 				pick.point = "HOME"
 			end
 			local z = match:FindFirstChild(pick.point)
-			pointLine.Text = if md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) elseif pick.class == "infantry" then "You start on your base, next to the vehicles" else "It stands ready on your base. You start beside it"
+			pointLine.Text = if pick.point == "FRONT" then "You start near the front. Tap for the base" elseif frontOk() and pick.point == "HOME" then "You start on your base. Tap for the front" elseif md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) elseif pick.class == "infantry" then "You start on your base, next to the vehicles" else "It stands ready on your base. You start beside it"
 			local t = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
 			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER
@@ -774,12 +904,12 @@ function M.update(dt: number, state: string)
 				pay.Text = if on then Wallet.ROBUX .. " " .. cost else "SOON"
 				pay.BackgroundColor3, pay.TextColor3 = if on then Ui.GREEN else LINE, if on then BONE else DIM
 			end
-			map.draw(m.bases, pick.point, nil)
+			map.draw(m.bases, if pick.point == "FRONT" then nil else pick.point, nil)
 			if Controls.device == "gamepad" and not GuiService.SelectedObject then
 				GuiService.SelectedObject = go
 			end
 		end
-	elseif GuiService.SelectedObject then
+	elseif GuiService.SelectedObject and state ~= "lobby" and not Armory.isOpen() and phase ~= "Vote" then
 		GuiService.SelectedObject = nil
 	end
 	if bigFrame.Visible then
@@ -797,39 +927,84 @@ function M.update(dt: number, state: string)
 	end
 	-- end of round
 	local ending = (phase == "End" or phase == "Vote") and state ~= "lobby"
-	noticeOn = state ~= "vehicle" and state ~= "foot"
-	noticeLabel.Visible = noticeOn and now < noticeUntil
+	noticeLabel.Visible = state ~= "vehicle" and state ~= "foot" and now < noticeUntil
 	result.Visible = ending
 	if ending then
-		closeModal()
+		if not M.wasEnding then
+			closeModal()
+			Armory.close()
+			board.Visible = false
+		end
 		local w = match:GetAttribute("Winner")
 		local mine = me:GetAttribute("Side")
-		rTitle.Text = if phase == "Vote" then "Next battle" elseif w == "Draw" or not w then "Stalemate" elseif w == mine then "Victory" else "Defeat"
-		rTitle.TextColor3 = if phase == "Vote" or w == "Draw" or not w then BONE elseif w == mine then AMBER else RED
-		rSub.Text = if phase == "Vote" then "Vote closes in " .. clock(left("EndsAt")) else string.format("RED %d   BLUE %d", match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0)
-		board.Visible = phase == "End"
+		local vote = phase == "Vote"
+		if vote and not M.voting then
+			board.Visible = false
+			if Controls.device == "gamepad" then
+				GuiService.SelectedObject = cards.Mode[1].b
+			end
+		end
+		M.voting = vote
+		result.BackgroundTransparency = if vote then 0.25 else 1
+		if not vote and not Victory.on() then
+			Victory.start()
+		end
+		rTitle.Text = if vote then "NEXT BATTLE" elseif w == "Draw" or not w then "DRAW" elseif w == mine then "VICTORY" else "DEFEAT"
+		rTitle.TextColor3 = if vote or w == "Draw" or not w then BONE elseif w == mine then AMBER else RED
+		local size = if vote then (if compact then 44 else 80) else if compact then 60 else 110
+		rTitle.TextSize = size * 0.64
+		rTitle.Position = UDim2.new(0.5, 0, 0, if vote then (if compact then 2 else 16) else if compact then 14 else 36)
+		rSub.Position = UDim2.new(0.5, 0, 0, if vote then (if compact then 60 else 118) else if compact then 82 else 158)
+		rSub.TextColor3 = BONE
+		local md = mode()
+		rSub.Text = if vote then "Vote for a mode and a map.  " .. clock(left("EndsAt")) else md.name .. "     RED " .. (match:GetAttribute("ScoreVolk") or 0) .. "   BLUE " .. (match:GetAttribute("ScoreSokol") or 0)
 		board.ZIndex = 45
-		for i, c in cards do
-			c.b.Visible = phase == "Vote"
-			local o = match:GetAttribute("Option" .. i)
-			if o then
-				local a = string.split(o, "|")
-				local md, mp = Modes[a[1]], Maps[a[2]]
-				c.map.Text, c.mode.Text, c.desc.Text = mp.name, md.name, md.desc
-				c.votes.Text = tostring(match:GetAttribute("Votes" .. i) or 0)
-				c.mark.Visible = me:GetAttribute("Vote") == i
+		rScores.Visible = not vote
+		local list_ = if vote then {} else Victory.best(if w == "Volk" or w == "Sokol" then w else mine or "Volk")
+		for i, t in tops do
+			local p = list_[i]
+			t.f.Visible = p ~= nil and not board.Visible
+			if p then
+				t.name.Text = p.DisplayName
+				t.note.Text = (p:GetAttribute("Score") or 0) .. " points   " .. (p:GetAttribute("Kills") or 0) .. " eliminations"
+			end
+		end
+		for what, set in cards do
+			set.head.Visible = vote
+			local all = 0
+			for i = 1, 4 do
+				all += match:GetAttribute(what .. "Votes" .. i) or 0
+			end
+			for i = 1, 4 do
+				local c = set[i]
+				local id = match:GetAttribute(what .. "Option" .. i)
+				c.b.Visible = vote and id ~= nil
+				if vote and id then
+					local d = if what == "Mode" then Modes[id] else Maps[id]
+					local n = match:GetAttribute(what .. "Votes" .. i) or 0
+					local on = me:GetAttribute("Vote" .. what) == i
+					local won = match:GetAttribute("Voted" .. what) == id
+					c.name.Text, c.desc.Text = d.name, d.desc or d.sub
+					c.votes.Text = if won then "CHOSEN" else n .. (if n == 1 then " VOTE" else " VOTES") .. (if on then "   YOURS" else "")
+					c.votes.TextColor3 = if won or on then AMBER else BONE
+					c.b.BackgroundColor3 = if won then Ui.GREEN:Lerp(INK, 0.45) elseif on then LINE else PANEL
+					c.bar.Size = UDim2.new(if all > 0 then n / all else 0, 0, 0, 4)
+				end
 			end
 		end
 		M.wasEnding = true
 	elseif M.wasEnding then
-		M.wasEnding = false
+		M.wasEnding, M.voting = false, false
 		board.Visible = false
+		Victory.stop()
 	end
 end
 
 
 make("TextButton", { Text = "", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, mapSize), Size = UDim2.new(1, 0, 0, 36), ZIndex = 4, Parent = side }).Activated:Connect(function()
-	if mode().free and pick.class == "jet" then
+	if frontOk() then
+		pick.point = if pick.point == "FRONT" then "HOME" else "FRONT"
+	elseif mode().free and pick.class == "jet" then
 		pick.point = if pick.point == "AIR" then "HOME" else "AIR"
 	end
 end)
@@ -854,8 +1029,10 @@ input.InputEnded:Connect(function(i)
 	end
 end)
 Controls.on("Menu", function(d)
-	if d then
-		if M.modal then
+	if d and not M.wasEnding then
+		if Armory.isOpen() then
+			Armory.close()
+		elseif M.modal then
 			closeModal()
 		else
 			M.pause()

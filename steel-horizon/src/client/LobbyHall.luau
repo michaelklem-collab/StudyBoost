@@ -1,6 +1,7 @@
 --!nonstrict
--- The briefing hall on screen: free third-person camera, first a card for every game mode, then
--- two team buttons with live head counts, and a top jet for each side on its plinth.
+-- The briefing hall on screen: the main menu (PLAY, ARMORY, STORE, SETTINGS), then a card for
+-- every game mode, then two team buttons with live head counts. Behind it a free third-person
+-- camera, and a top jet for each side on its plinth.
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,14 +12,14 @@ local Defs = require(Shared.Defs.Vehicles)
 local Modes = require(Shared.Defs.Modes)
 local Maps = require(Shared.Defs.Maps)
 local Rig = require(Shared.Physics.Rig)
+local Progress = require(Shared.Defs.Progress)
 local Ui = require(script.Parent.Ui)
-local View = require(script.Parent.View)
-local ViewFx = require(script.Parent.ViewFx)
+local Dummy = require(script.Parent.Dummy)
 local Settings = require(script.Parent.Settings)
 local Menu = require(script.Parent.Menu)
 local Wallet = require(script.Parent.Wallet)
 local Controls = require(script.Parent.Controls)
-local L = {}
+local L = {} :: any
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
 local OTHER = { Volk = "Sokol", Sokol = "Volk" }
@@ -29,6 +30,7 @@ local make, text, button = Ui.make, Ui.text, Ui.button
 local gui, stage = Ui.screen("Lobby", 8)
 gui.Enabled = false
 local bw, bh, gap = if compact then 210 else 300, if compact then 74 else 104, if compact then 12 else 20
+local home = true -- the main menu is showing
 local panel = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 12 else 34), Size = UDim2.fromOffset(bw * 2 + gap, bh + 110), Visible = false, Parent = stage })
 text({ Text = "CHOOSE YOUR TEAM", FontFace = Ui.HEAD, TextSize = if compact then 36 else 58, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, if compact then 32 else 48), Parent = panel })
 local buttons = {}
@@ -52,15 +54,15 @@ button({ Text = "CHANGE MODE", FontFace = Ui.HEAD, TextSize = if compact then 18
 end)
 
 -- step one: the modes
-local LOOK = { Conquest = Color3.fromRGB(226, 142, 36), TeamBattle = Color3.fromRGB(204, 62, 58), CombinedArms = Color3.fromRGB(128, 92, 196), AirSuperiority = Color3.fromRGB(46, 142, 214), TankBattle = Color3.fromRGB(104, 138, 58), CTF = Color3.fromRGB(214, 84, 146), FreeRoam = Color3.fromRGB(38, 158, 138) }
-local cw, ch, cg = if compact then 250 else 268, if compact then 98 else 116, if compact then 10 else 16
+local LOOK = { TeamDeathmatch = Color3.fromRGB(196, 48, 74), Domination = Color3.fromRGB(58, 112, 204), KingOfTheHill = Color3.fromRGB(206, 154, 24), SpawnSiege = Color3.fromRGB(196, 92, 34), Conquest = Color3.fromRGB(226, 142, 36), TeamBattle = Color3.fromRGB(204, 62, 58), CombinedArms = Color3.fromRGB(128, 92, 196), AirSuperiority = Color3.fromRGB(46, 142, 214), TankBattle = Color3.fromRGB(104, 138, 58), CTF = Color3.fromRGB(214, 84, 146), FreeRoam = Color3.fromRGB(38, 158, 138) }
+local cw, ch, cg = if compact then 250 else 268, if compact then 94 else 116, if compact then 8 else 16
 local top = if compact then 38 else 60
-local modes = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 50 else 90), Size = UDim2.fromOffset(cw * 4 + cg * 3, top + ch * 2 + cg + 40), Visible = false, Parent = stage })
+local modes = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 50 else 90), Size = UDim2.fromOffset(cw * 4 + cg * 3, top + ch * 3 + cg * 2 + 40), Visible = false, Parent = stage })
 text({ Text = "CHOOSE A GAME MODE", FontFace = Ui.HEAD, TextSize = if compact then 34 else 58, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, if compact then 32 else 48), Parent = modes })
 local cards = {}
 for i, id in Modes.ORDER do
 	local row, col = (i - 1) // 4, (i - 1) % 4
-	local shift = if row == 1 then (cw + cg) / 2 else 0 -- three in the second row, centred
+	local shift = if row == 2 then (cw + cg) / 2 else 0 -- three in the last row, centred
 	local b = button({ Text = "", BackgroundColor3 = LOOK[id], Position = UDim2.fromOffset(shift + col * (cw + cg), top + row * (ch + cg)), Size = UDim2.fromOffset(cw, ch), Parent = modes }, function()
 		changing = false
 		Net.Action:FireServer("Mode", id)
@@ -69,7 +71,7 @@ for i, id in Modes.ORDER do
 	text({ Text = Modes[id].desc, TextSize = if compact then 14 else 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(10, if compact then 36 else 42), Size = UDim2.new(1, -20, 0, if compact then 36 else 40), Parent = b })
 	cards[id] = { b = b, note = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 14 else 15, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if compact then -4 else -7), Size = UDim2.new(1, 0, 0, if compact then 16 else 18), Parent = b }) }
 end
-local hint = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, top + ch * 2 + cg + 12), Size = UDim2.new(1, 0, 0, 26), Parent = modes })
+local hint = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, top + ch * 3 + cg * 2 + 10), Size = UDim2.new(1, 0, 0, 26), Parent = modes })
 hint.BackgroundColor3, hint.BackgroundTransparency = Ui.PANEL, 0.15
 make("UICorner", { CornerRadius = UDim.new(0, 8), Parent = hint })
 
@@ -77,38 +79,60 @@ local links = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.
 local function link(label, fn, order)
 	return button({ Text = label, TextSize = if compact then 15 else 18, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 34), LayoutOrder = order, Parent = links }, fn)
 end
-local shop = link("SHOP", Menu.shop, 1)
-link("HOW TO PLAY", Menu.manual, 2)
+link("MAIN MENU", function()
+	home = true
+end, 1)
+link("ARMORY", Menu.armory, 2)
 link("SETTINGS", Menu.settings, 3)
+
+-- the main menu
+local main = make("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0, if compact then 26 else 80, 0, 0), Size = UDim2.new(0, if compact then 420 else 640, 1, 0), Parent = stage })
+do
+	local y = if compact then 22 else 90
+	text({ Text = Config.TITLE, FontFace = Ui.HEAD, TextSize = if compact then 66 else 118, TextColor3 = Ui.AMBER, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 200, 0, if compact then 60 else 104), Parent = main })
+	local w = if compact then 300 else 430
+	local items = {
+		{ "PLAY", function()
+			home = false
+		end },
+		{ "ARMORY", Menu.armory },
+		{ "STORE", Menu.shop },
+		{ "SETTINGS", Menu.settings },
+		{ "HOW TO PLAY", Menu.manual },
+	}
+	local at = y + (if compact then 128 else 214)
+	for i, e in items do
+		local h = if i == 1 then (if compact then 72 else 112) else if compact then 46 else 68
+		local b = button({ Name = "Main" .. i, Text = e[1], FontFace = Ui.HEAD, TextSize = if i == 1 then (if compact then 54 else 88) else if compact then 28 else 42, TextColor3 = if i == 1 then Ui.INK else Ui.BONE, BackgroundColor3 = if i == 1 then Ui.AMBER else Ui.PANEL, Position = UDim2.fromOffset(0, at), Size = UDim2.fromOffset(w, h), Parent = main }, e[2])
+		if i == 1 then
+			L.play = b
+		end
+		at += h + (if compact then 9 else 14)
+	end
+	local card = make("Frame", { BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.2, Position = UDim2.fromOffset(0, y + (if compact then 66 else 120)), Size = UDim2.fromOffset(w, if compact then 52 else 78), Parent = main }, { make("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+	L.level = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 17 else 25, Position = UDim2.fromOffset(14, if compact then 6 else 9), Size = UDim2.new(1, -28, 0, if compact then 20 else 28), Parent = card })
+	L.purse = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 15 else 21, TextColor3 = Ui.AMBER, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromOffset(14, if compact then 6 else 9), Size = UDim2.new(1, -28, 0, if compact then 20 else 28), Parent = card })
+	local bar = make("Frame", { BackgroundColor3 = Ui.LINE, Position = UDim2.new(0, 14, 1, if compact then -20 else -29), Size = UDim2.new(1, -28, 0, if compact then 9 else 14), Parent = card })
+	L.xp = make("Frame", { BackgroundColor3 = Ui.AMBER, Size = UDim2.fromScale(0, 1), Parent = bar })
+end
 
 -- display aircraft -------------------------------------------------------------------------------
 local shown = {}
 local function display(id, side, x)
-	local model = Instance.new("Model")
-	for k, v in { Type = id, Team = side, Pilot = 0, Health = 1, MaxHealth = 1 } do
-		model:SetAttribute(k, v)
-	end
-	local core = Instance.new("Part")
-	core.Name = "Core"
-	core.Anchored, core.CanCollide, core.CanQuery, core.CanTouch, core.Transparency = true, false, false, false, 1
-	core.Size = Vector3.one
-	core.CFrame = AT * CFrame.new(x, 1.2 + Rig.get(id, Defs[id]).rideHeight - 0.4, -56) * CFrame.Angles(0, math.pi + (if x < 0 then 0.55 else -0.55), 0)
-	core.Parent = model
-	model.PrimaryPart = core
-	model.Parent = workspace
-	local v = View.new(model)
-	v.own = true
-	v.pose.flags = Net.FLAG.gear -- standing on its wheels
-	table.insert(shown, { view = v, model = model })
+	local d = Dummy(id, side, AT * CFrame.new(x, 1.2 + Rig.get(id, Defs[id]).rideHeight - 0.4, -56) * CFrame.Angles(0, math.pi + (if x < 0 then 0.55 else -0.55), 0))
+	d.view.own = true
+	d.view.pose.flags = Net.FLAG.gear -- standing on its wheels
+	table.insert(shown, d)
 end
 
 local active, body = false, nil
 local acc = 1
-function L.update(dt: number, on: boolean)
+-- away: the armory is open, which has its own screen and camera
+function L.update(dt: number, on: boolean, away: boolean?)
 	if on ~= active then
 		active = on
 		gui.Enabled = on
-		body, changing = nil, false
+		body, changing, home = nil, false, true
 		if not on and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(gui) then
 			GuiService.SelectedObject = nil
 		end
@@ -117,14 +141,17 @@ function L.update(dt: number, on: boolean)
 			display("F-22A", "Sokol", 50)
 		elseif not on then
 			for _, s in shown do
-				ViewFx.stop(s.view)
-				s.view:destroy()
-				s.model:Destroy()
+				s.destroy()
 			end
 			table.clear(shown)
 		end
 	end
 	if not on then
+		return
+	end
+	gui.Enabled = not away
+	if away then
+		body = nil
 		return
 	end
 	-- camera: Roblox's own once the character stands there, a fixed view of the hall before
@@ -146,12 +173,17 @@ function L.update(dt: number, on: boolean)
 	end
 	local picked = me:GetAttribute("ModePick")
 	local first = changing or picked == nil
-	modes.Visible, panel.Visible = first, not first
+	main.Visible, links.Visible = home, not home
+	modes.Visible, panel.Visible = first and not home, not first and not home
 	if Controls.device == "gamepad" then -- the stick moves between the cards, then walks again
 		local at = GuiService.SelectedObject
-		if first and not at then
+		if Menu.modal then
+			at = nil -- the open window looks after itself
+		elseif home and not (at and at:IsDescendantOf(main)) then
+			GuiService.SelectedObject = L.play
+		elseif not home and first and not (at and (at:IsDescendantOf(modes) or at:IsDescendantOf(links))) then
 			GuiService.SelectedObject = cards[Modes.ORDER[1]].b
-		elseif not first and at and at:IsDescendantOf(modes) then
+		elseif not home and not first and at and (at:IsDescendantOf(modes) or at:IsDescendantOf(main)) then
 			GuiService.SelectedObject = nil
 		end
 	end
@@ -174,8 +206,9 @@ function L.update(dt: number, on: boolean)
 		end
 	end
 	for side, b in buttons do
-		local open = n[side] <= n[OTHER[side]]
-		b.note.Text = if open then n[side] .. (if n[side] == 1 then " player" else " players") else n[side] .. " players   FULL, join " .. Config.TEAMS[OTHER[side]].name
+		local full = n[side] >= Config.TEAM_SIZE
+		local open = n[side] <= n[OTHER[side]] and not full
+		b.note.Text = if full then "TEAM FULL" elseif open then n[side] .. (if n[side] == 1 then " player" else " players") else n[side] .. " players   FULL, join " .. Config.TEAMS[OTHER[side]].name
 		b.b.BackgroundColor3 = if open then Config.TEAMS[side].color else Config.TEAMS[side].color:Lerp(Ui.PANEL, 0.72)
 		b.name.TextTransparency = if open then 0 else 0.5
 	end
@@ -188,7 +221,10 @@ function L.update(dt: number, on: boolean)
 	else
 		line.Text = (if here ~= "" then here .. ".  " else "") .. (if compact then "Tap a team or walk through a gate" else "Click a team or walk through a gate")
 	end
-	shop.Text = "SHOP  " .. Wallet.comma(Wallet.credits)
+	local lv, into, need = Progress.at(Wallet.xp)
+	L.level.Text = "LEVEL " .. lv .. (if compact then "" else "   " .. Progress.rank(lv))
+	L.purse.Text = Wallet.comma(Wallet.credits) .. " CREDITS"
+	L.xp.Size = UDim2.fromScale(if lv >= Progress.MAX then 1 else into / need, 1)
 end
 
 return L

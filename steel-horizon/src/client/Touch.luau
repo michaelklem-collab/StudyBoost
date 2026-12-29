@@ -10,6 +10,7 @@ T.last = nil :: any
 T.tool = false -- the soldier holds his hammer
 T.sig = nil :: string?
 local make = Ui.make
+local me = game:GetService("Players").LocalPlayer
 if not Ui.touch then
 	T.update = function(_mode) end
 	return T
@@ -112,12 +113,20 @@ local function hold(field, text, size, x, y, show)
 	end)
 	table.insert(buttons, { b = b, show = show })
 end
-local function tap(action, text, size, x, y, show, class)
+local function tap(action, text, size, x, y, show, class, need)
 	local b = round(stage, size, UDim2.new(1, x, 1, y), text)
 	b.Activated:Connect(function()
 		Controls.emit(action, true)
 	end)
-	table.insert(buttons, { b = b, show = show, class = class })
+	table.insert(buttons, { b = b, show = show, class = class, need = need })
+end
+local function flip(field, text, size, x, y, show) -- on until tapped again
+	local b = round(stage, size, UDim2.new(1, x, 1, y), text)
+	b.Activated:Connect(function()
+		Controls[field] = not Controls[field]
+		b.BackgroundTransparency = if Controls[field] then 0.2 else 0.55
+	end)
+	table.insert(buttons, { b = b, show = show })
 end
 hold("touchFire", "FIRE", 104, -92, -112, ALL)
 hold("touchLaunch", "LAUNCH", 82, -198, -76, AIR)
@@ -130,6 +139,10 @@ tap("Gear", "GEAR", 50, -350, -58, AIR, "jet")
 tap("Camera", "VIEW", 50, -200, -252, AIR + GROUND)
 tap("Reload", "RELOAD", 60, -52, -214, FOOT)
 tap("Weapon4", "HAMMER", 60, -128, -288, FOOT)
+tap("Flares", "MELEE", 60, -290, -236, FOOT + TOOL)
+tap("Lock", "EMOTE", 50, -366, -222, FOOT)
+tap("Streak", "STRIKE", 60, -52, -356, FOOT + AIR + GROUND, nil, "Rewards")
+flip("touchSprint", "RUN", 60, -366, -150, FOOT + TOOL)
 tap("Reload", "TURN", 60, -52, -214, TOOL)
 tap("Lock", "PIECE", 66, -286, -152, TOOL)
 tap("Exit", "REMOVE", 60, -204, -246, TOOL)
@@ -151,7 +164,8 @@ function T.update(mode: string)
 	if not on then
 		return
 	end
-	local sig = tostring(v and v.type) .. bit
+	local ready = (me:GetAttribute("Rewards") or "") ~= ""
+	local sig = tostring(v and v.type) .. bit .. tostring(ready)
 	if sig == T.sig and T.last == v then
 		return
 	end
@@ -159,7 +173,7 @@ function T.update(mode: string)
 	base.Visible = mode ~= "foot"
 	rail.Visible = v ~= nil and v.d.air == true
 	for _, e in buttons do
-		e.b.Visible = bit32.band(e.show, bit) ~= 0 and (e.class == nil or (v and v.d.class == e.class))
+		e.b.Visible = bit32.band(e.show, bit) ~= 0 and (e.class == nil or (v and v.d.class == e.class)) and (e.need == nil or ready)
 	end
 	if T.last ~= v then
 		T.last = v

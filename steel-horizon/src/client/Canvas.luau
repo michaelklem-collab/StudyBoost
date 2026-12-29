@@ -50,6 +50,7 @@ function Canvas:get(kind: string)
 			o.BorderSizePixel = 0
 			o.Size = UDim2.fromOffset(4, 4)
 			o.TextWrapped = false
+			o.ZIndex = 2 -- words always over the panels, whichever was made first
 			o.Parent = self.parent
 			e = { obj = o, p = {} }
 			o.TextStrokeColor3 = Color3.new() -- far cheaper than a UIStroke per label

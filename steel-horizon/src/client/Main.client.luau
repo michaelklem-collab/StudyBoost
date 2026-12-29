@@ -10,7 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
-local Schemes = require(Shared.Models.Schemes)
+local Gear = require(Shared.Defs.Gear)
 local match = ReplicatedStorage:WaitForChild("Match")
 local C = script.Parent
 local Menu = require(C:WaitForChild("Menu"))
@@ -33,11 +33,18 @@ local LobbyHall = require(C.LobbyHall)
 local Factory = require(C.Factory)
 local TacMap = require(C.TacMap)
 local Touch = require(C.Touch)
+local Armory = require(C.Armory)
+local Victory = require(C.Victory)
+local Strikes = require(C.Strikes)
+local Builds = require(C.Builds)
+local Music = require(C.Music)
 local me = Players.LocalPlayer
 
 for _, t in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
 	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, t, false)
 end
+
+View.onStrip = ViewFx.stop
 
 -- vehicles in and out of the world ----------------------------------------------------------
 local byModel = {}
@@ -85,6 +92,9 @@ local function theatre()
 		View.sea = Scenery.world.sea
 		Showroom.load(Scenery.world)
 		TacMap.load(Scenery.world)
+		Strikes.clear()
+		Victory.stop()
+		Victory.spawns = Showroom.spawns()
 	end
 end
 theatre()
@@ -141,7 +151,7 @@ function on.Destroyed(id, pos, class, how)
 	end
 end
 local function paint(v): Color3
-	local s = Schemes[v.type]
+	local s = Factory.scheme(v.type, v.coat)
 	local c = s and s.base
 	return if c then Color3.fromRGB(c[1], c[2], c[3]) else Color3.fromRGB(96, 100, 96)
 end
@@ -194,9 +204,16 @@ function on.Flares(id)
 		Audio.at("rifle", v.pos, 0.6, 0.6, 700)
 	end
 end
-function on.Built(pos, id)
-	Fx.burst("concrete", Fx.facing(pos), 1, 1.6)
-	Audio.at("cannon125", pos, 0.22, if id == "" then 1.5 else 2.1, 220)
+on.Built = Builds.built
+on.Swing, on.Reward, on.Level = Soldier.swing, Hud.reward, Hud.level
+on.Strike, on.GunshipDown = Strikes.call, Strikes.down
+function on.Gear(key)
+	Menu.notice(Gear.ITEMS[key].name .. " is yours!")
+	Audio.ui("rwr_lock", 0.5, 1.2)
+end
+function on.Upgraded()
+	Menu.notice("Upgrade fitted.")
+	Audio.ui("cannon125", 0.3, 2.2)
 end
 function on.Clang(pos, metal)
 	Fx.burst(if metal then "metal" else "concrete", Fx.facing(pos), 1, 1)
@@ -226,8 +243,37 @@ function on.Toast(s)
 	Hud.toast(s)
 	Menu.notice(s)
 end
+-- settings and buttons come with the profile, and go back to it when they are changed
+local loadedPrefs, sentPrefs, prefsAt = false, "", nil :: number?
+local function prefs(): ({ [string]: any }, string)
+	local all, flat = Settings.prefs(), {}
+	for k, v in Controls.prefs() do
+		all[k] = v
+	end
+	if Settings.get("auto") then
+		all["set.quality"] = nil -- the governor's choice, not the player's
+	end
+	for k, v in all do
+		table.insert(flat, k .. "=" .. tostring(v))
+	end
+	table.sort(flat)
+	return all, table.concat(flat, ";")
+end
+local function changed()
+	if loadedPrefs then
+		prefsAt = os.clock() + 1.5
+	end
+end
+Settings.onChange(changed)
+Menu.changed = changed
 function on.Profile(p)
 	Wallet.set(p)
+	if p.ready and not loadedPrefs then
+		Settings.load(p.prefs or {})
+		Controls.load(p.prefs or {})
+		loadedPrefs = true
+		_, sentPrefs = prefs()
+	end
 end
 on.Unlocked = Menu.unlocked
 on.Recoil = Pilot.recoil
@@ -245,9 +291,14 @@ end
 function shots.Shots(list)
 	for _, s in list do
 		if s[5] ~= me.UserId then
-			local w = Fx.weapon(s[1])
+			local quiet = s[1] < 0 -- a suppressor: no flash, and only heard close by
+			local w = Fx.weapon(math.abs(s[1]))
 			local v = View.byId(s[2])
 			Fx.tracer(w, s[3], s[4], if v then { v.model } else {})
+			if quiet then
+				Audio.at("click", s[3], 0.5, 0.8, 110)
+				continue
+			end
 			Fx.fire(w, s[3], s[4].Unit)
 			if not v or os.clock() - (v.shotAt or 0) > 0.09 or w.rpm < 200 then
 				if v then
@@ -294,6 +345,7 @@ end)
 
 local lostAt, lostPos, lostYaw = -100, nil, 0
 local wasSeat, slowAt, wasLobby = nil, 0, false
+local endTune = false
 local function frame(dt: number)
 	if match:GetAttribute("Phase") == "Live" and Factory.pending() == 0 then
 		Settings.sample(dt)
@@ -320,8 +372,15 @@ local function frame(dt: number)
 		Pilot.stop()
 	end
 	local mode
-	if me:GetAttribute("Lobby") then
+	local phase = match:GetAttribute("Phase")
+	if Armory.isOpen() then
+		mode = "armory"
+		Showroom.hide()
+	elseif me:GetAttribute("Lobby") then
 		mode = "lobby"
+		Showroom.hide()
+	elseif (phase == "End" or phase == "Vote") and Victory.on() then
+		mode = "victory"
 		Showroom.hide()
 	elseif Pilot.view then
 		mode = "vehicle"
@@ -333,7 +392,7 @@ local function frame(dt: number)
 	else
 		mode = "limbo"
 	end
-	local live = match:GetAttribute("Phase") == "Live"
+	local live = phase == "Live"
 	Controls.enabled = live and Menu.modal == nil and (mode == "vehicle" or mode == "foot")
 	Controls.poll(dt)
 	if mode ~= "lobby" then -- there Roblox's own camera steers the mouse
@@ -341,9 +400,10 @@ local function frame(dt: number)
 	end
 	UserInputService.MouseIconEnabled = not Controls.enabled
 
-	LobbyHall.update(dt, mode == "lobby")
-	Sky.inside = mode == "lobby"
-	if mode == "lobby" then
+	local inLobby = me:GetAttribute("Lobby") == true
+	LobbyHall.update(dt, inLobby, mode == "armory")
+	Sky.inside = mode == "lobby" or mode == "armory"
+	if inLobby then
 		Audio.inside, wasLobby = 1, true
 		lostAt, lostPos = -100, nil
 		Soldier.stop()
@@ -352,7 +412,12 @@ local function frame(dt: number)
 	end
 	local cam = workspace.CurrentCamera.CFrame.Position
 	View.updateAll(dt, cam)
-	if mode == "vehicle" then
+	if mode == "armory" then
+		Armory.render(dt)
+	elseif mode == "victory" then
+		Soldier.stop()
+		Victory.render(dt)
+	elseif mode == "vehicle" then
 		Pilot.render(dt)
 	elseif mode == "foot" then
 		lostPos = me.Character.PrimaryPart.Position
@@ -376,13 +441,43 @@ local function frame(dt: number)
 	end
 	local at = workspace.CurrentCamera.CFrame.Position
 	Soldier.update(dt)
+	Strikes.update()
+	Builds.update(dt)
 	Fx.update(dt)
 	Scenery.update(dt, at)
 	Sky.update(dt)
 	Audio.update(dt)
 	Cockpit.update(dt)
 	Hud.update(dt, if live and (mode == "vehicle" or mode == "foot") then mode else "none")
-	Menu.update(dt, mode)
+	Menu.update(dt, if inLobby then "lobby" else mode)
+	-- the music follows the battle: calm in the menus, fast for the last ninety seconds
+	local ends = (match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow()
+	if inLobby or mode == "armory" or phase == "Vote" or (live and mode == "menu") then
+		Music.play("menu")
+	elseif phase == "End" then
+		if not endTune then
+			endTune = true
+			Music.play(if match:GetAttribute("Winner") == me:GetAttribute("Side") then "victory" else "defeat")
+		end
+	elseif live and match:GetAttribute("Mode") ~= "FreeRoam" and ends < 90 then
+		Music.play("final")
+	elseif live then
+		Music.play("battle")
+	else
+		Music.play(nil)
+	end
+	if phase ~= "End" then
+		endTune = false
+	end
+	Music.update()
+	if prefsAt and os.clock() > prefsAt then
+		prefsAt = nil
+		local all, flat = prefs()
+		if flat ~= sentPrefs then
+			sentPrefs = flat
+			Net.Action:FireServer("Prefs", all)
+		end
+	end
 	Touch.update(if mode == "vehicle" or mode == "foot" or mode == "lobby" then mode else "none")
 	if os.clock() - slowAt > 1 then
 		slowAt = os.clock()

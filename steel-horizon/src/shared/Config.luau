@@ -41,6 +41,7 @@ local Config = {
 		jet_core = 0, jet_whine = 0, afterburner = 0, flyby = 0, rotor = 0, turbine = 0, diesel = 0, tracks = 0,
 		cannon30 = 0, cannon125 = 0, missile = 0, explosion = 0, explosion_far = 0, wind = 0, rain = 0, birds = 0,
 		radio_static = 0, rwr_search = 0, rwr_lock = 0, stall = 0, rifle = 0, glass = 0, sonic_boom = 0, thunder = 0,
+		music_menu = 0, music_battle = 0, music_final = 0, music_victory = 0, music_defeat = 0,
 	} :: { [string]: number },
 }
 return Config

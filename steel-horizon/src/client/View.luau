@@ -108,9 +108,49 @@ function V.new(model)
 		v.comp[i] = 0.4
 	end
 	v.key = v.id
-	v.template = Factory.vehicle(id, v.team, 10, function(t)
-		if not v.dead_ then
-			v:assemble(t)
+	-- the paint can change: whoever takes a machine from the base brings his own
+	local worn -- the template on show; v.template is the one wanted
+	function v.letGo()
+		if worn then
+			worn.skinned[v] = nil
+			Factory.release(worn)
+			worn = nil
+		end
+	end
+	local function coat()
+		v.coat = model:GetAttribute("Paint")
+		if v.template and v.template ~= worn then
+			Factory.release(v.template) -- never got as far as being shown
+		end
+		local wanted
+		wanted = Factory.vehicle(id, v.team, 10, function(t)
+			task.defer(function()
+				if v.dead_ or v.dead or v.template ~= t or worn == t then
+					return
+				end
+				if v.holder then
+					v:strip()
+				end
+				v.letGo()
+				worn = t
+				v:assemble(t)
+			end)
+		end, v.coat)
+		v.template = wanted
+		if v.own then
+			Factory.sharpen(wanted)
+		end
+	end
+	function v.done()
+		if v.template ~= worn then
+			Factory.release(v.template)
+		end
+		v.letGo()
+	end
+	coat()
+	model:GetAttributeChangedSignal("Paint"):Connect(function()
+		if not v.dead_ and not v.dead and v.ready and model:GetAttribute("Paint") ~= v.coat then
+			coat()
 		end
 	end)
 	V.list[v] = true
@@ -165,14 +205,24 @@ function V:assemble(t)
 	self.lastNear = nil
 end
 
+-- take the drawn parts away, before others take their place
+V.onStrip = nil :: any -- ViewFx.stop
+function V:strip()
+	if V.onStrip then
+		V.onStrip(self)
+	end
+	self.holder:Destroy()
+	self.holder, self.items, self.ready = nil, nil, false
+	self.hidden = {}
+end
+
 function V:destroy()
 	if self.dead_ then
 		return
 	end
 	self.dead_ = true
 	V.list[self] = nil
-	self.template.skinned[self] = nil
-	Factory.release(self.template)
+	self.done()
 	if self.holder then
 		self.holder:Destroy()
 	end

@@ -3,10 +3,15 @@
 -- Heads-up displays. Aircraft get a collimated HUD drawn in world directions; armour gets
 -- a gunner's reticle; everyone shares compass, scope, score, feed and warnings.
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local WDefs = require(Shared.Defs.Weapons)
+local Modes = require(Shared.Defs.Modes)
+local Gear = require(Shared.Defs.Gear)
+local Streaks = require(Shared.Defs.Streaks)
+local Progress = require(Shared.Defs.Progress)
 local Canvas = require(script.Parent.Canvas)
 local Pilot = require(script.Parent.Pilot)
 local View = require(script.Parent.View)
@@ -169,6 +174,21 @@ local RADIO = {
 	flag_returned = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our standard is home." else "They recovered their standard." end,
 	flag_captured = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Standard captured. Good work." else "They captured our standard." end,
 }
+RADIO.hill_moved = function(_, name)
+	return "COMMAND", "The hill has moved. Get to " .. name .. "."
+end
+RADIO.core_attack = function(side, i)
+	return "COMMAND", if side == me:GetAttribute("Side") then "Our generator " .. i .. " is under attack. Defend it." else "Their generator " .. i .. " is taking damage. Keep going."
+end
+RADIO.core_lost = function(side, i)
+	return "COMMAND", if side == me:GetAttribute("Side") then "We have lost generator " .. i .. "." else "Generator " .. i .. " destroyed. Good work."
+end
+function H.say(who: string, what: string)
+	subtitle, subT = { who, what }, os.clock()
+	if Settings.get("radio") then
+		Audio.ui("radio_static", 0.45, 1)
+	end
+end
 function H.radio(key: string, ...)
 	local f = RADIO[key]
 	if f then
@@ -178,6 +198,22 @@ function H.radio(key: string, ...)
 			Audio.ui("radio_static", 0.45, 1)
 		end
 	end
+end
+
+-- what the strikes have marked on the ground: {pos, name, side, till}
+H.strikes = {}
+local level = nil :: any
+function H.level(n: number, pay: number, tier: number?, new)
+	level = { n = n, pay = pay, tier = tier, new = new or {}, t = os.clock() }
+	Audio.ui("rwr_lock", 0.6, 0.8)
+	task.delay(0.16, Audio.ui, "rwr_lock", 0.6, 1.0)
+	task.delay(0.32, Audio.ui, "rwr_lock", 0.7, 1.35)
+end
+function H.reward(id: string)
+	local d = Streaks.BY[id]
+	H.banner = { d.name:upper() .. " READY", (if Settings.touch then "Tap STRIKE" else "Press [" .. Controls.LABEL.Streak .. "]") .. ".  " .. d.text, os.clock() }
+	Audio.ui("rwr_search", 0.7, 0.9)
+	task.delay(0.14, Audio.ui, "rwr_search", 0.7, 1.4)
 end
 
 -- shared pieces ---------------------------------------------------------------------------
@@ -235,6 +271,25 @@ local function score(W: number)
 			G:rect(x - 13, 91, 26 * abs(p), 3, if p > 0 then VOLK else SOKOL)
 		end
 	end
+	local def = Modes[mode]
+	if def and def.hill then
+		local wait = (match:GetAttribute("HillUntil") or 0) - workspace:GetServerTimeNow()
+		G:text(cx + 24, 72, "MOVES IN " .. clock(wait), 12, if wait < 10 then AMBER else BONE, 0, Canvas.BOLD)
+	end
+	local cores = match:FindFirstChild("Cores")
+	for _, c in if cores then cores:GetChildren() else {} do -- the generators: three bars a side
+		local left = c:GetAttribute("Side") == "Volk"
+		local x = cx + (if left then -170 + (c:GetAttribute("Index") - 1) * 41 else 50 + (c:GetAttribute("Index") - 1) * 41)
+		local h = c:GetAttribute("Health") or 0
+		G:rect(x, 60, 38, 7, INK, 0.2)
+		G:rect(x, 60, 38 * h, 7, if left then VOLK else SOKOL)
+	end
+	-- what this is about, for the first quarter of a minute
+	local since = workspace:GetServerTimeNow() - ((match:GetAttribute("EndsAt") or 0) - (def and def.time or Config.ROUND_TIME))
+	if def and def.goal and not free and since < 16 then
+		G:text(cx, 142, string.upper(def.name), 20, AMBER, 0.5, Canvas.HEAD, clamp(since - 15, 0, 1))
+		G:text(cx, 164, def.goal, 15, BONE, 0.5, Canvas.BOLD, clamp(since - 15, 0, 1))
+	end
 	for i, side in { "Volk", "Sokol" } do
 		local st = match:GetAttribute("Flag" .. side)
 		if st then
@@ -266,6 +321,44 @@ local function objectives(W, HH, from: Vector3)
 			G:text(x, y, z.Name, 11, c, 0.5, Canvas.BOLD, a)
 			if not off then
 				G:text(x, y + 18, string.format("%.1f km", dist / 1000), 11, c, 0.5, Canvas.MONO, a + 0.1)
+			end
+		end
+	end
+	local cores = match:FindFirstChild("Cores")
+	for _, c in if cores then cores:GetChildren() else {} do
+		local h = c:GetAttribute("Health") or 0
+		if h > 0 then
+			local pos = c:GetAttribute("Position") + Vector3.new(0, 14, 0)
+			local p, front = proj(pos)
+			local x, y, off = edge(p, front, W, HH, 46)
+			local own = c:GetAttribute("Side") == me:GetAttribute("Side")
+			local col = relation(c:GetAttribute("Side"))
+			G:bracket(x, y, 11, 2, col, if off then 0.5 else 0.1)
+			G:text(x, y, tostring(c:GetAttribute("Index")), 12, col, 0.5, Canvas.BOLD, if off then 0.5 else 0.1)
+			if not off then
+				G:rect(x - 16, y + 15, 32, 4, INK, 0.3)
+				G:rect(x - 16, y + 15, 32 * h, 4, col)
+				G:text(x, y + 27, (if own then "DEFEND  " else "DESTROY  ") .. string.format("%d m", (pos - from).Magnitude / 3), 11, col, 0.5, Canvas.BOLD, 0.15)
+			end
+		end
+	end
+	for i = #H.strikes, 1, -1 do -- fire missions: keep away from red circles
+		local q = H.strikes[i]
+		if os.clock() > q.till then
+			table.remove(H.strikes, i)
+		else
+			local p, front = proj(q.pos + Vector3.new(0, 6, 0))
+			local x, y, off = edge(p, front, W, HH, 60)
+			local col = relation(q.side)
+			local near = (q.pos - from).Magnitude < 150
+			G:ring(x, y, 15 + sin(os.clock() * 6) * 3, 2.5, col, if off then 0.4 else 0)
+			G:line(x - 8, y - 8, x + 8, y + 8, 2, col, if off then 0.4 else 0)
+			G:line(x - 8, y + 8, x + 8, y - 8, 2, col, if off then 0.4 else 0)
+			if not off then
+				G:text(x, y + 30, q.name, 12, col, 0.5, Canvas.BOLD)
+			end
+			if near and os.clock() % 0.5 < 0.32 then
+				G:text(W / 2, HH * 0.3, string.upper(q.name) .. ": GET CLEAR", 22, RED, 0.5, Canvas.HEAD)
 			end
 		end
 	end
@@ -327,10 +420,52 @@ local function contacts(W, HH, own, from: Vector3, air: boolean)
 	end
 end
 
+-- a recon sweep shows every enemy, through walls
+local spotted, spotAt = {}, 0
+local function recon(W, HH, from: Vector3)
+	local side = me:GetAttribute("Side")
+	local left = (match:GetAttribute("Recon" .. tostring(side)) or 0) - workspace:GetServerTimeNow()
+	if left <= 0 then
+		table.clear(spotted)
+		return
+	end
+	if os.clock() > spotAt then
+		spotAt = os.clock() + 0.2
+		table.clear(spotted)
+		for _, p in Players:GetPlayers() do
+			local at = p.Character and p.Character.PrimaryPart
+			if at and p:GetAttribute("Side") and p:GetAttribute("Side") ~= side and p:GetAttribute("Alive") and not p:GetAttribute("Vehicle") then
+				table.insert(spotted, at)
+			end
+		end
+		for _, m in CollectionService:GetTagged("SoldierBot") do
+			if m:GetAttribute("Side") ~= side and m.PrimaryPart then
+				table.insert(spotted, m.PrimaryPart)
+			end
+		end
+		for v in View.list do
+			if v.id ~= 0 and v.team ~= side and not v.dead and (v.model:GetAttribute("Pilot") or 0) ~= 0 and v.root then
+				table.insert(spotted, v.root)
+			end
+		end
+	end
+	for _, part in spotted do
+		local d = (part.Position - from).Magnitude
+		if part.Parent and d < 2600 then
+			local p, front = proj(part.Position + Vector3.new(0, 4, 0))
+			if front and p.X > 0 and p.X < W and p.Y > 0 and p.Y < HH then
+				G:diamond(p.X, p.Y, clamp(900 / max(d, 1), 5, 12), 2, RED, 0.1)
+			end
+		end
+	end
+	G:text(W / 2, 196, "RECON  " .. math.ceil(left), 13, GREEN, 0.5, Canvas.BOLD)
+end
+
 -- on foot: what stands on the base with an empty driver's seat, and how far it is
 local CALLED = { jet = "JET", heli = "HELICOPTER", tank = "TANK", ifv = "FIGHTING VEHICLE", apc = "TRANSPORT", car = "JEEP", boat = "BOAT" }
 local function rides(W, HH, from: Vector3)
 	local side = me:GetAttribute("Side")
+	local named = {} -- where names already stand: seen from afar the base is a crowd
 	for v in View.list do
 		if v.id == 0 or v.team ~= side or v.dead or v.down or (v.model:GetAttribute("Pilot") or 0) ~= 0 then
 			continue
@@ -348,6 +483,14 @@ local function rides(W, HH, from: Vector3)
 			local a = clamp(dist / 5000, 0, 0.3)
 			G:line(p.X - 9, p.Y - 7, p.X, p.Y + 4, 4, c, a)
 			G:line(p.X + 9, p.Y - 7, p.X, p.Y + 4, 4, c, a)
+			local free = true
+			for _, q in named do
+				free = free and (abs(q.X - p.X) > 120 or abs(q.Y - p.Y) > 40)
+			end
+			if not free then
+				continue
+			end
+			table.insert(named, p)
 			G:text(p.X, p.Y - 20, CALLED[v.d.class] or v.d.name, 16, text, 0.5, Canvas.BOLD, a)
 			G:text(p.X, p.Y - 37, if not mine then "LOCKED" elseif dist < 260 or waits then v.d.name else string.format("%d m", dist / 3), 13, text, 0.5, Canvas.BOLD, a + 0.1)
 		end
@@ -412,6 +555,21 @@ local function scope(x: number, y: number, r: number, own, heading: number, rang
 					G:rect(px - 2.5, py - 2.5, 5, 5, c)
 				end
 			end
+		end
+	end
+	for _, part in spotted do
+		if part.Parent then
+			local px, py, dd = plot(part.Position)
+			if dd <= 1 then
+				G:dot(px, py, 2.5, RED)
+			end
+		end
+	end
+	local cores = match:FindFirstChild("Cores")
+	for _, c in if cores then cores:GetChildren() else {} do
+		if (c:GetAttribute("Health") or 0) > 0 then
+			local px, py = plot(c:GetAttribute("Position"))
+			G:text(px, py, tostring(c:GetAttribute("Index")), 11, relation(c:GetAttribute("Side")), 0.5, Canvas.BOLD)
 		end
 	end
 	for _, m in Fx.missiles do
@@ -1034,6 +1192,42 @@ local function ground(W, HH, h)
 	warnings(cx, cy - 190, list)
 end
 
+-- eliminations in a row, the rewards on the way, and the experience bar
+local SHORT = { Recon = "RECON", Airstrike = "AIRSTRIKE", Gunship = "GUNSHIP", Barrage = "BARRAGE" }
+local function meter(W, HH)
+	local n = me:GetAttribute("Streak") or 0
+	local has = {}
+	for _, id in string.split(me:GetAttribute("Rewards") or "", ",") do
+		has[id] = true
+	end
+	local x, y = 30, HH - 252
+	local w, hgt = 72, 24
+	if Settings.touch then
+		x, y, w, hgt = 164, 96, 62, 20
+	end
+	G:text(x, y - 13, "STREAK " .. n, 14, if n > 0 then AMBER else DIM, 0, Canvas.BOLD)
+	for i, d in Streaks.LIST do
+		local bx = x + (i - 1) * (w + 4)
+		local cool = (me:GetAttribute("Cool" .. d.id) or 0) - workspace:GetServerTimeNow()
+		G:rect(bx, y, w, hgt, INK, 0.35)
+		if has[d.id] then
+			G:rect(bx, y, w, hgt, if cool > 0 then DIM else AMBER, if cool > 0 then 0.5 else 0.05)
+		else
+			G:rect(bx, y + hgt - 4, w * clamp(n / d.at, 0, 1), 4, AMBER, 0.2)
+		end
+		G:text(bx + w / 2, y + hgt / 2 - (if has[d.id] then 0 else 1), if cool > 0 then SHORT[d.id] .. " " .. math.ceil(cool) else SHORT[d.id], 10, if has[d.id] and cool <= 0 then INK else BONE, 0.5, Canvas.BOLD, if has[d.id] then 0 else 0.25)
+	end
+	-- level
+	local l, into, need = Progress.at(Wallet.xp or 0)
+	local lx, ly, lw = 30, HH - 14, 164
+	if Settings.touch then
+		lx, ly, lw = W / 2 - 90, HH - 10, 180
+	end
+	G:text(lx, ly, "LV " .. l, 13, AMBER, 0, Canvas.BOLD)
+	G:rect(lx + 44, ly - 3, lw - 44, 6, INK, 0.35)
+	G:rect(lx + 44, ly - 3, (lw - 44) * (if need > 0 then clamp(into / need, 0, 1) else 1), 6, AMBER)
+end
+
 local function infantry(W, HH, s)
 	local cx, cy = W / 2, HH / 2
 	if s.chute then
@@ -1096,14 +1290,15 @@ local function infantry(W, HH, s)
 	end
 	if not Settings.touch then -- the rest of the kit
 		G:text(x, y - 62, "4  Hammer", 13, if s.slot == 4 then AMBER else DIM, 1, if s.slot == 4 then Canvas.BOLD else nil)
-		for i, id in s.arms do
+		for i in s.arms do
 			local on = i == s.slot
-			G:text(x, y - 82 - (#s.arms - i) * 20, i .. "  " .. WDefs[id].name, 13, if on then AMBER else DIM, 1, if on then Canvas.BOLD else nil)
+			G:text(x, y - 82 - (#s.arms - i) * 20, i .. "  " .. s.w[i].name, 13, if on then AMBER else DIM, 1, if on then Canvas.BOLD else nil)
 		end
 	end
 	local gx = if Settings.touch then x - 130 else x - 158
-	G:text(gx, y - 8, (if Settings.touch then "" else "G  ") .. "FRAG " .. s.frags, 14, if s.frags > 0 then BONE else DIM, 1)
-	G:text(gx, y + 10, (if Settings.touch then "" else "H  ") .. "SMOKE " .. s.smokes, 14, if s.smokes > 0 then BONE else DIM, 1)
+	local boom = if s.charges > 0 then "SET OFF " .. s.charges else (if s.boom == "Satchel" then "SATCHEL " elseif s.boom == "Impact" then "IMPACT " else "FRAG ") .. s.frags
+	G:text(gx, y - 8, (if Settings.touch then "" else Controls.LABEL.Enter .. "  ") .. boom, 14, if s.charges > 0 then AMBER elseif s.frags > 0 then BONE else DIM, 1)
+	G:text(gx, y + 10, (if Settings.touch then "" else Controls.LABEL.Flaps .. "  ") .. "SMOKE " .. s.smokes, 14, if s.smokes > 0 then BONE else DIM, 1)
 	if s.weapon.kind == "missile" and s.zoom then
 		if s.target then
 			local v, front = proj(s.target.pos)
@@ -1120,8 +1315,41 @@ local function infantry(W, HH, s)
 	if s.reloading then
 		G:text(cx, cy + 46, "RELOADING", 13, AMBER, 0.5, Canvas.BOLD)
 	end
-	G:rect(cx - 90, HH - 40, 180, 5, INK, 0.45)
-	G:rect(cx - 90, HH - 40, 180 * clamp(s.health / 100, 0, 1), 5, if s.health < 35 then RED else BONE)
+	local hp = clamp(s.health / 100, 0, 1)
+	local hy = HH - (if Settings.touch then 44 else 48)
+	G:rect(cx - 113, hy - 3, 226, 20, INK, 0.25)
+	G:rect(cx - 110, hy, 220 * hp, 14, if hp < 0.35 then RED elseif s.shield > 0 then rgb(120, 220, 255) else GREEN)
+	G:text(cx, hy + 7, tostring(math.ceil(s.health)), 13, if hp > 0.55 then INK else BONE, 0.5, Canvas.BOLD)
+	if s.shield > 0 then
+		G:text(cx, hy - 14, string.format("PROTECTED  %.0f", math.ceil(s.shield)), 13, rgb(120, 220, 255), 0.5, Canvas.BOLD)
+	end
+	if s.strike then -- choosing the place
+		local d = s.strike
+		G:rect(cx - 190, cy + 104, 380, 50, INK, 0.3)
+		G:text(cx, cy + 119, string.upper(d.name), 19, AMBER, 0.5, Canvas.HEAD)
+		G:text(cx, cy + 140, (if Settings.touch then "FIRE to call" else "FIRE to call    AIM to cancel    [" .. Controls.LABEL.Streak .. "] next"), 13, BONE, 0.5, Canvas.BOLD)
+		if d.aimed then
+			local p, front
+			if s.mark then
+				p, front = proj(s.mark)
+			end
+			if front then
+				G:ring(p.X, p.Y, 26 + sin(os.clock() * 8) * 4, 3, RED)
+				G:text(p.X, p.Y + 44, string.format("%d m", (s.mark - workspace.CurrentCamera.CFrame.Position).Magnitude / 3), 13, RED, 0.5, Canvas.BOLD)
+			else
+				G:text(cx, cy + 40, "TOO FAR AWAY", 14, RED, 0.5, Canvas.BOLD)
+			end
+		end
+	end
+	if s.emotes then
+		local n = #s.emotes.list
+		for i, id in s.emotes.list do
+			local bx = cx + (i - (n + 1) / 2) * 150
+			local on = i == s.emotes.index
+			G:rect(bx - 71, HH * 0.7, 142, 30, if on then AMBER else INK, if on then 0.05 else 0.35)
+			G:text(bx, HH * 0.7 + 15, i .. "  " .. Gear.ITEMS["emote:" .. id].name, 13, if on then INK else BONE, 0.5, Canvas.BOLD)
+		end
+	end
 	if s.prompt then
 		local wide = #s.prompt * 5.4 + 20
 		G:rect(cx - wide, cy + 72, wide * 2, 32, INK, 0.3)
@@ -1130,6 +1358,43 @@ local function infantry(W, HH, s)
 	local cam = workspace.CurrentCamera.CFrame
 	compass(W, 112, heading(cam.LookVector), BONE)
 	scope(112, HH - 118, 82, cam.Position, heading(cam.LookVector), 1000, BONE)
+end
+
+-- the big moments: a reward for a streak, a new level
+local function moments(W, HH)
+	local b = H.banner
+	local now = os.clock()
+	if b and now - b[3] < 4.5 then
+		local t = now - b[3]
+		local a = clamp(t - 3.8, 0, 0.7) / 0.7
+		local grow = 1 + 0.6 * max(0, 1 - t * 5)
+		G:text(W / 2, HH * 0.33, b[1], 30 * grow, AMBER, 0.5, Canvas.HEAD, a)
+		G:text(W / 2, HH * 0.33 + 28, b[2], 14, BONE, 0.5, Canvas.BOLD, a)
+	end
+	if level and now - level.t < 5 then
+		local t = now - level.t
+		local a = clamp((t - 4.2) / 0.8, 0, 1)
+		local open = 1 - (1 - clamp(t / 0.35, 0, 1)) ^ 3
+		local y = HH * 0.2
+		G:rect(W / 2 - 240 * open, y - 34, 480 * open, 92, INK, 0.25 + a * 0.75)
+		G:rect(W / 2 - 240 * open, y - 34, 480 * open, 4, AMBER, a)
+		G:rect(W / 2 - 240 * open, y + 54, 480 * open, 4, AMBER, a)
+		G:ring(W / 2, y + 10, 30 + t * 70, 3, AMBER, clamp(t / 1.4, 0, 1))
+		if t > 0.2 then
+			local k = 1 + max(0, 0.55 - t) * 2
+			G:text(W / 2, y - 8, "LEVEL " .. level.n, 40 * k, AMBER, 0.5, Canvas.HEAD, a)
+			local names = {}
+			for _, key in level.new do
+				if Gear.ITEMS[key] then
+					table.insert(names, Gear.ITEMS[key].name)
+				end
+			end
+			G:text(W / 2, y + 22, Progress.rank(level.n) .. "    +" .. level.pay .. " credits" .. (if level.tier then "    free vehicle unlock" else ""), 14, BONE, 0.5, Canvas.BOLD, a)
+			if #names > 0 then
+				G:text(W / 2, y + 41, "NEW: " .. table.concat(names, ", ", 1, min(#names, 3)), 13, GREEN, 0.5, Canvas.BOLD, a)
+			end
+		end
+	end
 end
 
 local function overlay(W, HH)
@@ -1203,8 +1468,8 @@ local function overlay(W, HH)
 			local t = math.pi / 4 + a * math.pi / 2
 			G:line(cx + cos(t) * r0, cy + sin(t) * r0, cx + cos(t) * r1, cy + sin(t) * r1, if hitKill then 3 else 2, c, k * k)
 		end
-		if hitKind == "ricochet" then
-			G:text(cx, cy + 40, "RICOCHET", 12, DIM, 0.5, Canvas.BOLD, k * k)
+		if hitKind == "ricochet" or hitKind == "shield" then
+			G:text(cx, cy + 40, if hitKind == "shield" then "SPAWN PROTECTION" else "RICOCHET", 12, DIM, 0.5, Canvas.BOLD, k * k)
 		end
 	end
 	if hurtFrom and hurtT > 0.02 then
@@ -1273,7 +1538,12 @@ function H.update(dt: number, mode: string)
 			rides(W, HH, cam)
 			infantry(W, HH, H.soldier)
 		end
+		recon(W, HH, cam)
+		if match:GetAttribute("Phase") == "Live" then
+			meter(W, HH)
+		end
 		overlay(W, HH)
+		moments(W, HH)
 	end
 	G:finish()
 end

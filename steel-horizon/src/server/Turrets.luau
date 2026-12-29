@@ -35,6 +35,8 @@ function T.add(e)
 	table.insert(T.list, t)
 	e.turret = t
 	e.b.model:SetAttribute("Turret", t.kind)
+	e.b.model:SetAttribute("Home", t.yaw) -- how the head stood when it was built
+	e.b.model:AddTag("Turret")
 	e.b.model:SetAttribute("Pivot", t.at)
 	e.b.model:SetAttribute("Yaw", t.yaw)
 	e.b.model:SetAttribute("Pitch", 0)

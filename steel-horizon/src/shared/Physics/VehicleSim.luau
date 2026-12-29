@@ -6,6 +6,7 @@
 local Shared = script.Parent.Parent
 local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
+local Gear = require(Shared.Defs.Gear)
 local Rig = require(script.Parent.Rig)
 local Flight = require(script.Parent.FlightModel)
 local Rotor = require(script.Parent.RotorModel)
@@ -21,7 +22,7 @@ local ZERO = Vector3.zero
 -- lite: AI crews ride on four corner wheels, a third of the suspension rays of a full rig
 function Sim.new(model, seaLevel: number, lite: boolean?)
 	local id = model:GetAttribute("Type")
-	local d = Defs[id]
+	local d = Gear.vehicle(Defs[id], Gear.steps(model:GetAttribute("Upgrades")))
 	local rig = Rig.get(id, d)
 	local wheels = {}
 	local corner = {}

@@ -13,6 +13,7 @@ local Livery = require(Shared.Geometry.Livery)
 local Registry = require(Shared.Models.Registry)
 local Schemes = require(Shared.Models.Schemes)
 local Parts = require(Shared.Models.Parts)
+local Gear = require(Shared.Defs.Gear)
 local Settings = require(script.Parent.Settings)
 local Solids = require(script.Parent.Solids)
 local S = Config.STUDS_PER_M
@@ -193,8 +194,29 @@ local function channel(src, size: number, ch: number)
 	return out, h
 end
 
-local function skin(id: string, team: string, bounds, size: number)
-	local t = Livery.paint(bounds, Schemes[id], size, Config.TEAMS[team].paint, breathe)
+-- the vehicle's own scheme, or a paint from the armoury laid over it
+local coats = {}
+local function scheme(id: string, coat: string?)
+	local it = coat and Gear.ITEMS["paint:" .. coat]
+	if not it then
+		return Schemes[id]
+	end
+	local key = id .. "|" .. (coat :: string)
+	if not coats[key] then
+		local s = table.clone(Schemes[id])
+		s.base, s.pixel = it.base, nil
+		s.patches = {}
+		for i, c in it.patches do
+			s.patches[i] = { c, 0.06 + (i - 1) * 0.24, 0.26 + (i - 1) * 0.06 }
+		end
+		coats[key] = s
+	end
+	return coats[key]
+end
+F.scheme = scheme
+
+local function skin(id: string, team: string, bounds, size: number, coat: string?)
+	local t = Livery.paint(bounds, scheme(id, coat), size, Config.TEAMS[team].paint, breathe)
 	local r, rs = channel(t.rough, size, 0)
 	local m, ms = channel(t.rough, size, 1)
 	local maps = { ColorMap = image(t.color, size), RoughnessMap = image(r, rs), MetalnessMap = image(m, ms) }
@@ -214,11 +236,12 @@ local function build(t)
 	local model = Registry.get(t.id, if Mesh.simple then 0.45 else Settings.q().detail)
 	breathe()
 	t.model = model
-	local base = Schemes[t.id].base
+	local own = scheme(t.id, t.coat)
+	local base = own.base
 	local tint
 	if Mesh.simple then
 		-- each panel takes its colour from a small copy of the real camouflage
-		local clean = table.clone(Schemes[t.id])
+		local clean = table.clone(own)
 		clean.stars, clean.numbers, clean.panel = nil, nil, 0
 		local size = 128
 		local buf = Livery.paint(model.bounds, clean, size, Config.TEAMS[t.team].paint, breathe).color
@@ -266,7 +289,7 @@ local function paint(t)
 		return
 	end
 	t.size = size
-	local ok, sa = pcall(skin, t.id, t.team, t.bounds, size)
+	local ok, sa = pcall(skin, t.id, t.team, t.bounds, size, t.coat)
 	if ok and sa then
 		if t.skin then
 			t.skin:Destroy()
@@ -354,11 +377,12 @@ end
 
 -- Requests a template and counts as a user until F.release. onReady fires when geometry
 -- exists; t.skin arrives later.
-function F.vehicle(id: string, team: string, priority: number?, onReady)
-	local key = id .. "|" .. team
+function F.vehicle(id: string, team: string, priority: number?, onReady, coat: string?)
+	coat = if coat and Gear.ITEMS["paint:" .. coat] then coat else nil
+	local key = id .. "|" .. team .. "|" .. (coat or "")
 	local t = cache[key]
 	if not t then
-		t = { id = id, team = team, priority = priority or 0, waiting = {}, skinned = {}, users = 0, used = 0 }
+		t = { id = id, team = team, coat = coat, priority = priority or 0, waiting = {}, skinned = {}, users = 0, used = 0 }
 		cache[key] = t
 		table.insert(queue, t)
 	else
@@ -385,9 +409,19 @@ end
 
 -- small shared props (missiles, bombs, flames, trees...) built once from a recipe
 local props = {}
+local guns = {} -- weapon templates, oldest first: there are thousands of combinations
+local GUNS = if Settings.touch then 24 else 60
+function F.has(key: string): boolean
+	return props[key] ~= nil
+end
+local making = {}
 function F.prop(key: string, recipe, colors)
+	while making[key] do
+		task.wait()
+	end
 	local p = props[key]
 	if not p then
+		making[key] = true
 		probe()
 		slice = os.clock()
 		local M = Mesh.new()
@@ -396,9 +430,17 @@ function F.prop(key: string, recipe, colors)
 		p = {}
 		for _, name in g.order do
 			for _, q in nodeParts(g.nodes[name]) do
-				if colors and colors[q.mat] then
+				local tone = colors and colors[q.mat]
+				if tone then
 					F.each(q.part, function(c)
-						c.Color = colors[q.mat]
+						if type(tone) == "table" then -- a weapon skin: {colour, material}
+							c.Color = tone[1]
+							if tone[2] then
+								c.Material = tone[2]
+							end
+						else
+							c.Color = tone
+						end
 					end)
 				end
 				q.node = name
@@ -406,6 +448,17 @@ function F.prop(key: string, recipe, colors)
 			end
 		end
 		props[key] = p
+		making[key] = nil
+		if string.match(key, "^[ft]p_") then
+			table.insert(guns, key)
+			if #guns > GUNS then
+				local old = table.remove(guns, 1) :: string
+				for _, q in props[old] do
+					q.part:Destroy()
+				end
+				props[old] = nil
+			end
+		end
 	end
 	return p
 end

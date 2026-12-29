@@ -19,6 +19,7 @@ S.values = {
 	sensitivity = 1,
 	invertY = false,
 	volume = 0.8,
+	music = 0.5,
 	radio = true,
 	shake = true,
 	outlines = true, -- drawn edges around vehicles and soldiers
@@ -41,6 +42,25 @@ function S.set(k, v)
 	for _, f in listeners do
 		f(k, v)
 	end
+end
+-- the profile's copy: {["set.volume"] = 0.8, ...}
+function S.load(prefs)
+	for k, v in S.values do
+		local p = prefs["set." .. k]
+		if type(p) == type(v) and k ~= "quality" then
+			S.set(k, p)
+		end
+	end
+	if prefs["set.auto"] == false and type(prefs["set.quality"]) == "number" then
+		S.set("quality", math.clamp(math.floor(prefs["set.quality"]), 1, #S.PRESETS))
+	end
+end
+function S.prefs()
+	local out = {}
+	for k, v in S.values do
+		out["set." .. k] = v
+	end
+	return out
 end
 function S.onChange(f)
 	table.insert(listeners, f)

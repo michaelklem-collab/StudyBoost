@@ -3,6 +3,7 @@
 -- Every gun is the same small set of parts with its own proportions, so they share one builder.
 local A = { RECIPE = {}, SIGHT = {}, SIDE = {}, BARREL = { Minigun = -0.62 } } -- SIGHT, SIDE: where the eye goes when aiming; BARREL: z of the muzzle
 local R = A.RECIPE
+local Gear = require(game:GetService("ReplicatedStorage").Shared.Defs.Gear)
 
 -- where the hands hold a weapon in first person (studs from the eye), pointing a little inward
 A.HIP = {
@@ -10,6 +11,7 @@ A.HIP = {
 	pistol = CFrame.new(0.52, -0.56, -2.0) * CFrame.Angles(math.rad(1), math.rad(3), 0),
 	tube = CFrame.new(0.74, -0.62, -2.0) * CFrame.Angles(0, math.rad(2), 0),
 	hammer = CFrame.new(0.78, -0.95, -1.9),
+	melee = CFrame.new(0.8, -0.8, -1.7) * CFrame.Angles(math.rad(-38), math.rad(16), math.rad(-10)),
 }
 
 -- finishes: what the lists below call a surface, and the paint that goes on it
@@ -76,9 +78,9 @@ local function rail(M, V, y, z0, z1, w)
 end
 
 -- o: rec {w, h, front z, back z}, barrel (z of the muzzle), r, hand {w, h, from, to, mat}, mag, stock, sight...
-local function long(id, o)
-	A.SIGHT[id], A.BARREL[id] = o.eye or 0.074, o.barrel
-	R[id] = function(M, _, V)
+local SPEC = {}
+local function gun(o)
+	return function(M, _, V)
 		M.fine = not M.bare
 		local fine = M.fine -- small parts nobody sees on a soldier across the street
 		local w, h, f, b = o.rec[1], o.rec[2], o.rec[3], o.rec[4]
@@ -118,6 +120,10 @@ local function long(id, o)
 		elseif o.muzzle == "big" then -- the arrowhead of a .50
 			M:prism({ { 0, m - 0.13 }, { 0.055, m - 0.03 }, { 0.055, m }, { 0.02, m }, { -0.02, m }, { -0.055, m }, { -0.055, m - 0.03 } }, "y", -0.012, 0.036)
 			M:mat("steel"):box(V(0, 0.012, m - 0.045), V(0.07, 0.03, 0.008))
+		elseif o.muzzle == "silencer" then
+			M:cyl(V(0, 0.012, m + 0.02), V(0, 0.012, m - 0.2), 0.0205, 0.0205, 16)
+			M:mat("gunTop"):cyl(V(0, 0.012, m + 0.005), V(0, 0.012, m - 0.012), 0.0222, 0.0222, 16):cyl(V(0, 0.012, m - 0.17), V(0, 0.012, m - 0.186), 0.0222, 0.0222, 16)
+			M:mat(trim):cyl(V(0, 0.012, m - 0.022), V(0, 0.012, m - 0.028), 0.0212, 0.0212, 16)
 		elseif o.muzzle == "can" then
 			M:cyl(V(0, 0.012, m + 0.02), V(0, 0.012, m - 0.035), r * 1.8, r * 1.8, 14)
 			M:mat("steel"):cyl(V(0, 0.012, m - 0.004), V(0, 0.012, m - 0.012), r * 1.86, r * 1.86, 14)
@@ -287,6 +293,23 @@ local function long(id, o)
 				M:mat("lampGreen"):ball(V(0, e - 0.001, fz + 0.003), 0.0016, 0.0016, 0.0016, 6)
 			end
 		end
+		-- attachments from the armoury
+		if o.loop and g then -- a pull loop under the magazine
+			local y = -h / 2 - (g.len or 0.1) * (if g.kind == "drum" then 1.9 else 0.95)
+			M:mat(trim):box(V(0, y - 0.014, g.z - 0.02), V(0.008, 0.03, 0.05)):box(V(0, y - 0.03, g.z - 0.02), V(0.012, 0.008, 0.062))
+		end
+		if o.foregrip then
+			local z = o.fore or (f - 0.12)
+			local y = if o.hand then (o.hand[6] or 0.012) - o.hand[2] / 2 else -0.02
+			M:mat("gunDark"):cyl(V(0, y + 0.004, z - 0.07), V(0, y - 0.082, z - 0.055), 0.0155, 0.018, 12):box(V(0, y, z - 0.07), V(0.03, 0.014, 0.05))
+			M:mat(trim):cyl(V(0, y - 0.082, z - 0.055), V(0, y - 0.09, z - 0.054), 0.019, 0.017, 12)
+		end
+		if o.laser then
+			local z = if o.hand then o.hand[3] + 0.04 else f - 0.05
+			local x = (if o.hand then o.hand[1] else w) / 2 + 0.013
+			M:mat("gunDark"):box(V(x, 0.014, z), V(0.024, 0.026, 0.07))
+			M:mat("lampRed"):cyl(V(x, 0.014, z - 0.034), V(x, 0.014, z - 0.04), 0.0075, 0.0075, 10)
+		end
 		if o.bipod then
 			local bz = o.bipod
 			M:mat("gunTop"):box(V(0, -0.006, bz), V(0.034, 0.02, 0.03)):bar(V(0.012, -0.006, bz), V(0.028, -0.016, bz + 0.22), 0.0072, 0.0072):bar(V(-0.012, -0.006, bz), V(-0.028, -0.016, bz + 0.22), 0.0072, 0.0072)
@@ -297,6 +320,11 @@ local function long(id, o)
 		end
 		arms(M, V, V(0, gy - 0.045, gz + 0.005), V(0, (if o.hand then (o.hand[6] or 0.012) - o.hand[2] / 2 + 0.01 else -0.02), o.fore or (f - 0.12)))
 	end
+end
+local function long(id, o)
+	A.SIGHT[id], A.BARREL[id] = o.eye or 0.074, o.barrel
+	SPEC[id] = { make = gun, o = o }
+	R[id] = gun(o)
 end
 
 long("AK74", { rec = { 0.036, 0.062, -0.12, 0.13 }, barrel = -0.52, gas = -0.34, muzzle = "brake", hand = { 0.044, 0.056, -0.33, -0.13, "dark", 0.018 }, mag = { kind = "curve", z = -0.055, len = 0.2, bend = 0.006 }, stock = { kind = "solid", to = 0.37 }, eye = 0.076, post = -0.47 })
@@ -351,9 +379,9 @@ R.Minigun = function(M, _, V)
 end
 
 -- pistols ---------------------------------------------------------------------------------
-local function pistol(id, len, grip, slide, body, trim)
-	A.SIGHT[id], A.BARREL[id] = 0.042, 0.05 - len
-	R[id] = function(M, _, V)
+local function hand(o)
+	local len, grip, slide, body, trim = o.len, o.grip, o.slide, o.body, o.trim
+	return function(M, _, V)
 		local top, low = PAINT[slide or "gunmetal"] or slide, PAINT[body or "dark"] or body
 		M:mat(top)
 		cham(M, 0, 0.017, 0.05 - len, 0.05, 0.027, 0.031, 0.006)
@@ -374,8 +402,27 @@ local function pistol(id, len, grip, slide, body, trim)
 		if not M.bare and not M.simple then
 			M:mat("lampGreen"):ball(V(0, 0.0395, 0.0685 - len), 0.0014, 0.0014, 0.0014, 6)
 		end
+		if o.muzzle == "silencer" then
+			M:mat("gunBlack"):cyl(V(0, 0.018, 0.05 - len), V(0, 0.018, -0.09 - len), 0.0165, 0.0165, 16)
+			M:mat("gunTop"):cyl(V(0, 0.018, 0.045 - len), V(0, 0.018, 0.035 - len), 0.018, 0.018, 16)
+		elseif o.muzzle == "brake" then
+			M:mat("gunBlack"):box(V(0, 0.016, 0.03 - len), V(0.027, 0.03, 0.042))
+			M:mat("steel"):box(V(0, 0.018, 0.028 - len), V(0.029, 0.012, 0.01))
+		end
+		if o.ext then
+			M:mat("gunBlack"):box(V(0, -0.034 - grip, 0.02 + grip * 0.28), V(0.024, 0.034, 0.046))
+		end
+		if o.loop then
+			M:mat("gunAccent"):box(V(0, -0.03 - grip, 0.02 + grip * 0.28), V(0.014, 0.026, 0.05))
+		end
 		arms(M, V, V(0, -0.052, 0.03), V(-0.012, -0.066, 0.004))
 	end
+end
+local function pistol(id, len, grip, slide, body, trim)
+	A.SIGHT[id], A.BARREL[id] = 0.042, 0.05 - len
+	local o = { len = len, grip = grip, slide = slide, body = body, trim = trim }
+	SPEC[id] = { make = hand, o = o, pistol = true }
+	R[id] = hand(o)
 end
 pistol("Makarov", 0.16, 0.086)
 pistol("M9", 0.21, 0.1, "gunmetal", "gunmetal")
@@ -393,6 +440,40 @@ R.Hammer = function(M, _, V)
 	M:mat("steel"):cyl(V(0, 0.36, 0.05), V(0, 0.36, 0.09), 0.066, 0.066, 16):cyl(V(0, 0.36, -0.17), V(0, 0.36, -0.21), 0.066, 0.066, 16)
 	arms(M, V, V(0, -0.05, 0.01), nil)
 end
+
+-- blades, held upright; the edge looks forward
+local function blade(id, build)
+	A.SIGHT[id] = 0.05
+	R[id] = function(M, _, V)
+		build(M, V)
+		arms(M, V, V(0, -0.05, 0.005), nil)
+	end
+end
+blade("Knife", function(M, V)
+	M:mat("gunDark"):cyl(V(0, -0.11, 0.01), V(0, 0.015, 0), 0.0155, 0.014, 12)
+	M:mat("gunAccent"):cyl(V(0, -0.115, 0.01), V(0, -0.1, 0.01), 0.018, 0.018, 12)
+	M:mat("gunBlack"):box(V(0, 0.02, 0), V(0.02, 0.01, 0.062))
+	M:mat("steel"):prism({ { 0.016, 0.025 }, { 0.016, 0.17 }, { -0.004, 0.215 }, { -0.018, 0.17 }, { -0.018, 0.025 } }, "x", -0.0025, 0.0025)
+	M:mat("gunTop"):box(V(0, 0.09, 0.006), V(0.0062, 0.11, 0.007))
+end)
+blade("Machete", function(M, V)
+	M:mat("gunWood"):cyl(V(0, -0.12, 0.012), V(0, 0.02, 0), 0.0165, 0.015, 12)
+	M:mat("gunAccent"):cyl(V(0, -0.128, 0.013), V(0, -0.112, 0.012), 0.02, 0.02, 12)
+	M:mat("steel"):prism({ { 0.014, 0.02 }, { 0.016, 0.4 }, { -0.018, 0.44 }, { -0.05, 0.36 }, { -0.024, 0.02 } }, "x", -0.0025, 0.0025)
+	M:mat("gunBody"):prism({ { 0.018, 0.03 }, { 0.019, 0.39 }, { 0.008, 0.4 }, { 0.006, 0.03 } }, "x", -0.004, 0.004)
+end)
+blade("Spade", function(M, V)
+	M:mat("gunWood"):cyl(V(0, -0.14, 0.012), V(0, 0.24, -0.004), 0.0165, 0.0165, 12)
+	M:mat("gunDark"):cyl(V(0, 0.2, -0.002), V(0, 0.3, -0.006), 0.021, 0.019, 12)
+	M:mat("gunOlive"):prism({ { -0.075, 0.28 }, { 0.075, 0.28 }, { 0.078, 0.42 }, { 0.045, 0.49 }, { 0, 0.52 }, { -0.045, 0.49 }, { -0.078, 0.42 } }, "x", -0.004, 0.004)
+	M:mat("steel"):prism({ { 0.079, 0.42 }, { 0.046, 0.494 }, { 0, 0.526 }, { -0.046, 0.494 }, { -0.079, 0.42 }, { -0.04, 0.47 }, { 0, 0.495 }, { 0.04, 0.47 } }, "x", -0.0045, 0.0045)
+end)
+blade("Axe", function(M, V)
+	M:mat("gunWood"):cyl(V(0, -0.15, 0.014), V(0, 0.44, -0.006), 0.0165, 0.0185, 12)
+	M:mat("rubber"):cyl(V(0, -0.16, 0.015), V(0, 0.0, 0.004), 0.021, 0.021, 12)
+	M:mat("gunRed"):prism({ { 0.05, 0.34 }, { 0.05, 0.42 }, { -0.03, 0.43 }, { -0.09, 0.46 }, { -0.09, 0.3 }, { -0.03, 0.33 } }, "x", -0.014, 0.014)
+	M:mat("steel"):prism({ { -0.085, 0.462 }, { -0.115, 0.48 }, { -0.128, 0.38 }, { -0.115, 0.28 }, { -0.085, 0.298 } }, "x", -0.006, 0.006):prism({ { 0.045, 0.4 }, { 0.12, 0.375 }, { 0.045, 0.355 } }, "x", -0.008, 0.008)
+end)
 
 -- launchers -------------------------------------------------------------------------------
 -- o: from, to (z of front and back), r, body, cone (venturi radius), warhead {len, r, mat}, grips, sight
@@ -460,10 +541,64 @@ R.Frag = function(M, _, V)
 	M:mat("steel"):cyl(V(0, 0.03, 0), V(0, 0.056, 0), 0.011, 0.009, 10):box(V(0.012, 0.03, 0), V(0.004, 0.06, 0.012))
 	M:mat("yellow"):cyl(V(0, 0.018, 0), V(0, 0.022, 0), 0.029, 0.027, 14, "none")
 end
+R.Impact = function(M, _, V)
+	M:mat("gunRed"):cyl(V(0, -0.03, 0), V(0, 0.03, 0), 0.031, 0.031, 16)
+	M:mat("gunDark"):lathe(V(0, 0.03, 0), V(0, 1, 0), { { 0, 0.031 }, { 0.016, 0.024 }, { 0.03, 0.008 } }, 16):cyl(V(0, -0.045, 0), V(0, -0.03, 0), 0.024, 0.031, 16)
+	M:mat("yellow"):cyl(V(0, -0.004, 0), V(0, 0.004, 0), 0.0318, 0.0318, 16, "none")
+end
+R.Satchel = function(M, _, V)
+	M:mat("gunTan"):box(V(0, 0, 0), V(0.16, 0.12, 0.09)):box(V(0, 0.035, -0.048), V(0.14, 0.05, 0.012))
+	M:mat("gunDark"):box(V(0, -0.01, -0.052), V(0.05, 0.03, 0.012)):bar(V(-0.07, 0.06, 0), V(0, 0.14, 0), 0.012, 0.004):bar(V(0.07, 0.06, 0), V(0, 0.14, 0), 0.012, 0.004)
+	M:mat("lampRed"):ball(V(0.03, -0.01, -0.06), 0.006, 0.006, 0.006, 8)
+end
 R.Smoke = function(M, _, V)
 	M:mat("podGrey"):cyl(V(0, -0.055, 0), V(0, 0.045, 0), 0.029, 0.029, 14)
 	M:mat("white"):cyl(V(0, -0.01, 0), V(0, 0.008, 0), 0.0295, 0.0295, 14, "none")
 	M:mat("steel"):cyl(V(0, 0.045, 0), V(0, 0.07, 0), 0.011, 0.009, 10):box(V(0.013, 0.03, 0), V(0.004, 0.07, 0.012))
+end
+
+-- What somebody holds, as the server names it ("AK74/dot.can../ember"): how to build it, where
+-- its sights and muzzle are, and the colours of its skin.
+local known = {}
+function A.of(packed: string)
+	local k = known[packed]
+	if k then
+		return k
+	end
+	local id, mods, skin = Gear.unpack(packed)
+	if not R[id] then
+		return nil
+	end
+	local it = skin and Gear.ITEMS["skin:" .. skin]
+	k = { id = id, key = packed, recipe = R[id], sight = A.SIGHT[id] or 0.074, barrel = A.BARREL[id] or -0.6, side = A.SIDE[id] or 0, colors = it and it.colors }
+	local spec = SPEC[id]
+	if spec and next(mods) then
+		local o = table.clone(spec.o)
+		if spec.pistol then
+			o.ext, o.loop = mods.mag == "ext", mods.mag == "quick"
+		else
+			local h = o.rec[2]
+			if mods.sight == "dot" then
+				o.sight, o.scopeOnly, o.eye = "optic", true, math.max(o.eye or 0, h / 2 + 0.052)
+			elseif mods.sight == "scope" then
+				o.sight, o.scopeOnly, o.eye = "scope", true, h / 2 + 0.068
+			end
+			o.loop = mods.mag == "quick"
+			if mods.mag == "ext" and o.mag and o.mag.kind ~= "belt" and o.mag.kind ~= "tube" then
+				o.mag = table.clone(o.mag)
+				o.mag.len *= if o.mag.kind == "drum" then 1.2 else 1.32
+			end
+			o.foregrip, o.laser = mods.grip == "fore", mods.grip == "laser"
+			k.sight = o.eye or 0.074
+		end
+		if mods.muzzle then
+			o.muzzle = if mods.muzzle == "can" then "silencer" else "brake"
+			k.barrel -= if mods.muzzle == "can" then 0.16 else 0
+		end
+		k.recipe = spec.make(o)
+	end
+	known[packed] = k
+	return k
 end
 
 return A

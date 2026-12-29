@@ -1,5 +1,6 @@
 -- Every soldier kit through the real scripts: spawn, fire each slot, reload, throw both
--- grenades; then the damage each kind of weapon does.  lune run tools/test-foot
+-- grenades; then the damage each kind of weapon does.
+-- lune run tools/test-foot <first> <last>    kits by number;  without numbers: the damage part
 local process = require("@lune/process")
 local E = require("./engine")
 E.noMesh = process.env.NOMESH ~= nil
@@ -76,7 +77,13 @@ do
 		return flash(pos, ...)
 	end
 end
-for _, id in Defs.KITS do
+local first, last = tonumber(process.args[1]), tonumber(process.args[2])
+local kits = 0
+for i, id in Defs.KITS do
+	if not first or i < first or i > (last or first) then
+		continue
+	end
+	kits += 1
 	local kit = Defs[id]
 	local notes = {}
 	Match.requestSpawn(me, id)
@@ -122,7 +129,8 @@ for _, id in Defs.KITS do
 	Action:FireServer("Redeploy")
 	run(3.2)
 end
-check("no shot flashes the shooter", blind == 0 and shots > 100, blind .. " of " .. shots)
+if first then
+check("no shot flashes the shooter", blind == 0 and shots > kits * 4, blind .. " of " .. shots)
 do -- and the glint itself stays small and dim
 	local widest, brightest = 0, 0
 	for _, o in E.workspace:GetDescendants() do
@@ -135,7 +143,8 @@ do -- and the glint itself stays small and dim
 	end
 	check("the glint is small and dim", widest > 0 and widest < 1 and brightest < 2, widest .. " studs, " .. brightest)
 end
-check("smoke clouds and explosions were seen", (events.SmokeCloud or 0) >= #Defs.KITS - 1 and (events.Explosion or 0) >= #Defs.KITS - 1, `{events.SmokeCloud} / {events.Explosion}`)
+check("smoke clouds and explosions were seen", (events.SmokeCloud or 0) >= kits - 1 and (events.Explosion or 0) >= kits - 1, `{events.SmokeCloud} / {events.Explosion}`)
+else
 
 -- damage ----------------------------------------------------------------------------------
 Match.requestSpawn(me, "Breacher")
@@ -164,6 +173,7 @@ foe:SetAttribute("Lobby", nil)
 foe:SetAttribute("Side", "Sokol")
 Infantry.spawn(foe, CF.new(base + V3.new(22, -3, 0)), { kit = "GI" })
 run(0.5)
+foe:SetAttribute("Shield", 0) -- fresh soldiers are protected for a few seconds
 local victim = foe.Character:FindFirstChildOfClass("Humanoid")
 for _, p in foe.Character:GetChildren() do
 	if p.Name == "Head" then
@@ -242,6 +252,7 @@ for i, id in { "Su-25", "Ka-52", "M1A2", "UAZ-469", "BTR-82A", "PBR", "Type22" }
 	shown += if seen and rec.dead then 1 else 0
 end
 check("every kind of vehicle crashes and burns on screen", shown == 7 and (events.Crash or 0) >= 7 and (events.Ram or 0) >= 7, shown)
+end
 local n = 0
 for m, c in E.errors do
 	n += 1

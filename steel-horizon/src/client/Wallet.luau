@@ -5,9 +5,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Defs = require(Shared.Defs.Vehicles)
 local Shop = require(Shared.Defs.Shop)
+local Gear = require(Shared.Defs.Gear)
+local Progress = require(Shared.Defs.Progress)
 local W = { credits = 0, ready = false, temp = false, vip = false, arsenal = false, free = false, version = 0 } :: any
 local shop = ReplicatedStorage:WaitForChild("ShopIds") -- which products the server has found (Store)
-local owned, tokens = {}, {}
+local owned, tokens, gear = {}, {}, {}
 W.ROBUX = utf8.char(0xE002) -- the Robux sign in Roblox fonts
 
 function W.set(p)
@@ -16,7 +18,24 @@ function W.set(p)
 	for _, id in p.owned do
 		owned[id] = true
 	end
+	W.xp, W.loadout, W.up, W.stats, W.arms, W.prefs = p.xp or 0, p.loadout, p.up or {}, p.stats or {}, p.arms or {}, p.prefs
+	W.style = p.style
+	gear = {}
+	for _, key in p.gear or {} do
+		gear[key] = true
+	end
 	W.version += 1
+end
+W.xp, W.up, W.stats, W.arms = 0, {}, {}, {}
+W.loadout = nil :: any
+-- an item of the armoury: reached by level, bought, or part of the style pack
+function W.has(key: string): boolean
+	local it = Gear.ITEMS[key]
+	return it ~= nil and (W.free or it.price == 0 or gear[key] == true or (it.level ~= nil and it.level <= (Progress.at(W.xp))) or (W.style == true and Gear.STYLE[it.kind] == true))
+end
+-- steps of an upgrade of one vehicle: "armour", "engine", "gun"
+function W.steps(id: string): { [string]: number }
+	return Gear.steps(W.up[id])
 end
 function W.owns(id: string): boolean
 	local d = Defs[id]
@@ -28,6 +47,9 @@ end
 -- the strongest machine of a class this player can take out right now
 function W.best(class: string): string
 	local best, first
+	if class == "infantry" then
+		return "Custom"
+	end
 	for _, id in if class == "infantry" then Defs.KITS else Defs.ORDER do
 		if Defs[id].class == class then
 			first = first or id

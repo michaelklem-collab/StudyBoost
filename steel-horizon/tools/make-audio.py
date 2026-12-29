@@ -4,7 +4,7 @@
 Loops are built in the frequency domain, so the last sample runs into the first
 without a seam. One-shots are shaped noise plus tuned resonances.
 """
-import subprocess, sys
+import re, subprocess, sys
 from pathlib import Path
 import numpy as np
 
@@ -280,6 +280,92 @@ def stall():
     return beep(620, 0.16, 0.24, 0.5)
 
 
+# music ------------------------------------------------------------------------------------
+# The tunes stand in src/client/Music.luau, one number per eighth; here they get real instruments.
+MUSIC = (OUT.parent / "src/client/Music.luau").read_text()
+
+
+def tune(name):
+    block = re.search(rf"\t{name} = \{{(.*?)drum = \"([^\"]+)\"", MUSIC, re.S)
+    num = {k: float(v) for k, v in re.findall(r"(bpm|root) = (-?\d+)", block[1])}
+    def notes(k):
+        return [None if x == "X" else int(x) for x in re.search(rf"{k} = \{{ (.*?) \}}", block[1])[1].split(", ")]
+    drum = block[2]
+    form = re.search(r'form = "(\w+)"', block[1])[1]
+    move = [int(x) for x in re.search(r"move = \{ (.*?) \}", block[1])[1].split(", ")]
+    one, low = notes("lead"), notes("bass")
+    lead, bass, quiet = [], [], []
+    for how, up in zip(form, move):  # the rounds one after the other
+        octave = {"h": 12, "l": -12}.get(how, 0)
+        lead += [None if x is None or how in "dr" else x + up + octave for x in one]
+        bass += [None if x is None else x + up for x in low]
+        quiet += [how == "r"] * len(one)
+    loop = "loop = true" in block[1]
+    step = int(30 / num["bpm"] * SR)
+    n = step * len(lead)
+    out = np.zeros(n + 3 * SR)
+
+    def brass(semi, sec, soft):  # detuned saws through a filter that opens with the attack
+        f, k = 220 * 2 ** ((semi + num["root"]) / 12), t(sec)
+        x = np.zeros(k.size)
+        for d in (0.996, 1.0, 1.005):
+            for h in range(1, 13):
+                x += np.sin(2 * np.pi * f * d * h * k + h * d) / h * np.exp(-h * (0.12 + 0.3 * np.exp(-k * soft)))
+        return x * np.minimum(1, k / 0.02) * np.minimum(1, (sec - k) / 0.12) * np.exp(-k * 0.8)
+
+    def put(at, x, g):
+        out[at:at + x.size] += x * g
+    for i in range(len(lead)):
+        long = 1
+        while i + long < len(lead) and lead[i + long] is None and long < 6:
+            long += 1
+        sec = long * step / SR * 1.05 + 0.1
+        if lead[i] is not None:
+            put(i * step, brass(lead[i], sec, 9), 0.2)
+            put(i * step, brass(lead[i] - 12, sec, 5), 0.1)
+        if bass[i] is not None:
+            put(i * step, brass(bass[i] - 24, step * 2 / SR, 14), 0.34)
+            if i % 8 == 0:  # strings hold the chord under it
+                for up in (0, 7, 12):
+                    k = t(step * 8 / SR)
+                    f = 110 * 2 ** ((bass[i] + up + num["root"]) / 12)
+                    pad = sum(np.sin(2 * np.pi * f * h * (k + 0.0009 * np.sin(5 * k + h))) / h ** 1.6 for h in range(1, 8))
+                    put(i * step, pad * np.minimum(1, k / 0.12) * np.minimum(1, (k[-1] - k) / 0.15), 0.07)
+        d = "." if quiet[i] else drum[i % len(one) % len(drum)]
+        k = t(0.34)
+        if d == "x":
+            put(i * step, np.sin(2 * np.pi * (48 * k + 9 * (1 - np.exp(-k * 28)))) * np.exp(-k * 9), 0.9)
+        elif d == "o":
+            put(i * step, noise(0.34, band(500, 6500)) * np.exp(-k * 17) + 0.7 * np.sin(2 * np.pi * 190 * k) * np.exp(-k * 24), 0.24)
+        elif d == "h":
+            put(i * step, noise(0.34, band(7000, 15000)) * np.exp(-k * 60), 0.1)
+    if loop:  # the tail of the last bar rings on under the first
+        out[:out.size - n] += out[n:]
+        return sat(out[:n], 0.9)
+    return sat(fade(out, 0.5), 0.9)
+
+
+def music_menu():
+    return tune("menu")
+
+
+def music_battle():
+    return tune("battle")
+
+
+def music_final():
+    return tune("final")
+
+
+def music_victory():
+    return tune("victory")
+
+
+def music_defeat():
+    return tune("defeat")
+
+
+MUSIC_FILES = {music_menu, music_battle, music_final, music_victory, music_defeat}
 LOOPS = {jet_core, jet_whine, afterburner, rotor, turbine, diesel, tracks, wind, rain, birds, radio_static}
 SHOTS = {flyby, cannon30, cannon125, missile, explosion, explosion_far, sonic_boom, thunder, rifle, glass, rwr_search, rwr_lock, stall}
 
@@ -287,7 +373,7 @@ SHOTS = {flyby, cannon30, cannon125, missile, explosion, explosion_far, sonic_bo
 def main():
     OUT.mkdir(exist_ok=True)
     bad = 0
-    for fn in sorted(LOOPS | SHOTS, key=lambda f: f.__name__):
+    for fn in sorted((LOOPS | SHOTS | MUSIC_FILES) if len(sys.argv) < 2 else {f for f in LOOPS | SHOTS | MUSIC_FILES if re.search(sys.argv[1], f.__name__)}, key=lambda f: f.__name__):
         x = fn()
         x = x - x.mean()
         if fn in LOOPS and fn is not birds:  # level the loops: soft-limit peaks until the body is loud enough

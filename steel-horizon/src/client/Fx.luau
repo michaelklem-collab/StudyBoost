@@ -137,6 +137,11 @@ local BURST = {
 	launch = {
 		{ tex = PUFF, color = hue(rgb(218, 216, 212)), size = seq(1.2, 5, 8), alpha = seq(0.35, 0.65, 1), life = { 0.7, 2 }, speed = { 6, 26 }, spread = 40, drag = 3.4, n = 10, abs = true },
 	},
+	-- fireworks: white here, tinted by Fx.firework
+	firework = {
+		{ tex = SPARK, color = hue(rgb(255, 255, 255)), size = seq(1.3, 1.1, 0.7, 0), alpha = seq(0, 0, 0.2, 1), life = { 0.9, 1.7 }, speed = { 30, 46 }, drag = 1.6, acc = -13, light = 1, bright = 6, n = 60, abs = true },
+		{ tex = CORE, color = hue(rgb(255, 255, 255)), size = seq(2, 9), alpha = seq(0.1, 1), life = { 0.12, 0.2 }, speed = { 0, 1 }, light = 1, bright = 6, n = 2, abs = true },
+	},
 	splash = {
 		{ tex = PUFF, color = hue(rgb(220, 232, 238)), size = seq(0.5, 1.2, 1.7), alpha = seq(0.15, 0.4, 1), life = { 1, 2.4 }, speed = { 2, 5.4 }, spread = 14, drag = 1.4, acc = -2.6, n = 30 },
 	},
@@ -192,6 +197,14 @@ function Fx.burst(kind: string, cf: CFrame, scale: number?, amount: number?)
 	end
 	h.free = os.clock() + h.life + 0.2
 	table.insert(busy, h)
+end
+
+function Fx.firework(pos: Vector3, color: Color3)
+	Fx.burst("firework", CFrame.new(pos))
+	for _, e in busy[#busy].ems do
+		e.Color = hue(color)
+	end
+	Fx.flash(pos, 50, color, 0.5, 4)
 end
 
 local function facing(pos: Vector3, n: Vector3?): CFrame

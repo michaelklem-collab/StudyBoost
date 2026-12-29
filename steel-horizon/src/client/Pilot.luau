@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local WDefs = require(Shared.Defs.Weapons)
 local Net = require(Shared.Net)
+local Gear = require(Shared.Defs.Gear)
 local Sim = require(Shared.Physics.VehicleSim)
 local Flight = require(Shared.Physics.FlightModel)
 local Rotor = require(Shared.Physics.RotorModel)
@@ -59,8 +60,10 @@ local function ammo(i): number
 end
 
 local since = 0 -- when I got in
+local haste = 1 -- faster loading, from the armoury
 function P.start(v, seat: number, world)
 	view, d = v, v.d
+	haste = Gear.vehicle(d, Gear.steps(v.model:GetAttribute("Upgrades"))).haste or 1
 	P.view, P.world = v, world
 	since = os.clock()
 	P.driver = seat == 1
@@ -420,7 +423,7 @@ local function tryGun(i: number, want: boolean, dt: number)
 	if not want or ammo(i) <= 0 or now < (reloadAt[i] or 0) or not armed(w) then
 		return false
 	end
-	local gap = 60 / w.rpm
+	local gap = 60 / w.rpm * haste
 	local n = 0
 	while (cool[i] or 0) <= now and n < 4 do
 		cool[i] = max(cool[i] or 0, now - dt) + gap
@@ -456,7 +459,7 @@ local function launch(i: number, dirOverride: Vector3?)
 		cool[i] = now + 1.5
 		return
 	end
-	cool[i] = now + 60 / w.rpm
+	cool[i] = now + 60 / w.rpm * haste
 	local m = muzzleOf(w) or view.cf
 	local bore = if d.boat then view:point("muzzle") else m -- launchers on boats follow the gun
 	local dir = dirOverride or (if w.mount == "turret" or w.torpedo then (bore or m).LookVector else view.cf.LookVector)
@@ -795,9 +798,9 @@ function P.render(dt: number)
 			h.weapon = slot
 			if w.kind == "gun" or w.kind == "rocket" then
 				fired = tryGun(slot, Controls.fire, dt)
-				h.reload = if w.rpm < 60 then clamp(max((cool[slot] or 0) - os.clock(), (reloadAt[slot] or 0) - os.clock()) / (60 / w.rpm), 0, 1) else 0
+				h.reload = if w.rpm < 60 then clamp(max((cool[slot] or 0) - os.clock(), (reloadAt[slot] or 0) - os.clock()) / (60 / w.rpm * haste), 0, 1) else 0
 			else
-				h.reload = clamp(((cool[slot] or 0) - os.clock()) / (60 / w.rpm), 0, 1)
+				h.reload = clamp(((cool[slot] or 0) - os.clock()) / (60 / w.rpm * haste), 0, 1)
 				if Controls.fire then
 					launch(slot)
 				end

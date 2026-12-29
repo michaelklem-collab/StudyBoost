@@ -7,8 +7,9 @@ local Config = require(Shared.Config)
 local Defs = require(Shared.Defs.Vehicles)
 local Layout = require(Shared.World.Layout)
 local Rig = require(Shared.Physics.Rig)
-local View = require(script.Parent.View)
-local ViewFx = require(script.Parent.ViewFx)
+local Gear = require(Shared.Defs.Gear)
+local Dummy = require(script.Parent.Dummy)
+local Wallet = require(script.Parent.Wallet)
 local Factory = require(script.Parent.Factory)
 local Camera = require(script.Parent.CameraRig)
 local Soldier = require(script.Parent.Soldier)
@@ -16,7 +17,7 @@ local S = {}
 local me = Players.LocalPlayer
 local spawns = nil
 local world = nil
-local view, model = nil, nil
+local view, stand = nil :: any, nil :: any
 local rack = nil :: any -- soldier kits hang on a board
 local key = ""
 local t = 2.6
@@ -34,10 +35,8 @@ local function drop()
 		rack = nil
 	end
 	if view then
-		ViewFx.stop(view)
-		view:destroy()
-		model:Destroy()
-		view, model = nil, nil
+		stand.destroy()
+		view, stand = nil, nil
 	end
 end
 
@@ -70,17 +69,27 @@ local function hang(d, at: CFrame)
 			q.part.CFrame = at * CFrame.new(x, y, -0.36) * CFrame.Angles(0, math.rad(90), 0) * q.offset
 		end
 	end
+	local arms, boom, frags = d.arms, "Frag", d.frags
+	if d.custom then -- my own loadout, as it is set up in the armoury
+		local l = Wallet.loadout or Gear.fresh()
+		arms = {}
+		for i, slot in { "primary", "launcher", "sidearm" } do
+			arms[i] = Gear.pack(l[slot], l.mods[l[slot]], l.skins[l[slot]])
+		end
+		boom, frags = l.explosive, Gear.COUNT[l.explosive]
+		put(Gear.pack(l.melee, nil, l.skins[l.melee]), 0.2, -2.05)
+	end
 	local y = 1.4
-	for i, id in d.arms do
-		local last = i == #d.arms -- the sidearm shares the bottom row with the grenades
+	for i, id in arms do
+		local last = i == #arms -- the sidearm shares the bottom row with the grenades
 		put(id, if last then 2.2 else 0.2, if last then -1.5 else y)
 		y -= 1.45
 	end
-	for i = 1, d.frags do
-		put("Frag", -2.9 + (i - 1) * 0.42, -1.5)
+	for i = 1, frags do
+		put(boom, -2.9 + (i - 1) * 0.42, -1.5)
 	end
 	for i = 1, d.smokes do
-		put("Smoke", -2.9 + (d.frags + i - 0.6) * 0.42, -1.5)
+		put("Smoke", -2.9 + (frags + i - 0.6) * 0.42, -1.5)
 	end
 	m.Parent = workspace
 	return { model = m, at = at }
@@ -89,7 +98,8 @@ end
 function S.show(id: string?)
 	local side = me:GetAttribute("Side")
 	local d = id and Defs[id]
-	local want = tostring(id) .. tostring(side)
+	local coat = Wallet.loadout and id and Wallet.loadout.paints[id]
+	local want = tostring(id) .. tostring(side) .. tostring(coat) .. (if id == "Custom" then Wallet.version else "")
 	if want == key or not spawns or not side then
 		return
 	end
@@ -105,25 +115,15 @@ function S.show(id: string?)
 	end
 	local spot = if d.class == "heli" then list.heli[2] elseif d.boat and list.boat[1] then list.boat[1] else list.jet[5] -- out in the open, in good light
 	local rig = Rig.get(id, d)
-	model = Instance.new("Model")
-	model:SetAttribute("Type", id)
-	model:SetAttribute("Team", side)
-	model:SetAttribute("Pilot", 0)
-	model:SetAttribute("Health", 1)
-	model:SetAttribute("MaxHealth", 1)
-	local core = Instance.new("Part")
-	core.Name = "Core"
-	core.Anchored, core.CanCollide, core.CanQuery, core.CanTouch, core.Transparency = true, false, false, false, 1
-	core.Size = Vector3.one
-	core.CFrame = spot * CFrame.new(0, rig.rideHeight - 0.4 + (if d.boat and not list.boat[1] then d.draft * Config.STUDS_PER_M else 0), 0)
-	core.Parent = model
-	model.PrimaryPart = core
-	model.Parent = workspace
-	view = View.new(model)
+	stand = Dummy(id :: string, side, spot * CFrame.new(0, rig.rideHeight - 0.4 + (if d.boat and not list.boat[1] then d.draft * Config.STUDS_PER_M else 0), 0), { Paint = coat })
+	view = stand.view
 	view.own = true
 	Factory.sharpen(view.template)
 end
 
+function S.spawns()
+	return spawns
+end
 function S.hide()
 	drop()
 	key = ""
