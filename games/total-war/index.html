@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Total War: Russia vs Ukraine</title>
+<meta name="claude:search" content="A turn-based grand strategy war game about a fictionalised Russia-Ukraine war. The player leads either country: sets front priorities on an interactive map, buys equipment, runs the budget, research and diplomacy, and tries to end the war. Looks like a printed staff map with blue and red force counters. Also: war simulator, strategy game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400;0,600;0,700;0,800;0,900;1,600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top"></header>
+  <nav id="nav" aria-label="Sections"></nav>
+  <section id="stage" aria-label="Map">
+    <canvas id="map" aria-label="Map of Ukraine and western Russia showing front lines"></canvas>
+    <div id="tools"></div>
+    <div id="tip" hidden></div>
+    <div id="toasts" aria-live="polite"></div>
+  </section>
+  <main id="panel" tabindex="-1"></main>
+</div>
+<div id="start"></div>
+<div id="modal" hidden></div>
+<script src="js/mapdata.js"></script>
+<script src="js/data.js"></script>
+<script src="js/events.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/map.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
