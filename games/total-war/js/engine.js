@@ -1,5 +1,6 @@
 // The simulation. Both sides run through exactly the same rules; the enemy AI (ai.js) only chooses inputs.
-// One step is one week. State `G` is plain JSON so it can be saved. No DOM access here.
+// The front moves in steps of three hours (battle.js); everything here is settled once a week.
+// Save state with TW.pack and restore it with TW.unpack. No DOM access here.
 globalThis.TW = globalThis.TW || {};
 {
   const { REGIONS, EQ, BRIG, TECH, COUNTRIES } = TW;
@@ -70,10 +71,10 @@ globalThis.TW = globalThis.TW || {};
   // ---------- Derived values ----------
   const mod = (S, k) => TECH.reduce((a, t) => a + (S.tech[t.id] && t.m[k] ? t.m[k] : 0), 0);
   TW.mod = mod;
-  const regionShare = (G, r) => { const a = by[r]; let u = 0; for (const i of a) if (G.cells[i] > 0) u++; return u / a.length; };
+  const regionShare = (G, r) => G.hold[r] / TW.field.size[r];
   TW.share = (G, id, s) => { const u = regionShare(G, RID.indexOf(id)); return s === 'ua' ? u : 1 - u; };
-  TW.heldShare = (G) => { let u = 0, n = 0; for (const c of cells) if (REGIONS[RID[c.r]].home === 'ua') { n++; if (G.cells[c.i] > 0) u++; } return u / n; };
-  TW.km2 = (n) => Math.round((n * D * H) / 100) * 100;
+  TW.heldShare = (G) => { let u = 0, n = 0; RID.forEach((id, r) => { if (REGIONS[id].home === 'ua') { u += G.hold[r]; n += TW.field.size[r]; } }); return u / n; };
+  TW.km2 = (n) => Math.round(n * 16);
   const econShare = (G, s) => { // share of home economic base still under control
     let v = 0, t = 0;
     for (const id of RID) { const R = REGIONS[id]; if (R.home !== s) continue; const w = R.ind + R.pop * 2; t += w; v += w * TW.share(G, id, s) * (.65 + .35 * G.reg[id].infra / 100); }
@@ -87,8 +88,8 @@ globalThis.TW = globalThis.TW || {};
   TW.shellNeed = (S) => Math.max(4, S.eq.arty.n * .017 * (S.tempo || 1) * (1 + mod(S, 'shells')));
   TW.ammo = (S) => clamp(S.eq.shells.n / (TW.shellNeed(S) * 5), 0, 1);
 
-  // Troops tied down by holding foreign ground, in thousands
-  TW.garrison = (G, s) => { let n = 0; for (const c of cells) if (REGIONS[RID[c.r]].home !== s && G.cells[c.i] === own(s) && RID[c.r] !== 'crimea') n++; return Math.min(n * .3 + (n * n) / 1500, G.sides[s].active * .75); };
+  // Troops tied down by holding foreign ground, in thousands. The further a side advances, the thinner it gets.
+  TW.garrison = (G, s) => { let n = 0; RID.forEach((id, r) => { if (REGIONS[id].home !== s && id !== 'crimea') n += (s === 'ua' ? G.hold[r] : TW.field.size[r] - G.hold[r]) / 31; }); return Math.min(n * .3 + (n * n) / 900, G.sides[s].active * .75); };
   // The first weeks of the 2022 start: surprise and thin lines favour the attacker
   TW.surprise = (G) => (G.start === 'y22' ? 1 + 1.7 * Math.max(0, 1 - G.week / 7) : 1);
   // Total fighting power of one side, split by attack and defence
@@ -100,25 +101,15 @@ globalThis.TW = globalThis.TW || {};
       return fill(S, c) * S.eq[c].q ** .6 * m;
     };
     const v = Object.fromEntries(['tanks', 'afv', 'arty', 'drones'].map((c) => [c, val(c)]));
-    let att = 0, def = 0;
-    for (const k in BRIG) { let x = W[k].b; for (const c in W[k]) if (c !== 'b') x += W[k][c] * v[c]; att += S.brig[k] * BRIG[k].att * x; def += S.brig[k] * BRIG[k].def * x; }
-    const people = TW.manning(S) ** .85 * (1 - TW.garrison(G, s) / Math.max(60, S.active + 40)) * S.xp * (.55 + .45 * clamp(S.morale, 0, 100) / 65) * (1 + mod(S, 'cmd'));
+    let att = 0, def = 0; const u = {}; // u: power of one full-strength brigade of each kind
+    for (const k in BRIG) { let x = W[k].b; for (const c in W[k]) if (c !== 'b') x += W[k][c] * v[c]; u[k] = { att: BRIG[k].att * x, def: BRIG[k].def * x }; att += S.brig[k] * u[k].att; def += S.brig[k] * u[k].def; }
+    const people = (1 - TW.garrison(G, s) / Math.max(60, S.active + 40)) * S.xp * (.55 + .45 * clamp(S.morale, 0, 100) / 65) * (1 + mod(S, 'cmd'));
     const ap = S.eq.air.n * S.eq.air.q * (1 + mod(S, 'air')), air = 1 + .32 * (ap / (ap + E.eq.ad.n * E.eq.ad.q * .55 + 60));
     const f = G.diff && s === G.side ? TW.DIFF[G.diff].me : TW.DIFF[G.diff].ai;
     const fuel = .6 + .4 * clamp(S.fuel / 35, 0, 1);
-    return { att: att * people * air * f * fuel * (s === 'ru' ? TW.surprise(G) : 1), def: def * people * (1 + (air - 1) * .5) * f, people, air, amm, fuel };
-  };
-
-  // Who touches whom. For each region and side: enemy cells that side could attack there, with an approach weight.
-  TW.contacts = (G) => {
-    const T = RID.map(() => ({ ua: [], ru: [] }));
-    for (const c of cells) {
-      const o = G.cells[c.i]; let w = 0;
-      for (const [j, k] of c.nb) if (G.cells[j] !== o) w += k;
-      if (c.by && G.world.by && o > 0) w += .8;
-      if (w > 0) T[c.r][o > 0 ? 'ru' : 'ua'].push([c.i, w]);
-    }
-    return T;
+    const ka = people * air * f * fuel, kd = people * (1 + (air - 1) * .5) * f, man = TW.manning(S) ** .85;
+    for (const k in u) { u[k].att *= ka; u[k].def *= kd; }
+    return { att: att * ka * man, def: def * kd * man, u, people, air, amm, fuel };
   };
 
   // Supply distance from each side's rear, over ground it holds
@@ -137,50 +128,6 @@ globalThis.TW = globalThis.TW || {};
     }
     return d;
   };
-  const supplyAt = (G, s, r, dist, T) => { // 0..1 supply of side s in region r
-    const front = T[r][foe(s)].length ? T[r][foe(s)].map((x) => x[0]) : T[r][s].flatMap(([i]) => cells[i].nb.map((n) => n[0]).filter((j) => G.cells[j] === own(s)));
-    if (!front.length) return 1;
-    let a = 0, n = 0; for (const i of front) { a += Math.min(90, dist[i]); n++; }
-    const S = G.sides[s], g = G.reg[RID[r]];
-    return clamp((1.12 - .0085 * (a / n)) * (.5 + .5 * clamp((S.log + mod(S, 'log') * 100) / 72, 0, 1.15)) * (.9 + .05 * (g.depot[s] || 0)), .18, 1.1);
-  };
-
-  // Complete front picture, used by combat, the AI and the interface
-  TW.frontState = (G) => {
-    const T = TW.contacts(G), P = { ua: TW.power(G, 'ua'), ru: TW.power(G, 'ru') }, dist = { ua: TW.supply(G, 'ua'), ru: TW.supply(G, 'ru') }, sec = {};
-    RID.forEach((id, r) => {
-      const len = { ua: T[r].ua.length, ru: T[r].ru.length };
-      if (len.ua + len.ru) sec[id] = { id, r, T: T[r], len, sup: { ua: supplyAt(G, 'ua', r, dist.ua, T), ru: supplyAt(G, 'ru', r, dist.ru, T) } };
-    });
-    const F = { sec, P, dist };
-    for (const s of ['ua', 'ru']) { F[s] = {}; TW.allocate(G, F, s); }
-    return F;
-  };
-  const front = (G, s, id) => G.sides[s].front[id] || { p: 1, st: 1 };
-  TW.front = front;
-  TW.allocate = (G, F, s, over) => {
-    let sum = 0; const w = {};
-    for (const id in F.sec) {
-      const f = (over && over[id]) || front(G, s, id), x = F.sec[id];
-      const quiet = REGIONS[id].home === 'ru' || !(x.len.ua && x.len.ru) ? .35 : 1; // calm international borders tie down less
-      const active = f.st >= 3 ? 1 : quiet;
-      w[id] = TW.PRIW[f.p] * Math.sqrt(x.len.ua + x.len.ru) * active; sum += w[id];
-    }
-    const out = {}; for (const id in w) out[id] = w[id] / sum;
-    if (over) return out;
-    F[s] = out;
-  };
-  // Expected attack:defence ratio if side s attacks in region id
-  TW.odds = (G, F, s, id, o) => {
-    const x = F.sec[id], d = foe(s); if (!x) return 0;
-    const f = o || front(G, s, id), e = front(G, d, id), post = TW.POSTURE[Math.max(3, f.st)], R = REGIONS[id], g = G.reg[id];
-    const sh = o ? TW.allocate(G, F, s, { [id]: { p: f.p, st: Math.max(3, f.st) } })[id] : F[s][id];
-    const cap = (v) => { const c = 2.6 * (x.len.ua + x.len.ru) + 3; return v < c ? v : c + (v - c) * .35; };
-    const A = cap(F.P[s].att * sh) * x.sup[s] * post.att;
-    const B = (cap(F.P[d].def * F[d][id]) * x.sup[d] + .10 * x.len[s] + (R.home === d ? .3 : 0)) * TW.POSTURE[e.st].def * (1 + g.fort[d] / 85) * (R.home === d || R.home === 'ua' ? R.ter : 1);
-    return A / Math.max(.2, B);
-  };
-
   // ---------- Applying effects ----------
   TW.applyFx = (G, s, fx) => {
     const S = G.sides[s];
@@ -191,7 +138,7 @@ globalThis.TW = globalThis.TW || {};
       else if (k === 'west') { for (const c in G.sides.ua.op) if (COUNTRIES[c].t === 'west') G.sides.ua.op[c] = clamp(G.sides.ua.op[c] + v); }
       else if (k === 'eq') { for (const c in v) S.eq[c].n = Math.max(0, S.eq[c].n + v[c]); }
       else if (k === 'eqp') { for (const c in v) S.eq[c].n = Math.max(0, S.eq[c].n * (1 + v[c])); }
-      else if (k === 'brig') { for (const c in v) S.brig[c] += v[c]; }
+      else if (k === 'brig') { for (const c in v) { S.brig[c] += v[c]; if (G.units) for (let i = 0; i < v[c]; i++) TW.spawn(G, s, c); } }
       else if (k === 'esc') G.world.esc = clamp(G.world.esc + v);
       else if (k === 'sea') G.world.sea = clamp(G.world.sea + v, 5, 100);
       else if (k === 'oil') G.world.oil = clamp(G.world.oil * (1 + v), .4, 2);
@@ -200,6 +147,7 @@ globalThis.TW = globalThis.TW || {};
       else if (k === 'gdp') S.gdp *= 1 + v / 100;
       else if (k === 'res') S.res.pts += v;
       else if (k === 'ind') S.ind *= v;
+      else if (k === 'active' && G.units) { if (v > 0) S.reserve += v; else { for (const u of G.units) if (u.s === s) u.str *= 1 + v / S.active; S.active += v; } }
       else if (k === 'reserve' || k === 'active') S[k] = Math.max(0, S[k] + v);
       else if (k === 'xp') S.xp = clamp(S.xp + v, .5, 1.6);
       else if (k === 'tre') S.tre += v;
@@ -213,7 +161,7 @@ globalThis.TW = globalThis.TW || {};
   const side = (id, o) => ({
     id, tre: 0, debt: 0, gdp: 0, gdp0: 0, tax: 34, def: 12, civ: 100, maint: 100, infl: 9, energy: 90, fuel: 70, fuelGain: 0, food: 70, foodExp: 60, ind: 100, sanc: 0, rnd: 10,
     support: 70, morale: 70, stability: 65, standing: 60, pc: 40, exh: 5, log: 65, ready: .85, xp: 1, active: 0, reserve: 0, train: [], mob: 1, trainLen: 1, acct: 0, tempo: 1, trend: 0,
-    eq: {}, lines: { tanks: 1, afv: 2, arty: 2, ad: 1, air: 0, drones: 3, missiles: 1, shells: 3, naval: 0 }, brig: {}, orders: [], projects: [], tech: {}, res: { id: null, pts: 0 }, front: {}, strike: { t: 'none', i: 1 },
+    eq: {}, lines: { tanks: 1, afv: 2, arty: 2, ad: 1, air: 0, drones: 3, missiles: 1, shells: 3, naval: 0 }, brig: {}, orders: [], projects: [], tech: {}, res: { id: null, pts: 0 }, strike: { t: 'none', i: 1 },
     cas: 0, dead: 0, lost: {}, aid: [], op: {}, cool: {}, deleg: {}, pacts: [], trades: [], embargo: [], sold: {}, bud: {}, ...o,
   });
   const eq = (...v) => Object.fromEntries(EQN.map((k, i) => [k, { n: v[i][0], q: v[i][1] }]));
@@ -241,9 +189,17 @@ globalThis.TW = globalThis.TW || {};
     },
   };
 
+  SETUP.j26 = structuredClone(SETUP.j24);
+  {
+    const { ua, ru } = SETUP.j26, n = (S, o) => { for (const c in o) S.eq[c].n = o[c]; };
+    Object.assign(ua, { tre: 4800, debt: 205000, gdp: 182000, support: 68, morale: 61, exh: 48, active: 590, reserve: 20, ind: 420, energy: 56, brig: { inf: 58, mech: 30, arty: 24, drone: 22, terr: 30 }, tech: { ...ua.tech, d3: 1, i2: 1, a2: 1 } }); n(ua, { drones: 170, missiles: 420, shells: 640 });
+    Object.assign(ru, { tre: 52000, debt: 430000, gdp: 2230000, support: 60, morale: 57, exh: 46, active: 700, reserve: 45, ind: 1150, sanc: 60, infl: 8, brig: { inf: 82, mech: 36, arty: 34, drone: 20, terr: 34 }, tech: { ...ru.tech, d3: 1, i1: 1, l2: 1 } }); n(ru, { drones: 210, missiles: 1600, tanks: 2100 });
+    SETUP.j26.fort.ua.donetsk = 55; SETUP.j26.fort.ua.dnipro = 30; SETUP.j26.infra = 58;
+  }
+
   TW.newGame = (o) => {
-    const C = structuredClone(SETUP[o.start || 'n22']);
-    const G = { v: 1, seed: (o.seed || 1) | 0, week: 0, start: o.start || 'n22', mode: o.mode || 'hist', diff: o.diff || 'normal', side: o.side, alt: o.alt || '', date: Date.parse(TW.STARTS[o.start || 'n22'].date), cells: [], sides: {}, reg: {},
+    const C = structuredClone(SETUP[o.start || 'j26']);
+    const G = { v: 2, seed: (o.seed || 1) | 0, week: 0, start: o.start || 'j26', mode: o.mode || 'hist', diff: o.diff || 'normal', side: o.side, alt: o.alt || '', date: Date.parse(TW.STARTS[o.start || 'j26'].date), cells: [], sides: {}, reg: {},
       world: { esc: C.esc, sea: C.sea, oil: 1, by: C.by }, talks: { trust: C.trust, cease: 0, cool: 0, last: null, meet: 0 }, log: [], hist: [], pending: [], seen: {}, over: null, report: null };
     for (const s of ['ua', 'ru']) {
       const S = (G.sides[s] = side(s, C[s])); S.gdp0 = S.gdp; S.acct = s === 'ua' ? 500 : 2600;
@@ -251,10 +207,7 @@ globalThis.TW = globalThis.TW || {};
       if (s === 'ru') { S.lines = { tanks: 2, afv: 2, arty: 2, ad: 1, air: 1, drones: 2, missiles: 2, shells: 3, naval: 0 }; S.tax = C.ru.tax; }
       if (s === 'ua') S.aid = o.start === 'y22' ? [{ c: 'us', k: 'money', v: 330, w: 20 }, { c: 'eu', k: 'money', v: 270, w: 26 }] : [{ c: 'us', k: 'money', v: 330, w: 26 }, { c: 'eu', k: 'money', v: 370, w: 32 }];
     }
-    const occ = TW.map.fronts[G.start];
-    G.cells = cells.map((c) => { const id = RID[c.r]; return REGIONS[id].home === 'ru' || id === 'crimea' || occ.some((p) => inRing(c.x, c.y, p)) ? -1 : 1; });
-    for (const id of RID) G.reg[id] = { fort: { ua: C.fort.ua[id] ?? (G.start === 'y22' ? 3 : 12), ru: C.fort.ru[id] ?? 14 }, infra: REGIONS[id].home === 'ru' ? 92 : ['donetsk', 'luhansk', 'kherson', 'zaporizhzhia', 'kharkiv'].includes(id) ? C.infra - 8 : C.infra, depot: { ua: 0, ru: 0 }, shield: 0, adv: { ua: 0, ru: 0 }, stance: 'open' };
-    G.held0 = TW.heldShare(G);
+    for (const id of RID) G.reg[id] = { fort: { ua: C.fort.ua[id] ?? (G.start === 'y22' ? 3 : 12), ru: C.fort.ru[id] ?? 14 }, infra: REGIONS[id].home === 'ru' ? 92 : ['donetsk', 'luhansk', 'kherson', 'zaporizhzhia', 'kharkiv'].includes(id) ? C.infra - 8 : C.infra, depot: { ua: 0, ru: 0 }, shield: 0, hot: 0, stance: 'open' };
     if (G.mode === 'alt' && TW.ALTS[o.alt]) {
       const f = TW.ALTS[o.alt].fx;
       for (const k in f) if (k === 'ua' || k === 'ru') TW.applyFx(G, k, f[k]); else if (k === 'oil') G.world.oil = f[k]; else TW.applyFx(G, 'ua', { [k]: f[k] });
@@ -271,11 +224,9 @@ globalThis.TW = globalThis.TW || {};
       const k = o.sand[s === o.side ? 'me' : 'foe'], S = G.sides[s];
       for (const c of EQN) S.eq[c].n *= k.eq; S.gdp *= k.eco; S.tre *= k.eco; S.ind *= k.eco; S.reserve *= k.men; S.active *= Math.min(1.3, k.men); S.support = clamp(S.support * (.6 + .4 * k.men));
     }
+    TW.initBattle(G); G.held0 = TW.heldShare(G);
+    for (const s of ['ua', 'ru']) G.sides[s].intake = TW.MOB[G.sides[s].mob][s] * .9;
     for (const s of ['ua', 'ru']) { const S = G.sides[s]; S.gdp0 = S.gdp; S.base = S.gdp / Object.values(TW.gdpFactors(G, s)).reduce((a, x) => a * x, 1); S.eq0 = Object.fromEntries(EQN.map((c) => [c, S.eq[c].n])); S.res.id = TECH.find((t) => !S.tech[t.id] && t.t <= 2 && TW.canResearch(S, t)).id; }
-    // Opening dispositions
-    const set = (s, m) => { for (const id in m) G.sides[s].front[id] = { p: m[id][0], st: m[id][1] }; };
-    if (G.start === 'y22') { set('ru', { kyiv: [4, 4], chernihiv: [2, 3], sumy: [2, 3], kharkiv: [3, 4], luhansk: [2, 3], donetsk: [3, 3], kherson: [3, 4], zaporizhzhia: [2, 3], mykolaiv: [2, 3], zhytomyr: [1, 2] }); set('ua', { kyiv: [4, 2], chernihiv: [2, 1], sumy: [1, 1], kharkiv: [3, 2], luhansk: [2, 1], donetsk: [3, 1], kherson: [2, 1], zaporizhzhia: [2, 1], mykolaiv: [2, 2] }); }
-    else { set('ru', { luhansk: [2, 2], donetsk: [4, 3], zaporizhzhia: [2, 1], kherson: [1, 1], kharkiv: [1, 1] }); set('ua', { luhansk: [2, 2], donetsk: [4, 1], zaporizhzhia: [2, 2], kherson: [1, 1], kharkiv: [2, 1] }); }
     TW.budget(G, 'ua'); TW.budget(G, 'ru');
     log(G, 'key', TW.STARTS[G.start].n + ': you lead ' + TW.SIDES[G.side].name, TW.STARTS[G.start].d);
     TW.record(G);
@@ -379,8 +330,8 @@ globalThis.TW = globalThis.TW || {};
         need(!c.lim || (S.sold[c.id] || 0) < c.lim, 'The storage sites are empty.'); need(S.orders.length < 14, 'Too many open contracts. Wait for deliveries.');
         S.sold[c.id] = (S.sold[c.id] || 0) + 1; S.acct -= c.cost; S.orders.push({ id: c.id, c: c.c, n: c.n, q: c.q, ql: c.ql, wk: c.wk, w0: c.wk });
       } else if (a === 'raise') {
-        const b = BRIG[x.k]; need(S.acct >= b.cost, 'Not enough money in the defence account.'); need(S.reserve >= b.men, 'Not enough trained reserves.'); S.acct -= b.cost; S.reserve -= b.men; S.active += b.men; S.brig[x.k]++;
-      } else if (a === 'disband') { need(S.brig[x.k] > 1, 'You need to keep at least one.'); S.brig[x.k]--; }
+        const b = BRIG[x.k]; need(S.acct >= b.cost, 'Not enough money in the defence account.'); need(S.reserve >= b.men, 'Not enough trained reserves.'); S.acct -= b.cost; S.reserve -= b.men; S.active += b.men; S.brig[x.k]++; TW.spawn(G, s, x.k);
+      } else if (a === 'disband') { const L = G.units.filter((u) => u.s === s && u.k === x.k); need(L.length > 1, 'You need to keep at least one.'); TW.disband(G, L.sort((p, q) => p.str - q.str)[0]); }
       else if (a === 'project' || a === 'local') {
         const p = a === 'project' ? TW.PROJECTS[x.id] : TW.LOCAL[x.id], cost = p.cost[s] || p.cost; need(S.tre >= cost, 'The treasury cannot cover this.');
         need(!S.projects.some((q) => q.id === x.id && q.r === x.r), 'This is already under way.');
@@ -440,7 +391,6 @@ globalThis.TW = globalThis.TW || {};
   };
 
   // ---------- War ----------
-  const loseMen = (S, k) => { const n = Math.min(S.active * .3, k); S.active -= n; S.cas += n; const back = .5 + mod(S, 'med'); S.dead += n * (1 - back) * .62; S.train.push({ n: n * back * .8, w: 7, q: 1.08 }); return n; };
   const loseEq = (S, c, n) => { n = Math.min(S.eq[c].n, n); S.eq[c].n -= n; S.lost[c] = (S.lost[c] || 0) + n; return n; };
   const strikes = (G, s, rep) => {
     const S = G.sides[s], E = G.sides[foe(s)], t = S.strike.t; if (t === 'none') return;
@@ -457,46 +407,13 @@ globalThis.TW = globalThis.TW || {};
     if (t === 'ports') { if (s === 'ru') { G.world.sea = clamp(G.world.sea - hit * .08, 5, 100); G.reg.odesa.infra = clamp(G.reg.odesa.infra - hit * .05, 20, 100); } else { loseEq(E, 'naval', hit * .02); G.world.sea = clamp(G.world.sea + hit * .06); } }
     if (s === 'ua' && t !== 'logistics' && t !== 'ports') G.world.esc = clamp(G.world.esc + hit * .012);
   };
-  const war = (G, rep) => {
-    for (const id of RID) G.reg[id].hot = 0;
-    if (G.talks.cease > 0) { for (const s of ['ua', 'ru']) G.sides[s].tempo = .3; return; }
-    const F = TW.frontState(G), season = TW.season(G).k, tempo = { ua: .5, ru: .5 }, flips = [];
-    for (const id in F.sec) {
-      const x = F.sec[id], g = G.reg[id], R = REGIONS[id];
-      for (const s of ['ua', 'ru']) {
-        const d = foe(s), f = front(G, s, id), P = TW.POSTURE[f.st], Q = TW.POSTURE[front(G, d, id).st];
-        const A = F.P[s].att * F[s][id] * x.sup[s], B = F.P[d].def * F[d][id] * x.sup[d];
-        tempo[s] += F[s][id] * (P.use - .5);
-        if (!x.len[s] || !P.att) { if (x.len[s] && x.len[d]) { loseMen(G.sides[s], Math.min(A, B) * .007); } continue; }
-        g.hot = 1;
-        const st = f.st >= 3 ? f : null, post = st ? 1 : .45 / .85;
-        const ratio = TW.odds(G, F, s, id) * post * (.84 + rnd(G) * .32);
-        const I = Math.min(A, B * 1.4) * P.use, big = f.st >= 3 ? 1 : .3;
-        const la = loseMen(G.sides[s], I * .068 * big * P.own * clamp(ratio, .3, 3) ** -.4), ld = loseMen(G.sides[d], I * .051 * big * Q.own * clamp(ratio, .3, 3) ** .35);
-        rep.cas[s] += la; rep.cas[d] += ld;
-        for (const [side2, l, k] of [[s, la, 1.35], [d, ld, .85]]) { const Z = G.sides[side2], h = l * k * (1 - mod(Z, 'armor')); for (const [c, v] of [['tanks', 4], ['afv', 10], ['arty', 2.6]]) rep.eq[side2][c] = (rep.eq[side2][c] || 0) + loseEq(Z, c, h * v * Math.min(1, fill(Z, c) * 1.1)); }
-        // Ground
-        const pace = f.st >= 3 ? 1 : .5;
-        let gain = ratio > 1 ? 1.25 * (ratio - 1) * Math.sqrt(x.len[s]) * season * pace / (1 + g.fort[d] / 45) : 0;
-        if (ratio > 1.8) gain *= 1 + (ratio - 1.8) * .9;
-        if (TW.POSTURE.indexOf(Q) === 0) gain += .8;
-        g.adv[s] = Math.min(g.adv[s] * .8 + Math.min(gain, 13), 16);
-        const T = x.T[s].map(([i, w]) => [i, w ** 1.4 * (.7 + rnd(G) * .6) / (1 + cells[i].city * .8), 1 + cells[i].city * (R.home === d || cells[i].city > 1 ? 1.6 : 1) + (w < .5 ? 2.2 : 0)]).sort((a, b) => b[1] - a[1]);
-        let took = 0;
-        while (T.length && g.adv[s] >= T[0][2]) { const [i, , c] = T.shift(); g.adv[s] -= c; flips.push([i, s, d, id]); took++; }
-        if (took) { g.fort[d] = clamp(g.fort[d] - took * 2.2); g.fort[s] = clamp(g.fort[s] * .93); g.infra = clamp(g.infra - took * .4, 25, 100); if (took > 4) { const Z = G.sides[d]; loseMen(Z, took * .22); } }
-        g.infra = clamp(g.infra - big * .06, 25, 100);
-      }
-      for (const s of ['ua', 'ru']) if (x.len[foe(s)]) { const st = front(G, s, id).st; g.fort[s] = clamp(g.fort[s] + [0, 1.5, .8, .3, .1][st] * (1 + mod(G.sides[s], 'fort')) * (1 - g.fort[s] / 130)); }
-    }
-    for (const [i, s, , id] of flips) { G.cells[i] = own(s); rep.gain[id] = (rep.gain[id] || 0) + own(s); if (cells[i].city) { const n = TW.map.cities.find((c) => c.cell === i); if (n) TW.cityFalls(G, n, s); } }
-    // Cut-off pockets
-    for (const s of ['ua', 'ru']) { const d = TW.supply(G, s); let lostCells = 0; for (const c of cells) if (G.cells[c.i] === own(s) && d[c.i] > 1e8 && rnd(G) < (c.city ? .12 : .4)) { G.cells[c.i] = -own(s); rep.gain[RID[c.r]] = (rep.gain[RID[c.r]] || 0) - own(s); lostCells++; if (c.city) { const n = TW.map.cities.find((q) => q.cell === c.i); if (n) TW.cityFalls(G, n, foe(s)); } } if (lostCells) { loseMen(G.sides[s], lostCells * .5); if (lostCells > 3) log(G, 'war', TW.SIDES[s].adj + ' units cut off', 'Encircled positions are being lost.', s); } }
+  // Weekly consumption that follows from how much of the army was fighting
+  const wear = (G, rep) => {
     for (const s of ['ua', 'ru']) {
-      const S = G.sides[s], E = G.sides[foe(s)]; S.tempo = tempo[s] * (s === 'ru' ? 1 : 1);
+      const S = G.sides[s], E = G.sides[foe(s)], n = G.units.filter((u) => u.s === s).length || 1, k = (S.tempo = clamp(.35 + (rep.eng[s] / (56 * n)) * 2, .3, 2.2));
       S.eq.shells.n = Math.max(0, S.eq.shells.n - TW.shellNeed(S) * (.45 + .55 * TW.ammo(S)));
-      const du = S.eq.drones.n * .085 * tempo[s]; S.eq.drones.n -= du; S.lost.drones = (S.lost.drones || 0) + du;
-      loseEq(S, 'air', S.eq.air.n * .0035 * tempo[s] * clamp(E.eq.ad.n * E.eq.ad.q / 300, .3, 1.6)); loseEq(S, 'ad', S.eq.ad.n * .0025 * tempo[s]);
+      const du = S.eq.drones.n * .085 * k; S.eq.drones.n -= du; S.lost.drones = (S.lost.drones || 0) + du;
+      loseEq(S, 'air', S.eq.air.n * .0035 * k * clamp(E.eq.ad.n * E.eq.ad.q / 300, .3, 1.6)); loseEq(S, 'ad', S.eq.ad.n * .0025 * k);
     }
     const nu = G.sides.ua.eq.naval, nr = G.sides.ru.eq.naval, bal = clamp(58 + nu.n * nu.q * 1.1 - nr.n * nr.q * .75 + (TW.share(G, 'odesa', 'ua') - 1) * 90, 5, 100);
     G.world.sea = clamp(G.world.sea + (bal - G.world.sea) * .02, 5, 100);
@@ -513,14 +430,14 @@ globalThis.TW = globalThis.TW || {};
   const people = (G, s, rep) => {
     const S = G.sides[s], M = TW.MOB[S.mob], T = TW.TRAIN[S.trainLen];
     const will = clamp(.55 + S.support / 130 - S.exh / 260, .35, 1.2);
+    if (S.hurt) { S.train.push({ n: S.hurt, w: 7, q: 1.08 }); S.hurt = 0; }
     S.intake = M[s] * will; S.train.push({ n: S.intake, w: T.w, q: T.q * (1 + mod(S, 'train')) });
     for (const t of S.train) if (--t.w <= 0) { const n = S.active + S.reserve; S.xp = clamp((S.xp * n + t.q * .97 * t.n) / (n + t.n), .5, 1.6); S.reserve += t.n; }
     S.train = S.train.filter((t) => t.w > 0);
-    const gap = TW.menNeeded(S) - S.active; if (gap > 0) { const n = Math.min(gap, S.reserve, 26); S.active += n; S.reserve -= n; } else if (gap < -5) { S.active += gap * .2; S.reserve -= gap * .2; }
-    const lossRate = rep.cas[s] / Math.max(80, S.active), ground = Object.entries(rep.gain).reduce((a, [id, v]) => a + v * own(s) * (REGIONS[id].home === s ? 1.4 : 1), 0);
+    const lossRate = rep.cas[s] / Math.max(80, S.active), ground = Object.entries(rep.gain).reduce((a, [id, v]) => a + (v / 31) * own(s) * (REGIONS[id].home === s ? 1.4 : 1), 0);
     S.trend = S.trend * .86 + ground;
     const F = rep.sup[s];
-    const mt = 58 + (s === 'ua' ? 9 : 0) + (F - .8) * 45 + (TW.ammo(S) - .7) * 14 + clamp(S.trend * .6, -16, 12) - S.exh * .22 - lossRate * 700 + (S.support - 55) * .16 + (S.maint - 100) * .05 - (S.arrears ? 10 : 0) + (TW.manning(S) - .9) * 22;
+    const mt = 58 + (s === 'ua' ? 9 : 0) + (F - .8) * 45 + (TW.ammo(S) - .7) * 14 + clamp(S.trend * .5, -10, 10) - S.exh * .22 - lossRate * 700 + (S.support - 55) * .16 + (S.maint - 100) * .05 - (S.arrears ? 10 : 0) + (TW.manning(S) - .9) * 22;
     S.morale = clamp(S.morale + (mt - S.morale) * .07);
     S.exh = clamp(S.exh + (G.talks.cease > 0 ? -.35 : .1 + lossRate * 16 + S.mob * .035 + Math.max(0, S.infl - 12) * .008 + (S.energy < 45 ? .08 : 0)) - S.exh * .0016);
     const terr = s === 'ua' ? clamp((TW.heldShare(G) - G.held0) * 80, -14, 14) : (G.held0 - TW.heldShare(G)) * 60 - (1 - ['bryansk', 'kursk', 'belgorod', 'voronezh', 'rostov', 'krasnodar'].reduce((a, id) => a + TW.share(G, id, 'ru'), 0) / 6) * 60;
@@ -574,13 +491,13 @@ globalThis.TW = globalThis.TW || {};
   TW.broken = (G, D) => TW.contested(G).filter((id) => G.reg[id].stance === 'firm' && (D.terr[id] === foe(G.side) || (D.terr[id] !== G.side && TW.share(G, id, G.side) < .98)));
   TW.sign = (G, D) => {
     const broken = TW.broken(G, D).length, me = G.sides[G.side]; me.support = clamp(me.support - broken * 7); me.stability = clamp(me.stability - broken * 6);
-    for (const id in D.terr) if (D.terr[id] === 'ua' || D.terr[id] === 'ru') for (const i of by[RID.indexOf(id)]) G.cells[i] = own(D.terr[id]);
+    for (const id in D.terr) if (D.terr[id] === 'ua' || D.terr[id] === 'ru') { const q = RID.indexOf(id); for (const p of TW.field.list) if (TW.field.reg[p] === q) G.ctl[p] = own(D.terr[id]); G.hold[q] = D.terr[id] === 'ua' ? TW.field.size[q] : 0; }
     G.sides.ru.tre -= D.rep * 1000; G.sides.ua.tre += D.rep * 1000; if (D.relief !== 'none') G.sides.ru.sanc *= D.relief === 'full' ? .1 : .5;
     log(G, 'key', 'Peace treaty signed', 'The war is over.'); TW.finish(G, 'peace', D);
   };
 
   TW.finish = (G, type, D) => {
-    const s = G.side, S = G.sides[s], E = G.sides[foe(s)], held = TW.heldShare(G), parts = [];
+    const s = G.side, S = G.sides[s], held = TW.heldShare(G), parts = [];
     const ru = ['bryansk', 'kursk', 'belgorod', 'voronezh', 'rostov', 'krasnodar'].reduce((a, id) => a + TW.share(G, id, 'ru'), 0) / 6;
     const terr = s === 'ua' ? clamp((held - .55) / .45 * 100) : clamp(38 + (G.held0 - held) * 260 - (1 - ru) * 200);
     parts.push(['Territory', terr, .34]); parts.push(['Economy', clamp(S.gdp / S.gdp0 * 100 - 30 - Math.max(0, S.debt / S.gdp - 1) * 25), .16]); parts.push(['National unity', clamp((S.support + S.stability) / 2), .16]);
@@ -618,19 +535,20 @@ globalThis.TW = globalThis.TW || {};
     G.hist.push(r);
   };
 
-  // ---------- One week ----------
-  TW.step = (G) => {
-    if (G.over) return;
-    G.week++; G.date += 6048e5; const mark = G.log.length, sides = ['ua', 'ru'];
+  // ---------- Time ----------
+  TW.tick = (G) => { if (G.over) return; TW.battle(G); G.t++; G.date += 108e5; if (G.t % 56 === 0) week(G); };
+  TW.step = (G) => { do TW.tick(G); while (G.t % 56 && !G.over); };
+  const week = (G) => {
+    G.week++; const mark = G.log.length, sides = ['ua', 'ru'], rep = G.wk || TW.newWeek(); G.wk = null;
     for (const s of sides) if (s !== G.side || G.auto) TW.ai(G, s, {}); else TW.ai(G, s, G.sides[s].deleg, true);
-    const F = TW.frontState(G), rep = { cas: { ua: 0, ru: 0 }, eq: { ua: {}, ru: {} }, gain: {}, strikes: [], sup: {} };
-    for (const s of sides) { let a = 0, n = 0; for (const id in F.sec) { const w = F[s][id]; a += F.sec[id].sup[s] * w; n += w; } rep.sup[s] = n ? a / n : 1; G.sides[s].supply = rep.sup[s]; }
+    for (const id of RID) G.reg[id].hot = rep.gain[id] ? 1 : 0;
+    for (const s of sides) { const L = G.units.filter((u) => u.s === s); rep.sup[s] = L.length ? L.reduce((a, u) => a + u.sup, 0) / L.length : 1; G.sides[s].supply = rep.sup[s]; }
     for (const s of sides) economy(G, s);
     if (!G.talks.cease) for (const s of sides) strikes(G, s, rep);
-    war(G, rep);
+    wear(G, rep);
     for (const s of sides) { people(G, s, rep); abroad(G, s); }
     // Escalation cools slowly, and rises while Russian home regions are contested
-    let deep = 0; for (const id of RID) if (REGIONS[id].home === 'ru') deep += TW.share(G, id, 'ua') * by[RID.indexOf(id)].length;
+    let deep = 0; for (const id of RID) if (REGIONS[id].home === 'ru') deep += G.hold[RID.indexOf(id)] / 31;
     G.world.esc = clamp(G.world.esc + (30 - G.world.esc) * .012 + Math.min(.5, deep * .02) + (G.sides.ru.stability < 25 ? .4 : 0));
     G.talks.trust = clamp(G.talks.trust - .25 - Math.min(.3, TW.firm(G) * .05) + (G.talks.cease ? 1 : 0));
     for (const id of RID) G.reg[id].infra = clamp(G.reg[id].infra + (G.reg[id].hot ? .006 : .004) * (92 - G.reg[id].infra), 0, 92);
@@ -638,7 +556,7 @@ globalThis.TW = globalThis.TW || {};
     if (G.world.by && G.mode !== 'alt' && G.start === 'y22' && G.week > 7 && G.sides.ru.op.by < 97 && TW.share(G, 'kyiv', 'ru') < .25 && !G.sides.ru.pacts.includes('by')) { G.world.by = 0; log(G, 'key', 'Belarus closes the northern axis', 'Its leadership no longer allows attacks from its territory. Units north of Kyiv are cut off from supply.'); }
     events(G);
     G.report = rep;
-    for (const id in rep.gain) if (Math.abs(rep.gain[id]) >= 3) log(G, 'war', TW.SIDES[rep.gain[id] > 0 ? 'ua' : 'ru'].adj + ' advance in ' + REGIONS[id].name, 'About ' + TW.km2(Math.abs(rep.gain[id])).toLocaleString('en-US') + ' km² changed hands.', rep.gain[id] > 0 ? 'ua' : 'ru');
+    for (const id in rep.gain) if (Math.abs(rep.gain[id]) > 12) log(G, 'war', TW.SIDES[rep.gain[id] > 0 ? 'ua' : 'ru'].adj + ' advance in ' + REGIONS[id].name, 'About ' + TW.km2(Math.abs(rep.gain[id])).toLocaleString('en-US') + ' km² changed hands.', rep.gain[id] > 0 ? 'ua' : 'ru');
     TW.record(G);
     // Endings
     const held = TW.heldShare(G); G.clear = held >= .9995 ? (G.clear || 0) + 1 : 0;

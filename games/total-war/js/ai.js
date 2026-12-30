@@ -3,34 +3,6 @@
 globalThis.TW = globalThis.TW || {};
 {
   const { REGIONS, EQ, COUNTRIES } = TW, { clamp, rnd, foe } = TW;
-  const LIKE = { ua: { luhansk: 1, donetsk: 1.1, zaporizhzhia: 1.25, kherson: 1.05, crimea: .9 }, ru: { donetsk: 1.25, luhansk: 1.12, zaporizhzhia: 1.05, kharkiv: 1, kherson: .95, kyiv: 1, odesa: 1, mykolaiv: .95, dnipro: .95, sumy: .85, chernihiv: .85 } };
-
-  const fronts = (G, s) => {
-    const S = G.sides[s], F = TW.frontState(G), noise = TW.DIFF[G.diff].noise, d = foe(s), ids = Object.keys(F.sec);
-    const tired = S.fuel < 18 || TW.ammo(S) < .3 || S.supply < .5 || TW.manning(S) < .62 || S.morale < 34;
-    if (G.start === 'y22' && G.week < 5 && s === 'ru') return;
-    const danger = (id) => F.sec[id].len[d] ? TW.odds(G, F, d, id) : 0;
-    const plan = {}; let best = null;
-    if (!tired) for (const id of ids) {
-      if (!F.sec[id].len[s]) continue;
-      const home = REGIONS[id].home; let k = home === s ? (s === 'ua' ? LIKE.ua[id] || 1.15 : 2) : s === 'ru' ? LIKE.ru[id] || .7 : G.world.esc < 55 && S.support > 45 ? .72 : .3;
-      const o = TW.odds(G, F, s, id, { p: 4, st: 4 }) * (1 + (rnd(G) - .5) * 2 * noise);
-      const keep = S.aim === id ? 1.18 : 1, v = o * k * keep;
-      if (!best || v > best.v) best = { id, v, o };
-    }
-    const need = s === 'ru' ? (S.exh > 60 ? 1.2 : .92) : (S.exh > 60 ? 1.35 : 1.08);
-    const go = best && best.o > need * (TW.season(G).k < .6 ? 1.15 : 1);
-    S.aim = go ? best.id : null;
-    const main = ids.map((id) => [id, danger(id) * (1 + TW.regionValue(id) / 40)]).sort((a, b) => b[1] - a[1]);
-    ids.forEach((id) => { const z = danger(id); plan[id] = { p: z > 1.05 ? 3 : z > .75 ? 2 : 1, st: z > 1.5 && REGIONS[id].home !== s && F.sec[id].sup[s] < .42 ? 0 : z > .8 ? 1 : 2 }; });
-    if (main[0] && main[0][1] > 1) plan[main[0][0]].p = Math.max(3, plan[main[0][0]].p);
-    if (go) {
-      plan[best.id] = { p: 4, st: best.o > need * 1.25 && S.fuel > 30 && TW.ammo(S) > .55 ? 4 : 3 };
-      if (s === 'ru' && best.id !== 'donetsk' && F.sec.donetsk && F.sec.donetsk.len.ru && !tired) plan.donetsk = { p: 3, st: 3 };
-    } else if (s === 'ru' && !tired && F.sec.donetsk && F.sec.donetsk.len.ru) plan.donetsk = { p: 4, st: 3 };
-    for (const id in plan) S.front[id] = plan[id];
-  };
-
   const production = (G, s) => {
     const S = G.sides[s], miss = (c) => clamp(1 - TW.fill(S, c), 0, 1);
     S.lines = { tanks: 1 + Math.round(miss('tanks') * 4), afv: 1 + Math.round(miss('afv') * 5), arty: 1 + Math.round(miss('arty') * 5), ad: S.energy < 60 || S.eq.ad.n < S.eq0.ad * .8 ? 3 : 1, air: s === 'ru' && S.eq.air.n < S.eq0.air * .85 ? 2 : 0, drones: 2 + Math.round(miss('drones') * 3), missiles: S.eq.missiles.n < 250 ? 2 : 1, shells: TW.ammo(S) < .5 ? 5 : TW.ammo(S) < .9 ? 3 : 1, naval: s === 'ua' && S.eq.naval.n < 25 ? 1 : 0 };
@@ -41,8 +13,8 @@ globalThis.TW = globalThis.TW || {};
     }
   };
   const forces = (G, s) => {
-    const S = G.sides[s], man = TW.manning(S);
-    if (man > .95 && S.reserve > 14 && S.acct > 250) { const k = TW.fill(S, 'tanks') > .92 && TW.fill(S, 'afv') > .9 ? 'mech' : TW.fill(S, 'drones') > .8 && S.brig.drone < S.brig.inf * .4 ? 'drone' : TW.fill(S, 'arty') > .95 && TW.ammo(S) > .8 && S.brig.arty < S.brig.inf * .5 ? 'arty' : 'inf'; TW.act(G, s, 'raise', { k }); }
+    const S = G.sides[s], man = TW.manning(S), full = Object.values(S.brig).reduce((a, x) => a + x, 0) > (s === 'ua' ? 185 : 235) + Math.max(0, S.reserve - 40) * .5;
+    for (let i = 0; i < 3 && !full && man > .93 && S.reserve > 14 && S.acct > 250; i++) { const k = TW.fill(S, 'tanks') > .92 && TW.fill(S, 'afv') > .9 ? 'mech' : TW.fill(S, 'drones') > .8 && S.brig.drone < S.brig.inf * .4 ? 'drone' : TW.fill(S, 'arty') > .95 && TW.ammo(S) > .8 && S.brig.arty < S.brig.inf * .5 ? 'arty' : 'inf'; TW.act(G, s, 'raise', { k }); }
     if (S.cool.mob > G.week) return;
     if ((man < .84 || (man < .97 && S.reserve < 6)) && S.reserve < 25 && S.mob < 3 && S.support > (S.mob === 2 ? 52 : 34)) { if (!TW.act(G, s, 'mob', { v: S.mob + 1 })) S.cool.mob = G.week + 14; }
     else if (man > .97 && S.reserve > (S.trend < -4 ? 400 : 150) && S.mob > 0) { if (!TW.act(G, s, 'mob', { v: S.mob - 1 })) S.cool.mob = G.week + 14; }
@@ -59,7 +31,7 @@ globalThis.TW = globalThis.TW || {};
       const has = (id) => S.projects.some((p) => p.id === id);
       const pick = S.energy < 62 && !has('grid') ? 'grid' : S.fuel < 40 && S.fuelGain < 3.5 && !has('refinery') ? 'refinery' : S.log < 58 && !has('rail') ? 'rail' : S.food < 30 && !has('grain') ? 'grain' : S.support < 46 && !has('social') && S.tre > 900 ? 'social' : rich && !has('factory') && S.ind < (s === 'ua' ? 480 : 1900) ? 'factory' : null;
       if (pick) TW.act(G, s, 'project', { id: pick });
-      if (S.tre > 700 && G.week % 4 === 0) { const F = TW.contacts(G), hot = TW.RID.filter((id, r) => F[r][foe(s)].length > 2).sort((a, b2) => G.reg[a].fort[s] / (TW.front(G, s, a).p + 1) - G.reg[b2].fort[s] / (TW.front(G, s, b2).p + 1)); if (hot[0] && G.reg[hot[0]].fort[s] < 80) TW.act(G, s, 'local', { id: 'fort', r: hot[0] }); }
+      if (S.tre > 700 && G.week % 4 === 0) { const n = {}; for (const u of G.units) if (u.s !== s) { const q = TW.field.reg[TW.field.at(u.x, u.y)]; if (q >= 0) n[TW.RID[q]] = (n[TW.RID[q]] || 0) + 1; } const press = (id) => G.reg[id].fort[s] / (1 + (n[id] || 0)), hot = TW.RID.filter((id) => G.reg[id].hot && TW.share(G, id, s) > .03).sort((a, b2) => press(a) - press(b2)); if (hot[0] && G.reg[hot[0]].fort[s] < 80) TW.act(G, s, 'local', { id: 'fort', r: hot[0] }); }
     }
   };
   const ORDER = { ua: ['d1', 'o1', 'a1', 'd2', 'i1', 'd3', 'i2', 'i3', 'a2', 'l1', 'o2', 'l2', 'a3', 'a4', 'l3', 'd4', 'i4', 'l4', 'o3', 'o4'], ru: ['l1', 'a1', 'a2', 'd1', 'l2', 'l3', 'd2', 'o1', 'i1', 'i2', 'd3', 'a3', 'o2', 'i3', 'o3', 'd4', 'i4', 'a4', 'l4', 'o4'] };
@@ -95,7 +67,6 @@ globalThis.TW = globalThis.TW || {};
     if (on('forces')) forces(G, s);
     if (on('production')) production(G, s);
     if (on('research')) research(G, s);
-    if (on('fronts') && (G.week % 2 === (s === 'ua' ? 0 : 1) || staff)) fronts(G, s);
     if (on('strikes')) strike(G, s);
     if (on('diplomacy')) diplomacy(G, s);
     if (!staff) peace(G, s);

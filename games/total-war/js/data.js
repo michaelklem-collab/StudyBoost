@@ -2,10 +2,10 @@
 globalThis.TW = globalThis.TW || {};
 
 TW.SIDES = {
-  ua: { name: 'Ukraine', adj: 'Ukrainian', flag: '🇺🇦', leader: 'President Danylo Horbach', staff: 'Gen. Oksana Marchuk', color: '#1d5fbf',
+  ua: { name: 'Ukraine', adj: 'Ukrainian', flag: '🇺🇦', leader: 'President Danylo Horbach', staff: 'Gen. Oksana Marchuk', color: '#4b93ff',
     pitch: 'Smaller, but defending its own ground. Depends on partners for money and modern weapons.',
     pros: ['High public resolve', 'Foreign aid and modern equipment', 'Fast drone innovation'], cons: ['Small economy', 'Limited manpower', 'Power grid under attack'] },
-  ru: { name: 'Russia', adj: 'Russian', flag: '🇷🇺', leader: 'President Viktor Sorokin', staff: 'Gen. Arkady Belov', color: '#c5301f',
+  ru: { name: 'Russia', adj: 'Russian', flag: '🇷🇺', leader: 'President Viktor Sorokin', staff: 'Gen. Arkady Belov', color: '#f0533f',
     pitch: 'Ten times the economy and deep stockpiles, but isolated, and an attacker pays more for every kilometre.',
     pros: ['Large economy and arms industry', 'Deep equipment reserves', 'Energy export income'], cons: ['Sanctions', 'Falling international standing', 'Fragile public consent'] },
 };
@@ -85,13 +85,6 @@ TW.MOB = [
   { n: 'Broad mobilisation', ua: 13, ru: 19, sup: -11, gdp: -4.5 }, { n: 'Total mobilisation', ua: 19, ru: 30, sup: -22, gdp: -10 },
 ];
 TW.TRAIN = [{ n: 'Rushed (4 weeks)', w: 4, q: .72 }, { n: 'Standard (8 weeks)', w: 8, q: 1 }, { n: 'Thorough (14 weeks)', w: 14, q: 1.25 }];
-TW.POSTURE = [
-  { n: 'Fall back', d: 'Trade ground for lives.', att: 0, def: .55, own: .45, use: .5 }, { n: 'Dig in', d: 'Build positions and hold.', att: 0, def: 1.15, own: .85, use: .8 },
-  { n: 'Active defence', d: 'Hold, with local counterattacks.', att: .45, def: 1.02, own: 1, use: 1 }, { n: 'Limited attack', d: 'Steady pressure to gain ground.', att: .85, def: .9, own: 1.15, use: 1.35 },
-  { n: 'Major offensive', d: 'Commit everything. Costly, and weak if countered.', att: 1.25, def: .75, own: 1.5, use: 1.9 },
-];
-TW.PRI = ['Minimal', 'Low', 'Normal', 'High', 'Main effort'];
-TW.PRIW = [.25, 1, 2.2, 4, 6.5];
 TW.TARGETS = {
   none: { n: 'No strategic strikes', d: 'Save the stockpile.' }, logistics: { n: 'Railways and depots', d: 'Weakens enemy supply near the front.' },
   industry: { n: 'Arms industry', d: 'Slows enemy production.' }, energy: { n: 'Fuel and power', d: 'Hurts the enemy economy. Civilians suffer, and so does your standing.' },
@@ -150,6 +143,7 @@ TW.DIPLO = {
 TW.STARTS = {
   y22: { n: 'February 2022', d: 'The invasion begins. Thin lines, fast movement, open roads.', date: '2022-02-24' },
   n22: { n: 'November 2022', d: 'The front has hardened after a year of sharp reversals.', date: '2022-11-14' },
+  j26: { n: 'January 2026', d: 'Drones rule the front. The fight is for the fortress cities of Donetsk.', date: '2026-01-05' },
   j24: { n: 'January 2024', d: 'A war of attrition. Drones, shells and patience decide.', date: '2024-01-08' },
 };
 TW.MODES = {

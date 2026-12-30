@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Total War: Russia vs Ukraine</title>
-<meta name="claude:search" content="A turn-based grand strategy war game about a fictionalised Russia-Ukraine war. The player leads either country: sets front priorities on an interactive map, buys equipment, runs the budget, research and diplomacy, and tries to end the war. Looks like a printed staff map with blue and red force counters. Also: war simulator, strategy game.">
+<meta name="claude:search" content="A real-time grand strategy war game about a fictionalised Russia-Ukraine war. The player leads either country: selects brigades, draws target zones and strike arrows straight on a dark night map, and watches the front line bend. Also runs the budget, equipment, research and diplomacy. Also: war simulator, front line game, HOI4-style.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400;0,600;0,700;0,800;0,900;1,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,15 +18,18 @@
     <div id="tools"></div>
     <div id="tip" hidden></div>
     <div id="toasts" aria-live="polite"></div>
+    <div id="cmd" hidden></div>
   </section>
   <main id="panel" tabindex="-1"></main>
 </div>
 <div id="start"></div>
 <div id="modal" hidden></div>
 <script src="js/mapdata.js"></script>
+<script src="js/places.js"></script>
 <script src="js/data.js"></script>
 <script src="js/events.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/battle.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/map.js"></script>
 <script src="js/ui.js"></script>
