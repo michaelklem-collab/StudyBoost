@@ -669,7 +669,57 @@ local function sail(b, dt)
 	gunnery(b, dt, t, abs(throttle), steer)
 end
 
+-- block maps: zones, flags, or where the enemy is
+local function arenaGoal(bot): Vector3
+	local mode, pos = Match.mode, bot.root.Position
+	bot.busyGoal = nil
+	if mode.flags then
+		local other = if bot.team == "Volk" then "Sokol" else "Volk"
+		local mine, theirs = Match.flags[bot.team], Match.flags[other]
+		if theirs.by == bot then
+			bot.busyGoal = true
+			return mine.home
+		elseif mine.state ~= "home" and math.random() < 0.6 then
+			return mine.pos
+		elseif math.random() < 0.6 then
+			bot.busyGoal = theirs.state ~= "carried"
+			return theirs.pos
+		end
+		return mine.home + Vector3.new(math.random(-20, 20), 0, math.random(-20, 20))
+	end
+	local best, score
+	for _, z in Match.zones do
+		local s = (z.cf.Position - pos).Magnitude * (0.6 + math.random() * 0.8) + (if z.owner == bot.team and abs(z.progress) >= 1 and not mode.hill then 160 else 0)
+		if not score or s < score then
+			best, score = z, s
+		end
+	end
+	if best then
+		local a, q = math.random() * math.pi * 2, math.sqrt(math.random()) * best.radius * 0.75
+		return best.cf.Position + Vector3.new(math.cos(a) * q, 0, math.sin(a) * q)
+	end
+	local list = {}
+	for _, o in Weapons.soldiers do
+		if o.team ~= bot.team then
+			table.insert(list, o.root.Position)
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		local at = p:GetAttribute("Side") ~= bot.team and Match.whereIs(p)
+		if at then
+			table.insert(list, at)
+		end
+	end
+	table.sort(list, function(a, b)
+		return (a - pos).Magnitude < (b - pos).Magnitude
+	end)
+	return list[math.random(math.max(1, math.min(#list, 3)))] or Match.zoneAt()
+end
+
 function B.objective(rec): Vector3
+	if world.voxel then
+		return arenaGoal(rec)
+	end
 	local best, score
 	local p = rec.root.Position
 	for _, z in Match.zones do
@@ -789,10 +839,13 @@ end
 function B.reset(w, layout, mode)
 	table.clear(bots)
 	world = w
-	grid = B.buildGrid(w, layout)
+	grid = if w.voxel then nil else B.buildGrid(w, layout)
 	Squad.reset(w)
 	Squad.route, Squad.objective = B.route, B.objective
 	Squad.walkable = function(x, z)
+		if not grid then
+			return false
+		end
 		local i, j = cellOf(x, z)
 		local c = buffer.readu8(grid, i * N + j)
 		return c > 0 and c < 12
@@ -953,6 +1006,7 @@ function B.populate(dt)
 	if not Match.live then
 		return
 	end
+	local arena = Match.mode.arena
 	local want = Match.folder:GetAttribute("Bots") or 0
 	if want > 0 then -- the smaller team is always topped up to the size of the bigger one
 		want = math.max(want, Match.headcount("Volk"), Match.headcount("Sokol"))
@@ -960,7 +1014,7 @@ function B.populate(dt)
 	for _, side in { "Volk", "Sokol" } do
 		local humans, n = 0, 0
 		for _, p in Players:GetPlayers() do
-			if p:GetAttribute("Side") == side then
+			if p:GetAttribute("Corner") == side then
 				humans += 1
 			end
 		end
@@ -970,7 +1024,14 @@ function B.populate(dt)
 			end
 		end
 		n += Squad.count(side)
-		if n < want - humans then
+		if arena then -- a few at once at the start, then one by one; nobody is taken out alive
+			local gap = want - humans - n
+			for _ = 1, if gap > 3 then 3 else math.min(gap, 1) do
+				if Match.lives(side) then
+					Squad.add(side)
+				end
+			end
+		elseif n < want - humans then
 			waiting[side] += dt
 			if waiting[side] > 2.5 then
 				waiting[side] = 0

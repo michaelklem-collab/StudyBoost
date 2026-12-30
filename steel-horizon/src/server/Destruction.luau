@@ -10,6 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net)
 local World = require(Shared.World.World)
+local Blocks = require(Shared.Voxel.Blocks)
+local Mesher = require(Shared.Voxel.Mesher)
+local Support = require(Shared.Voxel.Support)
+local Block = require(Shared.Voxel.Settings)
 local Builder = require(script.Parent.MapBuilder)
 local floor, max, min, clamp, abs = math.floor, math.max, math.min, math.clamp, math.abs
 local V3, CF = Vector3.new, CFrame.new
@@ -35,10 +39,17 @@ function D.reset()
 	table.clear(felledQueue)
 	table.clear(chunkCache)
 	table.clear(shaken)
+	table.clear(D.worn)
+	table.clear(D.undermined)
+	D.broke = 0
 	craters = 0
 	D.pieces = 0
 	D.touched = false
 end
+
+D.worn = {} -- block maps: [index of a block] = damage it has taken
+D.undermined = {} -- blocks beside a hole, to see whether they still rest on something
+D.broke = 0 -- blocks gone since the map was built
 
 local function bulk(size: Vector3): number
 	return size.X * size.Y * size.Z
@@ -398,12 +409,168 @@ local function judge(b, f: number)
 	end
 end
 
+-- block maps ---------------------------------------------------------------------------------------
+-- Takes blocks out of the grid, and mends the parts they were in: what is left of each part becomes
+-- as few parts as possible again. force(centre) -> velocity of the pieces.
+local function dig(cells: { number }, force: (Vector3) -> Vector3, falls: boolean?)
+	local g = Builder.world.grid
+	local layer = g.sx * g.sz
+	local parts, order = {}, {}
+	for _, i in cells do
+		local part = Builder.owner[i]
+		if part then
+			local list = parts[part]
+			if not list then
+				list = {}
+				parts[part] = list
+				table.insert(order, part)
+			end
+			table.insert(list, i)
+			buffer.writeu8(g.t, i, 0)
+			Builder.owner[i] = nil
+			D.worn[i] = nil
+			D.broke += 1
+		end
+	end
+	D.touched = true
+	local gone = {}
+	for _, i in cells do
+		gone[i] = true
+	end
+	for _, part in order do
+		local list = parts[part]
+		local box = Builder.parts[part].box
+		-- the pieces: one message for each part, or for each slice of a long one
+		local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9)
+		for _, i in list do
+			local x, y, z = g:xyz(i)
+			local v = V3(x, y, z)
+			lo, hi = lo:Min(v), hi:Max(v)
+		end
+		local a, b = g:mid(lo.X, lo.Y, lo.Z), g:mid(hi.X, hi.Y, hi.Z)
+		local mid = (a + b) / 2
+		debris(CF(mid), b - a + V3(Block.CELL, Block.CELL, Block.CELL), part, force(mid))
+		Builder.parts[part] = nil
+		local rest = Mesher.boxes(g, box[1], box[2], box[3], box[1] + box[4] - 1, box[2] + box[5] - 1, box[3] + box[6] - 1)
+		if #rest == 0 then
+			part:Destroy()
+		else
+			for n, r in rest do
+				r[8] = box[8]
+				Builder.block(g, r, Builder.blocks, if n == 1 then part else nil)
+			end
+			D.pieces += #rest - 1
+		end
+	end
+	if not falls then
+		for _, i in cells do
+			local x, z = i % g.sx, i % layer // g.sx
+			for _, j in { i + layer, i - layer, if x > 0 then i - 1 else -1, if x < g.sx - 1 then i + 1 else -1, if z > 0 then i - g.sx else -1, if z < g.sz - 1 then i + g.sx else -1 } do
+				if j >= layer * 3 and j < g.n and not gone[j] and Builder.owner[j] then
+					D.undermined[j] = os.clock() + 0.15
+				end
+			end
+		end
+	end
+	return #order
+end
+
+-- the block a blow at this point lands on
+local function struck(part, info, at: Vector3?, dir: Vector3?): number
+	local g, b = Builder.world.grid, info.box
+	local p = at or part.Position
+	if dir and dir.Magnitude > 0.1 then
+		p += dir.Unit * 0.2
+	end
+	local x, y, z = g:cell(p)
+	return g:index(clamp(x, b[1], b[1] + b[4] - 1), clamp(y, b[2], b[2] + b[5] - 1), clamp(z, b[3], b[3] + b[6] - 1))
+end
+local function wear(i: number, kind: number, damage: number): boolean
+	local hp = Blocks.LIST[kind].Hp
+	if hp == 0 then
+		return false
+	end
+	local w = (D.worn[i] or 0) + damage
+	D.worn[i] = w
+	return w >= hp
+end
+
+local function crater(pos: Vector3, radius: number, power: number)
+	local g = Builder.world.grid
+	local r = min(radius, 11 + radius * 0.15)
+	local x0, y0, z0 = g:cell(pos - V3(r, r, r))
+	local x1, y1, z1 = g:cell(pos + V3(r, r, r))
+	local cells = {}
+	for y = max(y0, 0), min(y1, g.sy - 1) do
+		for z = max(z0, 0), min(z1, g.sz - 1) do
+			for x = max(x0, 0), min(x1, g.sx - 1) do
+				local k = g:get(x, y, z)
+				if k ~= 0 then
+					local f = 1 - (g:mid(x, y, z) - pos).Magnitude / r
+					local i = g:index(x, y, z)
+					if f > 0 and Builder.owner[i] and wear(i, k, power * 3 * f * (0.85 + math.random() * 0.3)) then
+						table.insert(cells, i)
+					end
+				end
+			end
+		end
+	end
+	if #cells > 0 then
+		dig(cells, function(mid)
+			local d = mid - pos
+			return (if d.Magnitude > 0.1 then d.Unit else Vector3.yAxis) * (20 + power * 0.08) + V3(0, 14, 0)
+		end)
+	end
+end
+
+-- what the hole has left hanging comes down
+local function drop()
+	if next(D.undermined) == nil then
+		return
+	end
+	local g, now = Builder.world.grid, os.clock()
+	local known, falls, n = {}, {}, 0
+	for i, at in D.undermined do
+		if now >= at then
+			D.undermined[i] = nil
+			if Builder.owner[i] and not falls[i] and not known[i] then
+				n += 1
+				local list = Support.hanging(g, i, 1500, known)
+				if list then
+					local solid = {}
+					for _, c in list do
+						falls[c] = true
+						if Builder.owner[c] then
+							table.insert(solid, c)
+						end
+					end
+					dig(solid, function()
+						return V3(math.random(-4, 4), -14, math.random(-4, 4))
+					end, true)
+				end
+				if n >= 40 then
+					break
+				end
+			end
+		end
+	end
+end
+
 -- One blow at a point. Small arms wear a part down and then knock a small hole into it.
 -- Without a point the whole part goes. Returns whether anything broke.
 function D.hit(part, damage: number, force: Vector3?, at: Vector3?): boolean
 	local info = Builder.parts[part]
 	if not info or info.kind == "solid" then
 		return false
+	elseif info.kind == "block" then
+		local i = struck(part, info, at, force)
+		if not wear(i, info.box[7], damage) then
+			return false
+		end
+		dig({ i }, function()
+			return force or Vector3.zero
+		end)
+		return true
 	end
 	info.hp -= damage
 	if info.hp > 0 then
@@ -421,7 +588,7 @@ end
 -- A vehicle drives through: a hole in the shape of its hull. cf, size: the hull.
 function D.ram(part, cf: CFrame, size: Vector3, force: Vector3): boolean
 	local info = Builder.parts[part]
-	if not info or info.kind == "solid" then
+	if not info or info.kind == "solid" or info.kind == "block" then
 		return false
 	end
 	local hx, hy = size.X / 2 + 1.6, size.Y / 2
@@ -438,6 +605,10 @@ overlap.FilterType = Enum.RaycastFilterType.Include
 overlap.MaxParts = 320
 
 function D.blast(pos: Vector3, radius: number, power: number)
+	local arena = Builder.world and Builder.world.voxel
+	if arena then
+		crater(pos, radius, power)
+	end
 	local map = workspace:FindFirstChild("Map")
 	if map then
 		overlap.FilterDescendantsInstances = { map }
@@ -446,7 +617,7 @@ function D.blast(pos: Vector3, radius: number, power: number)
 		local hit = {}
 		for _, part in workspace:GetPartBoundsInRadius(pos, radius, overlap) do
 			local info = Builder.parts[part]
-			if not info or info.kind == "solid" then
+			if not info or info.kind == "solid" or info.kind == "block" then
 				continue
 			end
 			local l, h = part.CFrame:PointToObjectSpace(pos), part.Size / 2
@@ -482,6 +653,9 @@ function D.blast(pos: Vector3, radius: number, power: number)
 				judge(b, f)
 			end
 		end
+	end
+	if arena then
+		return
 	end
 	D.fell(pos, radius * 0.8)
 	-- craters: only real terrain, bounded so long matches stay cheap
@@ -559,6 +733,7 @@ end
 -- once per heartbeat batch
 function D.flush()
 	settle()
+	drop()
 	if #broken > 0 then
 		Net.Shots:FireAllClients("Debris", table.move(broken, 1, math.min(#broken, 9), 1, {}))
 		if #broken > 9 then

@@ -44,4 +44,11 @@ local Config = {
 		music_menu = 0, music_battle = 0, music_final = 0, music_victory = 0, music_defeat = 0,
 	} :: { [string]: number },
 }
+-- In Free for All every fighter is a side of his own: "Solo_" and his number.
+local SOLO = { name = "SOLO", color = Color3.fromRGB(255, 178, 46), paint = { 200, 130, 30 } }
+setmetatable(Config.TEAMS :: any, {
+	__index = function(_, side)
+		return if type(side) == "string" and string.sub(side, 1, 5) == "Solo_" then SOLO else nil
+	end,
+})
 return Config

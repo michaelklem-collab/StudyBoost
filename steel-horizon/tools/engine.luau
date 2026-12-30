@@ -986,7 +986,7 @@ function methods:Raycast(from, dir, params)
 		test(o)
 	end
 	local w = world()
-	if w then
+	if w and not w.voxel then
 		local steps = math.clamp(math.ceil(len / 60), 1, 60)
 		local function h(p)
 			local g = (w:height(p.X, p.Z))
@@ -1368,6 +1368,90 @@ function E.leave(p)
 	Players.PlayerRemoving:Fire(p)
 end
 
+-- a man on a block map: he falls, walks up stairs and kerbs, jumps, and does not go through walls
+local function stride(w, m, hum, p, v, walk, dt)
+	local g, R, C = w.grid, 0.95, 3
+	local feet = p - Vector3.new(0, 3, 0)
+	local function floorAt(x, z, y) -- the top of what is solid in the cell at y, or nil
+		local i, j, k = g:cell(Vector3.new(x, y, z))
+		if not g:solid(i, j, k) then
+			return nil
+		end
+		local d = g.dir[g:get(i, j, k)]
+		local base = g.at.Y + j * C
+		if d then
+			local q = (Vector3.new(x, y, z) - g.at) / C
+			return base + g.slope(d, q.X - i, q.Z - k) * C
+		end
+		return base + C
+	end
+	local function free(x, z, y) -- may he be here, with his feet at y? how high must he step?
+		local top = y
+		for _, o in { { 0, 0 }, { R, 0 }, { -R, 0 }, { 0, R }, { 0, -R } } do
+			local a, b = x + o[1], z + o[2]
+			for h = 0.05, 4.85, 1.2 do
+				local t = floorAt(a, b, y + h)
+				if t and t > y + 0.01 and y + h < t then
+					if t > y + 2.1 then
+						return nil
+					end
+					top = math.max(top, t)
+				end
+			end
+		end
+		return top
+	end
+	local jumping = hum.Jump
+	hum._p.Jump = false
+	if walk then
+		local flat = walk * hum.WalkSpeed
+		v = Vector3.new(flat.X, v.Y, flat.Z)
+	end
+	if jumping and hum._floor == Enum.Material.Grass then
+		v = Vector3.new(v.X, hum.JumpPower, v.Z)
+	end
+	local steps = math.max(1, math.ceil(v.Magnitude * dt / 0.6))
+	local x, y, z = feet.X, feet.Y, feet.Z
+	local ground = false
+	local was = Vector3.new(x, y, z)
+	for _ = 1, steps do
+		local h = dt / steps
+		local vy = v.Y - E.workspace.Gravity * h
+		v = Vector3.new(v.X, vy, v.Z)
+		for _, axis in { Vector3.new(v.X * h, 0, 0), Vector3.new(0, 0, v.Z * h) } do
+			if axis.Magnitude > 0 then
+				local t = free(x + axis.X, z + axis.Z, y)
+				if t and (t <= y + 0.01 or free(x + axis.X, z + axis.Z, t)) then
+					x, z, y = x + axis.X, z + axis.Z, math.max(y, t)
+				end
+			end
+		end
+		local ny = y + vy * h
+		if vy <= 0 then
+			local top = nil
+			for _, o in { { 0, 0 }, { R, 0 }, { -R, 0 }, { 0, R }, { 0, -R } } do
+				for _, q in { y - 0.02, ny } do
+					local t = floorAt(x + o[1], z + o[2], q)
+					if t and t <= y + 0.3 and t >= ny - 0.001 then
+						top = math.max(top or -1e9, t)
+					end
+				end
+			end
+			if top then
+				ny, v, ground = top, Vector3.new(v.X, 0, v.Z), true
+			else
+				ground = false
+			end
+		elseif floorAt(x, z, ny + 5) then
+			ny, v = y, Vector3.new(v.X, 0, v.Z)
+		end
+		y = ny
+	end
+	hum._floor = if ground then Enum.Material.Grass else Enum.Material.Air
+	local d = Vector3.new(x, y, z) - was
+	return Vector3.new(x, y + 3, z), Vector3.new(d.X / dt, v.Y, d.Z / dt)
+end
+
 -- one frame: render, simulate, heartbeat
 function E.step(dt)
 	E.now += dt
@@ -1389,7 +1473,16 @@ function E.step(dt)
 			local p = cf.Position + v * dt
 			local a = w.Magnitude * dt
 			local rot = if a > 1e-6 then CFrame.fromAxisAngle(w.Unit, a) * cf.Rotation else cf.Rotation
-			if m:FindFirstChildOfClass("Humanoid") then
+			local voxels = world()
+			if m:FindFirstChildOfClass("Humanoid") and voxels and voxels.voxel and p.Y < 3000 then
+				local h = m:FindFirstChildOfClass("Humanoid")
+				if h.Health > 0 then
+					p, v = stride(voxels, m, h, cf.Position, v, rawget(h, "_walk"), dt)
+					o._p.AssemblyLinearVelocity = v
+				else
+					p = cf.Position
+				end
+			elseif m:FindFirstChildOfClass("Humanoid") then
 				local walk = rawget(m:FindFirstChildOfClass("Humanoid"), "_walk")
 				if walk and m:FindFirstChildOfClass("Humanoid").Health > 0 then
 					local s = m:FindFirstChildOfClass("Humanoid").WalkSpeed

@@ -9,11 +9,15 @@ local Config = require(Shared.Config)
 local World = require(Shared.World.World)
 local Layout = require(Shared.World.Layout)
 local Style = require(Shared.Style)
+local Blocks = require(Shared.Voxel.Blocks)
+local Mesher = require(Shared.Voxel.Mesher)
+local CELL = require(Shared.Voxel.Settings).CELL
 local Builder = {}
 local floor, max, min, clamp, abs, sqrt = math.floor, math.max, math.min, math.clamp, math.abs, math.sqrt
 
 local HP = { wall = 110, glass = 4, slab = 240, roof = 90, deco = 70, fuel = 60, lamp = 8, solid = math.huge }
-Builder.parts = {} -- [part] = {kind, hp, full, floor, building, form, sign, piece}
+Builder.parts = {} -- [part] = {kind, hp, full, floor, building, form, sign, piece}; on block maps {kind = "block", box}
+Builder.owner = {} -- block maps: [index of a block] = the part it is in
 
 local budgetStart = 0
 local function breathe(budget)
@@ -193,6 +197,87 @@ function Builder.structure(s, parent)
 	return b
 end
 
+-- block maps -----------------------------------------------------------------------------
+-- a box of equal blocks as one part: { x, y, z, w, h, d, kind, shade }
+local YAW = { [0] = math.pi / 2, 0, -math.pi / 2, math.pi }
+function Builder.fit(part, box, at: Vector3)
+	local dir = Blocks.LIST[box[7]].Dir
+	local size = Vector3.new(box[4], box[5], box[6]) * CELL
+	local mid = at + Vector3.new(box[1], box[2], box[3]) * CELL + size / 2
+	if dir then
+		part.Size = Vector3.new(if dir % 2 == 0 then size.Z else size.X, CELL, CELL)
+		part.CFrame = CFrame.new(mid) * CFrame.Angles(0, YAW[dir], 0)
+	else
+		part.Size, part.CFrame = size, CFrame.new(mid)
+	end
+end
+function Builder.block(g, box, parent, old: any?): BasePart
+	local b = Blocks.LIST[box[7]]
+	local part = old or Instance.new(if b.Dir then "WedgePart" else "Part")
+	Builder.fit(part, box, g.at)
+	if not old then
+		part.Name, part.Anchored, part.CollisionGroup = b.Name, true, "World"
+		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		part.Material, part.Color = b.Mat, b.Colors[box[8]] or b.Colors[1]
+		part.Transparency = b.Clear
+		part.CastShadow = b.Clear == 0 and b.Mat ~= Enum.Material.Neon
+		part.Parent = parent
+	end
+	Builder.parts[part] = { kind = "block", box = box }
+	for y = box[2], box[2] + box[5] - 1 do
+		for z = box[3], box[3] + box[6] - 1 do
+			local i = box[1] + g.sx * (z + g.sz * y)
+			for q = i, i + box[4] - 1 do
+				Builder.owner[q] = part
+			end
+		end
+	end
+	return part
+end
+
+function Builder.arena(w, folder, progress, budget)
+	local g, info = w.grid, w.map.info
+	local boxes = Mesher.boxes(g, 0, 0, 0, g.sx - 1, g.sy - 1, g.sz - 1)
+	local model = Instance.new("Model")
+	model.Name = "Blocks"
+	Builder.blocks = model
+	model.Parent = folder
+	for i, box in boxes do
+		if not (info.water and box[7] == Blocks.Water) then -- the sea is one sheet
+			Builder.block(g, box, model)
+		end
+		if i % 100 == 0 then
+			progress(i / #boxes)
+			breathe(budget)
+		end
+	end
+	local function plain(name, size, cf, color, props)
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CollisionGroup = name, true, "World"
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Size, p.CFrame, p.Color, p.Material = size, cf, color, Enum.Material.SmoothPlastic
+		for k, v in props or {} do
+			p[k] = v
+		end
+		p.Parent = folder
+		return p
+	end
+	local hx, hz = g.sx * CELL / 2, g.sz * CELL / 2
+	if info.water then
+		plain("Sea", Vector3.new(2048, 0.4, 2048), CFrame.new(0, 2.7 * CELL, 0), Blocks.LIST[Blocks.Water].Colors[1], { Material = Enum.Material.Glass, Transparency = 0.4, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	end
+	for _, s in w:around() do
+		local size = s.size
+		local cast = size.Y > 12 and size.X < 200
+		plain("Backdrop", size, s.cf, s.color, { CanTouch = false, CastShadow = cast })
+	end
+	for _, q in { -1, 1 } do -- nobody leaves; bullets do
+		local none = { Transparency = 1, CanQuery = false, CanTouch = false, CastShadow = false }
+		plain("Border", Vector3.new(4, 260, hz * 2 + 8), CFrame.new(q * (hx + 2), 130, 0), Color3.new(), none)
+		plain("Border", Vector3.new(hx * 2 + 8, 260, 4), CFrame.new(0, 130, q * (hz + 2)), Color3.new(), none)
+	end
+end
+
 -- Builds everything. Returns {world, layout}. Yields.
 function Builder.build(mapId: string, progress: ((number) -> ())?, budget: number?)
 	budget = budget or 0.028
@@ -201,6 +286,14 @@ function Builder.build(mapId: string, progress: ((number) -> ())?, budget: numbe
 	Builder.clear()
 	local w = World.new(mapId)
 	local layout = Layout.build(w)
+	if w.voxel then
+		local folder = Instance.new("Folder")
+		folder.Name = "Map"
+		folder.Parent = workspace
+		Builder.arena(w, folder, progress, budget)
+		Builder.world, Builder.layout = w, layout
+		return w, layout
+	end
 	Builder.terrain(w, function(f)
 		(progress :: any)(f * 0.75)
 	end, budget)
@@ -224,6 +317,8 @@ function Builder.clear()
 		old:Destroy()
 	end
 	table.clear(Builder.parts)
+	table.clear(Builder.owner)
+	Builder.blocks = nil
 	workspace.Terrain:Clear()
 end
 

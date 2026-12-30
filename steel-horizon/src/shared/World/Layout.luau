@@ -237,6 +237,9 @@ local function crowd(w, out, house)
 end
 
 function L.build(w)
+	if w.voxel then
+		return w:layout()
+	end
 	local out = { structures = {}, spawns = { Volk = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {}, deck = {}, bay = {} }, Sokol = { jet = {}, heli = {}, ground = {}, infantry = {}, boat = {}, deck = {}, bay = {} } }, zones = {} }
 	local def = w.def
 	local snow = def.biome == "snow"

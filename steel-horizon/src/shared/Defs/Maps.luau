@@ -1,5 +1,5 @@
 --!nonstrict
--- The nine theatres. Everything is authored on a 5120 x 5120 stud field with
+-- The nine theatres and the five block arenas (at the end). Every theatre is authored on a 5120 x 5120 stud field with
 -- RED (key Volk) based at +Z and BLUE (key Sokol) at -Z. World.luau turns this into terrain.
 -- pads: {x, z, halfX, halfZ, y, blend}; zones: capture points; towns/bases: structure clusters
 local M = {}
@@ -75,7 +75,21 @@ M.Industrial = {
 	forest = 0.14, trees = { "birch", "oak" },
 	sky = { clock = 16.7, clouds = 0.62, density = 0.62, haze = 2.3, tint = { 250, 226, 200 } }, weather = { "clear", "fog", "storm", "rain" },
 }
-M.ORDER = { "Countryside", "Siberia", "City", "Mountains", "Airbase", "Desert", "Coast", "Forest", "Industrial" }
+M.FIELDS = { "Countryside", "Siberia", "City", "Mountains", "Airbase", "Desert", "Coast", "Forest", "Industrial" }
+
+-- The arenas: small, bright and made of blocks that all break, for soldiers only. voxel names the
+-- module in Shared/Voxel/Maps that draws them; their bases and zones come from there.
+local function arena(id, name, sub, voxel, biome, clock, tint, weather)
+	M[id] = { name = name, sub = sub, voxel = voxel, biome = biome, sea = -60, bases = {}, zones = {}, forest = 0, trees = {}, sky = { clock = clock, clouds = 0.35, density = 0.4, haze = 0.7, tint = tint }, weather = weather }
+end
+arena("CityWarfare", "City Warfare", "Streets, rooftops and footbridges", "City", "temperate", 14.2, { 240, 240, 236 }, { "clear", "clear", "rain" })
+arena("DesertFortress", "Desert Fortress", "Walls, towers and a temple in the sand", "Desert", "desert", 15.6, { 255, 236, 200 }, { "clear", "clear", "dust" })
+arena("SnowBase", "Snow Base", "Bunkers and corridors round a frozen lake", "Snow", "snow", 10.6, { 222, 236, 250 }, { "clear", "snow", "clear" })
+arena("IndustrialWarzone", "Industrial Warzone", "Containers, tanks and a rolling hall", "Factory", "steppe", 16.4, { 250, 232, 210 }, { "clear", "clear", "fog" })
+arena("IslandBattle", "Island Battle", "Beaches, bridges and a hill to hold", "Island", "temperate", 13.4, { 226, 244, 255 }, { "clear", "clear", "clear" })
+M.ARENAS = { "CityWarfare", "DesertFortress", "SnowBase", "IndustrialWarzone", "IslandBattle" }
+M.ORDER = table.clone(M.ARENAS)
+table.move(M.FIELDS, 1, #M.FIELDS, #M.ORDER + 1, M.ORDER)
 for _, id in M.ORDER do
 	M[id].id = id
 end

@@ -72,7 +72,8 @@ function W.strike(part, damage: number, killer, pos: Vector3, w): boolean
 end
 
 -- writes down who is hurting this man, for the kill feed
-local function blame(hum, weapon: string, killer, head: boolean?)
+local function blame(hum, weapon: string, killer, head: boolean?, from: Vector3?)
+	hum:SetAttribute("From", from)
 	hum:SetAttribute("Head", head or nil)
 	hum:SetAttribute("Support", killer and killer.support or nil)
 	if killer and killer.player then -- for the assist
@@ -113,8 +114,12 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 				return
 			end
 			if dist < radius * 1.25 and not (killer and killer.team == side and (player == nil or killer.player ~= player)) then
-				blame(hum, weapon, killer)
-				hum:TakeDamage(power * (1 - dist / (radius * 1.25)) * 1.1)
+				local cover = 1
+				if Builder.world.voxel and not Builder.world.grid:clear(pos + Vector3.new(0, 0.6, 0), root.Position) then
+					cover = 0.35 -- behind blocks
+				end
+				blame(hum, weapon, killer, nil, pos)
+				hum:TakeDamage(power * (1 - dist / (radius * 1.25)) * 1.1 * cover)
 			end
 		end
 	end
@@ -176,10 +181,10 @@ local function resolve(p, hit, vel)
 				end
 			elseif not victim or side ~= p.killer.team then
 				local head = part.Name == "Head"
-				blame(hum, w.name, p.killer, head)
+				blame(hum, w.name, p.killer, head, p.from)
 				hum:TakeDamage(w.dmg * (if head then 3 else 1.2))
 				if p.killer.player then
-					Net.Event:FireClient(p.killer.player, "Hit", w.dmg, "flesh", hum.Health <= 0)
+					Net.Event:FireClient(p.killer.player, "Hit", w.dmg, if head then "head" else "flesh", hum.Health <= 0)
 				end
 			end
 			table.insert(impacts, { hit.Position, hit.Normal, "flesh", 0.2 })

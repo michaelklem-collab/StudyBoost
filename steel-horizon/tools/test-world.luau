@@ -6,7 +6,7 @@ local Maps = L.require("src/shared/Defs/Maps")
 local fails = 0
 local function bad(...) fails += 1 print("  FAIL", ...) end
 local out = process.env.OUT
-for _, id in (if #process.args > 0 then process.args else Maps.ORDER) do
+for _, id in (if #process.args > 0 then process.args else Maps.FIELDS) do
 	local t0 = os.clock()
 	local w = World.new(id)
 	local t1 = os.clock()

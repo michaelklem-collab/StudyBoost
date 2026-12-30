@@ -7,6 +7,7 @@ local Net = require(Shared.Net)
 local Rig = require(Shared.Physics.Rig)
 local Config = require(Shared.Config)
 local Gear = require(Shared.Defs.Gear)
+local Block = require(Shared.Voxel.Settings)
 local Weapons = require(script.Parent.WeaponService)
 local Profile = require(script.Parent.Profile)
 local I = {}
@@ -70,7 +71,7 @@ function I.dress(char, team: string, look)
 	char:SetAttribute("Side", team) -- clients add helmet, vest and rifle meshes
 end
 
--- opts: velocity, chute, kit, near = the place is around the player already
+-- opts: velocity, chute, kit, near = the place is around the player already, arena = a block map
 function I.spawn(player: Player, cf: CFrame, opts)
 	opts = opts or {}
 	if not opts.near then
@@ -88,12 +89,12 @@ function I.spawn(player: Player, cf: CFrame, opts)
 	end
 	hum.BreakJointsOnDeath = false
 	hum.RequiresNeck = false
-	hum.WalkSpeed = 17
-	hum.JumpPower = 42
+	hum.WalkSpeed = if opts.arena then Block.WALK else 17
+	hum.JumpPower = if opts.arena then Block.JUMP else 42
 	hum.UseJumpPower = true
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	I.dress(char, player:GetAttribute("Side") :: any, Profile.loadoutOf(player))
-	Weapons.shield(player, if opts.near then nil else Config.SHIELD)
+	Weapons.shield(player, if opts.near then nil elseif opts.arena then Block.SHIELD else Config.SHIELD)
 	char:PivotTo(cf + Vector3.new(0, 3.4, 0))
 	if opts.velocity then
 		root.AssemblyLinearVelocity = opts.velocity

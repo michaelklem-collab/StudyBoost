@@ -14,6 +14,8 @@ local Weapons = require(script.Parent.WeaponService)
 local Infantry = require(script.Parent.Infantry)
 local Match = require(script.Parent.MatchService)
 local Siege = require(script.Parent.Siege)
+local Walk = require(Shared.Voxel.Walk)
+local Block = require(Shared.Voxel.Settings)
 local Q = {}
 Q.route = nil :: any -- (from, to) -> waypoints
 Q.objective = nil :: any -- (bot) -> position
@@ -41,6 +43,9 @@ end
 
 -- where a new man joins: a sector his side holds, otherwise on the way to the front, out of sight
 local function place(side: string): CFrame
+	if world.voxel then
+		return Match.arenaSpot(side)
+	end
 	local home = if side == "Volk" then 1 else -1
 	if math.random() < 0.6 then
 		local own = {}
@@ -83,9 +88,29 @@ end
 function Q.count(side: string): number
 	local n = 0
 	for _, b in list do
-		n += if b.team == side then 1 else 0
+		n += if b.corner == side then 1 else 0
 	end
 	return n
+end
+
+-- figures of this battle, kept by name so that a bot who comes back goes on counting
+local career = {} -- [name] = { name, side, score, kills, deaths }
+local out = { Volk = {}, Sokol = {} } -- names that wait to come back
+function Q.credit(name: string, side: string, kill: boolean)
+	local c = career[name]
+	if c then
+		c[2] = side
+		c[3] += if kill then 100 else 0
+		c[4] += if kill then 1 else 0
+		c[5] += if kill then 0 else 1
+	end
+end
+function Match.roll()
+	local rows = {}
+	for _, c in career do
+		table.insert(rows, c)
+	end
+	return rows
 end
 
 function Q.remove(bot)
@@ -93,16 +118,27 @@ function Q.remove(bot)
 	bot.Character:Destroy()
 end
 
-function Q.add(side: string)
+function Q.add(corner: string)
 	if not world then
 		return nil
 	end
-	nameAt = nameAt % #NAMES + 1
-	local name = NAMES[nameAt] .. "-" .. math.random(1, 9)
+	local name = if world.voxel then table.remove(out[corner], 1) else nil
+	if not name then
+		nameAt = nameAt % #NAMES + 1
+		name = NAMES[nameAt] .. "-" .. math.random(1, 9)
+	end
+	local side = if Match.mode.solo then "Solo_" .. name else corner
+	if Match.mode.solo then
+		Match.enlist(side, name)
+	end
+	career[name] = career[name] or { name, side, 0, 0, 0 }
 	local kit = pickKit()
 	local cf = place(side)
 	local m, hum, root, head = body(name)
 	Infantry.dress(m, side)
+	if world.voxel then
+		hum.UseJumpPower, hum.JumpPower, hum.WalkSpeed = true, Block.JUMP, Block.WALK - 1.5
+	end
 	m:SetAttribute("Held", kit.arms[1])
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	m:PivotTo(cf + Vector3.new(0, 3.4, 0))
@@ -113,9 +149,9 @@ function Q.add(side: string)
 	rifle.dmg *= 0.55
 	local second = WDefs[kit.arms[2] or ""]
 	local bot = {
-		Name = name, DisplayName = name, UserId = 0, Character = m, team = side, bot = name, hum = hum, root = root, head = head, kit = kit, d = FOOT, model = m, dead = false,
+		Name = name, DisplayName = name, UserId = 0, Character = m, team = side, corner = corner, bot = name, hum = hum, root = root, head = head, kit = kit, d = FOOT, model = m, dead = false,
 		rifle = rifle, mag = rifle.mag, tube = if second and second.hold == "tube" then second else nil, tubes = 4, tubeAt = os.clock() + math.random(4, 10),
-		think = math.random() * 0.4, acc = 0, side = if math.random() < 0.5 then -1 else 1, skill = 0.7 + math.random() * 0.5, stuck = 0, fails = 0, feel = 0,
+		think = math.random() * 0.4, acc = 0, born = os.clock(), side = if math.random() < 0.5 then -1 else 1, skill = 0.7 + math.random() * 0.5, stuck = 0, fails = 0, feel = 0,
 	}
 	list[m] = bot
 	hum.Died:Once(function()
@@ -124,6 +160,10 @@ function Q.add(side: string)
 		end
 		bot.dead = true
 		list[m] = nil
+		if world and world.voxel then
+			table.insert(out[corner], name)
+		end
+		Q.credit(name, side, false)
 		Infantry.ragdoll(m)
 		Match.footLost(bot, hum)
 		task.delay(8, m.Destroy, m)
@@ -136,6 +176,9 @@ function Q.reset(w)
 		Q.remove(b)
 	end
 	folder:ClearAllChildren()
+	table.clear(career)
+	table.clear(out.Volk)
+	table.clear(out.Sokol)
 	world = w
 end
 
@@ -174,11 +217,48 @@ function Q.nearestFoot(pos: Vector3, side: string, range: number)
 	return best, dist
 end
 
+-- block maps: the nearest enemy he can really see; those behind his back only when they are close
+function Q.nearestSeen(bot)
+	local pos, look_ = bot.root.Position, bot.root.CFrame.LookVector
+	local eye = pos + Vector3.new(0, 1.6, 0)
+	local found = {}
+	local function add(e)
+		local to = e.root.Position - pos
+		local d = to.Magnitude
+		if d < 22 or (d < 230 and look_:Dot(to.Unit) > -0.1) or (bot.target and bot.target.model == e.model) then
+			table.insert(found, { e, d })
+		end
+	end
+	for _, b in list do
+		if b.team ~= bot.team then
+			add(b)
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		local s, char = p:GetAttribute("Side"), p.Character
+		if s and s ~= bot.team and p:GetAttribute("Alive") and char and char.PrimaryPart and not Weapons.shielded(p) then
+			add({ root = char.PrimaryPart, model = char, d = FOOT, team = s, hum = char:FindFirstChildOfClass("Humanoid") })
+		end
+	end
+	table.sort(found, function(a, b)
+		return a[2] < b[2]
+	end)
+	for i = 1, math.min(#found, 4) do
+		local e = found[i]
+		if world.grid:clear(eye, e[1].root.Position + Vector3.new(0, 1, 0)) then
+			return e[1], e[2]
+		end
+	end
+	return nil, 1e9
+end
+
 local SOFT = { car = true, apc = true, heli = true, boat = true }
 local function look(bot)
 	local pos = bot.root.Position
 	local foot, near = Q.nearestFoot(pos, bot.team, 360)
-	if foot and not clear(bot, foot) then
+	if world.voxel then
+		foot, near = Q.nearestSeen(bot)
+	elseif foot and not clear(bot, foot) then
 		foot = nil
 	end
 	local hard, sky, soft
@@ -212,6 +292,9 @@ local function look(bot)
 		bot.aimAt = now + 0.5 + math.random() * 0.7 -- nobody shoots the instant he sees you
 	end
 	bot.target, bot.near = t, if t == foot then near else fd
+	if world.voxel and tube and tube.kind ~= "missile" and foot and near > 34 and bot.tubes > 0 and now > bot.tubeAt and math.random() < 0.25 then
+		bot.shot = foot -- a rocket for a man, and for the wall behind him
+	end
 	if not t and Match.mode.siege then -- nobody about: work on the generators
 		local c, d = Siege.target(bot.team, pos)
 		if c and d < 210 then
@@ -380,17 +463,123 @@ local function step(bot, dt)
 	fire(bot, now)
 end
 
+-- block maps: from block to block, over stairs, up jumps and through holes in walls
+local searches = 0
+local function goal(bot): Vector3
+	local t = bot.target
+	if t and t.root.Parent and (Match.mode.killAll or Match.mode.lives) then
+		return t.root.Position
+	end
+	return Q.objective(bot)
+end
+local function stepArena(bot, dt)
+	local root, hum, g = bot.root, bot.hum, world.grid
+	local pos, now = root.Position, os.clock()
+	if pos.Y < -20 or pos.Y ~= pos.Y then
+		hum.Health = 0
+		return
+	end
+	local feet = pos - Vector3.new(0, 3, 0)
+	bot.think -= dt
+	if bot.think <= 0 then
+		bot.think = 0.25
+		look(bot)
+	end
+	bot.pathAge = (bot.pathAge or 9) + dt
+	local wp = bot.path and bot.path[bot.at]
+	if (not wp and (bot.hold or 0) <= 0 or bot.pathAge > 7 or bot.lost) and searches < 1 then
+		searches += 1
+		bot.lost, bot.pathAge = nil, 0
+		local to = goal(bot)
+		local path = Walk.path(g, feet, to, 5000)
+		if path and #path > 0 then
+			bot.path, bot.at, bot.hold = path, 1, 0.3 + math.random() * (if Match.mode.zones then 2.5 else 0.6)
+			wp = path[1]
+		else
+			bot.path, wp, bot.hold = nil, nil, 0.8
+		end
+	elseif not wp then
+		bot.hold = (bot.hold or 0) - dt
+	end
+	while wp do
+		local flat = Vector3.new(wp[1].X - pos.X, 0, wp[1].Z - pos.Z).Magnitude
+		if flat < 1.7 and math.abs(wp[1].Y - feet.Y) < 2.4 then
+			bot.at += 1
+			wp = bot.path[bot.at]
+		else
+			break
+		end
+	end
+	local want, rush = Vector3.zero, true
+	local t = bot.target
+	local fight = t and t.root.Parent ~= nil
+	if fight then
+		bot.dodge = (bot.dodge or 0) - dt
+		if bot.dodge <= 0 then
+			bot.dodge, bot.side = 0.45 + math.random() * 0.9, math.random(-1, 1)
+		end
+		local rel = Vector3.new(t.root.Position.X - pos.X, 0, t.root.Position.Z - pos.Z)
+		local dir = if rel.Magnitude > 1 then rel.Unit else root.CFrame.LookVector
+		local aside = Vector3.new(-dir.Z, 0, dir.X) * bot.side
+		-- on the hill or with the flag he goes on; otherwise he stops and dances round his man
+		if bot.near < 95 and not bot.busyGoal then
+			rush = false
+			want = aside + dir * (if bot.near > 45 then 0.5 elseif bot.near < 12 then -0.6 else 0)
+			if want.Magnitude > 0.05 then
+				local x, y, z = g:cell(feet + want.Unit * 3.2 + Vector3.new(0, 0.4, 0))
+				if not (g:stand(x, y, z) or g:stand(x, y - 1, z)) then
+					want, bot.side = Vector3.zero, -bot.side
+				end
+			end
+			if bot.side ~= 0 and math.random() < 0.012 then
+				hum.Jump = true
+			end
+		end
+		hum.AutoRotate = false
+		root.CFrame = CFrame.lookAt(pos, pos + dir)
+	else
+		hum.AutoRotate = true
+	end
+	if rush and wp then
+		local to = Vector3.new(wp[1].X - pos.X, 0, wp[1].Z - pos.Z)
+		want = if to.Magnitude > 0.2 then to.Unit else Vector3.zero
+		if (wp[2] or wp[1].Y - feet.Y > 2) and to.Magnitude < 4.6 then
+			hum.Jump = true
+		end
+		local v = root.AssemblyLinearVelocity
+		bot.stuck = if Vector3.new(v.X, 0, v.Z).Magnitude < 3 then bot.stuck + dt else math.max(0, bot.stuck - dt * 2)
+		if bot.stuck > 0.9 then
+			bot.stuck, bot.lost = 0, true
+			bot.fails += 1
+			hum.Jump = true
+			if bot.fails > 9 then
+				hum.Health = 0
+				return
+			end
+		elseif bot.stuck == 0 then
+			bot.fails = math.max(0, bot.fails - dt * 0.4)
+		end
+	end
+	hum:Move(want)
+	fire(bot, now)
+end
+
 -- called every heartbeat; each man acts ten times a second
 function Q.step(dt: number)
 	if not world then
 		return
 	end
+	searches = 0
 	for _, bot in table.clone(list) do
 		bot.acc += dt
 		if bot.acc >= 0.1 then
 			local d = math.min(bot.acc, 0.2)
 			bot.acc = 0
-			step(bot, d)
+			if world.voxel then
+				stepArena(bot, d)
+			else
+				step(bot, d)
+			end
 		end
 	end
 end

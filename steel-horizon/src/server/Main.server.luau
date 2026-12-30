@@ -37,6 +37,9 @@ local Streaks = require(Services.Streaks)
 local Turrets = require(Services.Turrets)
 local Guard = require(Services.Guard)
 local Squad = require(Services.Squad)
+function Match.botKill(name, side)
+	Squad.credit(name, side, true)
+end
 Streaks.nearestFoot, Turrets.nearestFoot = Squad.nearestFoot, Squad.nearestFoot
 
 function Match.onLoad(...)
@@ -122,6 +125,9 @@ function handlers.Redeploy(player)
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 2)
 	Match.focusHome(player, 0)
+end
+function handlers.Stay(player, on)
+	Match.stay(player, on)
 end
 function handlers.Vote(player, what, i)
 	Match.castVote(player, what, i)

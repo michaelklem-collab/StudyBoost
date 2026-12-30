@@ -4,7 +4,7 @@ local L = require("./env")
 local World = L.require("src/shared/World/World")
 local Layout = L.require("src/shared/World/Layout")
 local Maps = L.require("src/shared/Defs/Maps")
-for _, id in if #process.args > 0 then process.args else Maps.ORDER do
+for _, id in if #process.args > 0 then process.args else Maps.FIELDS do
 	local by, total = {}, 0
 	for _, s in Layout.build(World.new(id)).structures do
 		local e = by[s.shape.name] or { s.shape.name, 0, 0 }

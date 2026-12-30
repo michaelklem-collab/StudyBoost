@@ -28,6 +28,9 @@ end
 
 function W.new(id: string)
 	local def = Maps[id]
+	if def.voxel then
+		return require(script.Parent.Parent.Voxel.Arena).new(id, def)
+	end
 	local self = setmetatable({ id = id, def = def, pads = {}, roads = {}, overlay = {}, sea = def.sea }, W)
 	for _, b in def.bases do
 		b.y = level(b.y)

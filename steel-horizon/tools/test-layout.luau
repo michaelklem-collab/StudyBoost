@@ -9,7 +9,7 @@ local function bad(...)
 	fails += 1
 	print("  FAIL", ...)
 end
-for _, id in (if #process.args > 0 then process.args else Maps.ORDER) do
+for _, id in (if #process.args > 0 then process.args else Maps.FIELDS) do
 	local w = World.new(id)
 	local out = Layout.build(w)
 	local boxes, parts, buildings = {}, 0, 0
