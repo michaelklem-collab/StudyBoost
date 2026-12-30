@@ -480,11 +480,14 @@ end)
 prop("spruce", 1, 1, { slab = true }, function(b, k)
 	local h = k(26, 44)
 	b(h, 1.5, 1.5, 0, h / 2, 0, 0x2a211a, M.Wood, "c", A(0, 0, R(90)))
-	for i = 0, 6 do
-		local w = (9 - i * 1.15) * k(85, 115) / 100
-		local y = 6 + i * (h - 6) / 7
-		b(w, 3.4, w * 0.5, 0, y, 0, 0x16201a, M.Grass, nil, A(R(k(-8, 8)), R(i * 40), R(k(-8, 8)))).CanCollide = false
-		b(w * 0.5, 3, w, 0, y + 0.8, 0, 0x131c17, M.Grass, nil, A(0, R(i * 40 + 20), 0)).CanCollide = false
+	-- branches: two crossed layers a step, smaller and smaller, each hanging a little differently
+	local turn, wide = k(0, 89), k(85, 118) / 100
+	for i = 0, 9 do
+		local w = (10.5 - i * 0.98) * wide
+		local y = 4.5 + i * (h - 5) / 10
+		for j = 0, 1 do
+			b(w * (1 - j * 0.14), 1.1 + (9 - i) * 0.07, w * 0.42, 0, y + j * 0.9, 0, if (i + j) % 3 == 0 then 0x2b3b2f else 0x223026, M.Grass, nil, A(R(k(-6, 6)), R(turn + i * 37 + j * 90), R(k(-7, 7)))).CanCollide = false
+		end
 	end
 end)
 prop("rock", 1, 1, {}, function(b, k)
@@ -501,14 +504,37 @@ prop("fence", 1, 1, { wall = true, slim = true }, function(b)
 	b(4, 0.1, 0.1, 0, 9, 1.8, STEEL, M.Metal)
 end)
 prop("car", 2, 3, { }, function(b)
-	b(6, 1.8, 11.4, 0, 1.9, 0, 0x39424a, M.Metal)
-	b(5.4, 1.7, 5.4, 0, 3.5, 0.6, 0x15191c, M.Glass)
-	b(5.2, 0.2, 4.6, 0, 4.4, 0.7, 0x39424a, M.Metal)
+	local body = 0x46525c
+	b(6, 1.2, 11.4, 0, 1.7, 0, body, M.Metal)
+	b(5.8, 0.6, 3.4, 0, 2.55, -3.9, body, M.Metal, nil, A(R(3), 0, 0))
+	b(5.8, 0.6, 2, 0, 2.55, 4.6, body, M.Metal)
+	b(6.1, 0.35, 0.5, 0, 1.3, -5.8, 0x8f9694, M.Metal)
+	b(6.1, 0.35, 0.5, 0, 1.3, 5.8, 0x8f9694, M.Metal)
+	b(2.6, 0.5, 0.1, 0, 1.9, -5.72, 0x15181a)
+	for _, x in { -2.62, 2.62 } do -- posts, windows, lights at the back
+		b(0.2, 1.8, 0.22, x, 3.5, -2, body, M.Metal, nil, A(R(28), 0, 0))
+		b(0.2, 1.7, 0.22, x, 3.5, 0.9, body, M.Metal)
+		b(0.2, 1.8, 0.22, x, 3.5, 3.5, body, M.Metal, nil, A(R(-24), 0, 0))
+		b(0.12, 1.5, 5.4, x, 3.5, 0.8, 0x1c2428, M.Glass).Transparency = 0.55
+		b(0.9, 0.45, 0.1, x * 0.88, 2.2, 5.74, 0x8a1e14, M.Neon)
+	end
+	b(5, 1.9, 0.08, 0, 3.5, -2.05, 0x1c2428, M.Glass, nil, A(R(28), 0, 0)).Transparency = 0.72
+	b(5, 1.9, 0.08, 0, 3.5, 3.55, 0x1c2428, M.Glass, nil, A(R(-24), 0, 0)).Transparency = 0.6
+	b(5.4, 0.2, 4.2, 0, 4.4, 0.8, body, M.Metal)
+	b(5, 0.5, 0.9, 0, 2.95, -1.9, 0x1a1b1c)
+	b(0.12, 1.2, 1.2, -1.3, 3.1, -1.2, 0x101112, nil, "c", A(0, R(90), R(20)))
+	b(0.9, 0.3, 0.05, 0.4, 3, -1.42, 0x5f8a62, M.Neon)
+	for _, x in { -1.4, 1.4 } do
+		b(1.9, 0.5, 1.8, x, 2.4, 0.6, 0x3a332c, M.Fabric)
+		b(1.9, 1.9, 0.4, x, 3.2, 1.6, 0x3a332c, M.Fabric)
+	end
 	for _, x in { -2.8, 2.8 } do
 		for _, z in { -3.6, 3.6 } do
 			b(0.8, 2.2, 2.2, x, 1.1, z, BLACK, M.SmoothPlastic, "c")
 		end
-		Kit.lamp(b(1, 0.6, 0.1, x * 0.72, 2.1, -5.75, 0xfff0c8, M.Neon), 0xffe6b4, 46, 1.2)
+		local s = Instance.new("SpotLight")
+		s.Angle, s.Range, s.Brightness, s.Color, s.Shadows = 74, 60, 3, Kit.rgb(0xffe6b4), x > 0
+		s.Parent = b(1, 0.6, 0.1, x * 0.72, 2.1, -5.75, 0xfff0c8, M.Neon)
 	end
 end)
 prop("lamppost", 1, 1, {}, function(b)

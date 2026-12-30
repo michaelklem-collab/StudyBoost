@@ -16,7 +16,7 @@ C.SET.guard = { n = 102, rooms = { room = { 0, 0, 8, 6, "security", lit = 2, dec
 C.SET.corridor = { n = 103, rooms = { room = { 0, 0, 3, 16, "hall", lit = 2, decor = { pipes = 1, vent = 1 } } }, doors = {} }
 C.SET.lift = { n = 104, rooms = { room = { 0, 0, 3, 3, "lift", decor = {} } }, doors = {} }
 C.SET.canteen = { n = 105, rooms = { room = { 0, 0, 10, 8, "canteen", decor = { vending = 1, kitchen = 1, clock = 1 }, put = { { "longtable", 3, 4, 0 }, { "chair", 3, 3, 180 }, { "chair", 4, 3, 180 }, { "chair", 5, 3, 180 } } } }, doors = {} }
-C.SET.chamber = { n = 106, rooms = { watch = { 0, 0, 9, 4, "lab", lit = 2, decor = { console = 1 } }, sleep = { 0, 4, 9, 7, "lab", decor = { drip = 1, rack = 2 }, put = { { "pod", 4, 5, 180 } } } }, doors = { { "watch", "sleep", kind = "window", wide = 7 } } }
+C.SET.chamber = { n = 106, rooms = { watch = { 0, 0, 9, 4, "lab", lit = 2, decor = { console = 1 } }, sleep = { 0, 4, 9, 7, "lab", decor = { drip = 1, rack = 2 }, put = { { "gurney", 4, 2, 180 }, { "pod", 6, 5, 180 } } } }, doors = { { "watch", "sleep", kind = "window", wide = 7 } } }
 C.SET.office = { n = 107, rooms = { room = { 0, 0, 6, 6, "security", lit = 2, decor = { cabinet = 1, locker = 1, shelf = 1 }, put = { { "desk", 2, 2, 0 } } } }, doors = {} }
 C.SET.tunnel = { n = 108, rooms = { room = { 0, 0, 4, 40, "tunnel", decor = { pipes = 6 } } }, doors = {} }
 C.SET.home = { n = 109, rooms = { room = { 0, 0, 8, 7, "home", decor = { sofa = 1, sideboard = 1, window = 1, tv = 1 }, put = { { "table", 4, 3, 0 }, { "chair", 3, 3, 90 }, { "chair", 5, 3, -90 } } } }, doors = {} }
@@ -49,14 +49,14 @@ end
 -- scenes ----------------------------------------------------------------------------------------
 C.CUT.arrival = { name = "The arrival", set = "road", cast = { car = { prop = "car", x = 24, z = 148, yaw = 0 }, it = { "remnant", 41, 38, 90, hide = true } }, sound = "rain", shots = {
 	{ cam = { 24, 9, 170, 24, 3, 140 }, to = { 24, 12, 120, 24, 3, 70 }, t = 7, fov = 60, acts = { { 0, "slide", "car", 0, -80, 9 }, { 0, "sound", "engine" } } },
-	{ on = "car", cam = { 1, 5, 2.4, 0.4, 4, -20 }, t = 9, fov = 68, say = { { "VOICE", "Subject approaching the entrance.", 1.5 }, { "", "You switch the radio off.", 0.4 }, { "VOICE", "Subject approaching the entrance.", 1.4 } }, acts = { { 0, "sound", "static" }, { 4, "sound", "click" }, { 0, "slide", "car", 0, -30, 14 } } },
-	{ on = "car", cam = { 0, 5, 1, 14, 5, -4 }, to = { 1, 5, 1, 14, 6, -5 }, t = 5, fov = 50, acts = { { 0, "hush" }, { 1.4, "show", "it" }, { 3.6, "hide", "it" } } },
-	{ on = "car", cam = { 0, 5, 1, 14, 5, -4 }, t = 3, fov = 46, acts = { { 0, "sound", "thunder" } } },
+	{ on = "car", cam = { 1.2, 3.75, 1, 0.2, 3.1, -20 }, t = 9, fov = 68, say = { { "VOICE", "Subject approaching the entrance.", 1.5 }, { "", "You switch the radio off.", 0.4 }, { "VOICE", "Subject approaching the entrance.", 1.4 } }, acts = { { 0, "sound", "static" }, { 4, "sound", "click" }, { 0, "slide", "car", 0, -30, 14 } } },
+	{ on = "car", cam = { -0.6, 3.6, 0.4, 14, 4, -7 }, to = { 0, 3.6, 0.4, 14, 5, -5 }, t = 5, fov = 50, acts = { { 0, "hush" }, { 1.4, "show", "it" }, { 3.6, "hide", "it" } } },
+	{ on = "car", cam = { -0.2, 3.6, 0.4, 14, 4.6, -4 }, t = 3, fov = 46, acts = { { 0, "sound", "thunder" } } },
 } }
 C.CUT.lift = { name = "Below the forest", set = "lift", cast = { you = { "you", 6, 6, 0 } }, shots = {
 	{ cam = { 6, 8.6, 11, 6, 4, 0 }, to = { 6, 8.2, 9, 6, 5, 0 }, t = 5, fov = 74, acts = { { 0, "sound", "lift" }, { 0, "shake", 0.12, 5 } } },
 	{ cam = { 2, 5.5, 2, 8, 5, 10 }, to = { 2, 5, 3, 8, 5, 10 }, t = 5, fov = 60, acts = { { 1, "lamp", 0 }, { 1.5, "lamp", 1 }, { 3, "lamp", 0 }, { 3.2, "lamp", 1 } }, say = { { "PA", "Welcome to Site zero nine. Please hold on to what you remember.", 0.8 } } },
-	{ cam = { 6, 3, 6, 6, 9, 5 }, t = 3, fov = 70, acts = { { 0, "shake", 0.3, 1 }, { 0.6, "sound", "bang" } } },
+	{ cam = { 9.6, 1.4, 9.8, 4.6, 8, 4 }, t = 3, fov = 70, acts = { { 0, "shake", 0.3, 1 }, { 0.6, "sound", "bang" } } },
 } }
 C.CUT.firstcamera = { name = "The first camera", set = "guard", cast = { you = { "you", 14, 9, 0 }, it = { "remnant", 23, 20, 0, hide = true } }, shots = {
 	{ cam = { 14, 6, 14, 14, 6, 0 }, to = { 14, 6, 9, 14, 6, 0 }, t = 4, fov = 60, acts = { { 0, "sound", "click" } } },
@@ -77,8 +77,8 @@ C.CUT.dinner = { name = "The dinner table", set = "canteen", cast = {}, shots = 
 } }
 C.CUT.subject001 = { name = "Subject 001", set = "chamber", cast = { noah = { "noah", 18, 28, 180, pose = "sleep" }, tech = { "tech", 25, 12, 180 } }, shots = {
 	{ vhs = "19 MAY 1971   SUBJECT 001", cam = { 27, 9, 20, 18, 3, 29 }, to = { 24, 8, 22, 18, 3, 29 }, t = 8, fov = 60, say = { { "TECH", "What do you see?", 1 }, { "NOAH", "A hallway.", 0.8 }, { "TECH", "Describe it.", 0.2 }, { "NOAH", "White walls. One door.", 0.6 } } },
-	{ vhs = "19 MAY 1971   SUBJECT 001", cam = { 18, 7, 24, 18, 3, 31 }, to = { 18, 5.4, 27, 18, 3, 31 }, t = 9, fov = 50, say = { { "TECH", "Is anybody there?", 0.2 }, { "NOAH", "Yes.", 3.4 }, { "TECH", "Who?", 0.4 } }, acts = { { 2, "hush" } } },
-	{ vhs = "19 MAY 1971   SUBJECT 001", cam = { 18, 5.4, 28, 18, 3, 31.4 }, t = 5, fov = 36, acts = { { 0.6, "eyes", "noah" } }, say = { { "NOAH", "You're standing behind him.", 1.6 } } },
+	{ vhs = "19 MAY 1971   SUBJECT 001", cam = { 18.6, 9, 34, 18, 3.4, 26 }, to = { 18.3, 7.2, 30, 18, 3.6, 25.6 }, t = 9, fov = 50, say = { { "TECH", "Is anybody there?", 0.2 }, { "NOAH", "Yes.", 3.4 }, { "TECH", "Who?", 0.4 } }, acts = { { 2, "hush" } } },
+	{ vhs = "19 MAY 1971   SUBJECT 001", cam = { 18, 7, 27.4, 18, 3.8, 25.1 }, t = 5, fov = 36, acts = { { 0.6, "eyes", "noah" } }, say = { { "NOAH", "You're standing behind him.", 1.6 } } },
 	{ black = true, t = 1.6, acts = { { 0, "sound", "tapestop" } } },
 } }
 C.CUT.echo1982 = { name = "The experiment", set = "chamber", cast = { noah = { "noah", 18, 28, 180, pose = "sleep" }, voss = { "voss", 15, 11.5, 180 }, hale = { "hale", 21, 11.5, 180 }, it = { "remnant", 26, 39, 0, hide = true } }, shots = {
@@ -89,7 +89,7 @@ C.CUT.echo1982 = { name = "The experiment", set = "chamber", cast = { noah = { "
 	{ black = true, t = 1.4, acts = { { 0, "sound", "tapestop" } } },
 } }
 C.CUT.jonas = { name = "Jonas", set = "office", cast = { reed = { "reed", 10, 13.4, 0, pose = "sit" }, it = { "remnant", 19, 21, 30, hide = true } }, shots = {
-	{ vhs = "17 OCT 1994   J. REED", cam = { 12, 5.4, 4, 10, 4.6, 14 }, to = { 11.4, 5.2, 5.4, 10, 4.6, 14 }, t = 12, fov = 50, say = { { "REED", "Day... I don't know any more.", 1 }, { "REED", "There's something in the building.", 0.6 }, { "REED", "I keep seeing it on the monitors.", 1.4 } }, acts = { { 6.4, "sound", "bang" } } },
+	{ vhs = "17 OCT 1994   J. REED", cam = { 5.4, 6, 5.4, 10.4, 4.5, 14 }, to = { 6, 5.8, 6.4, 10.2, 4.6, 14 }, t = 12, fov = 50, say = { { "REED", "Day... I don't know any more.", 1 }, { "REED", "There's something in the building.", 0.6 }, { "REED", "I keep seeing it on the monitors.", 1.4 } }, acts = { { 6.4, "sound", "bang" } } },
 	{ vhs = "17 OCT 1994   J. REED", cam = { 9, 5, 7, 10, 4.8, 14 }, t = 10, fov = 40, say = { { "REED", "But the cameras don't show what is happening.", 0.4 }, { "REED", "They show what it remembers.", 1 } } },
 	{ vhs = "17 OCT 1994   J. REED", cam = { 16, 6, 5, 10, 4.6, 14 }, to = { 15, 5.6, 6, 10, 4.6, 14 }, t = 12, fov = 46, say = { { "SELF", "Jonas?", 1 }, { "SELF", "Jonas, open the door.", 1.6 }, { "REED", "That's my voice.", 1.6 } }, acts = { { 0, "hush" }, { 9, "show", "it" } } },
 	{ black = true, t = 1.6, acts = { { 0, "sound", "tapestop" } } },
@@ -114,7 +114,7 @@ C.CUT.otherfacility = { name = "The other facility", set = "screens", cast = { y
 	{ black = true, t = 7, text = "YOU HAVE BEEN HERE BEFORE.", acts = { { 3, "sound", "tapestop" } }, say = { { "SELF", "Welcome back.", 3.6 } } },
 } }
 C.CUT.passenger = { name = "The other passenger", set = "lift", cast = { you = { "you", 6, 7, 0 }, it = { "remnant", 2.6, 2.6, -135, hide = true } }, shots = {
-	{ cam = { 6, 5, 8, 6, 5, 0 }, t = 4, fov = 70, acts = { { 0, "sound", "lift" }, { 0, "shake", 0.1, 8 } } },
+	{ cam = { 9.8, 7.6, 11, 5.6, 4.6, 5 }, t = 4, fov = 66, acts = { { 0, "sound", "lift" }, { 0, "shake", 0.1, 8 } } },
 	{ cam = { 10, 8, 10, 3, 5, 3 }, t = 4, fov = 66, acts = { { 1, "lamp", 0 }, { 1.4, "show", "it" }, { 1.5, "lamp", 1 }, { 3, "lamp", 0 } } },
 	{ cam = { 10, 8, 10, 3, 5, 3 }, t = 3, fov = 66, text = "B0", acts = { { 0, "hide", "it" }, { 0.2, "lamp", 1 }, { 0, "hush" } } },
 	{ set = "corridor", cam = { 6, 5.5, 2, 6, 5, 40 }, to = { 6, 5.5, 4, 6, 5, 40 }, t = 5, fov = 66, say = { { "REMNANT", "Wrong floor.", 2 } } },
@@ -122,8 +122,8 @@ C.CUT.passenger = { name = "The other passenger", set = "lift", cast = { you = {
 } }
 C.CUT.firstcopy = { name = "The first copy", set = "office", cast = { voss = { "voss", 10, 13.4, 0, pose = "sit" }, two = { "voss", 13.6, 18, 10, hide = true } }, shots = {
 	{ vhs = "SUBJECT 000   17 OCT 1994", set = "corridor", cam = { 6, 6, 10, 6, 4, 30 }, to = { 6, 5.6, 16, 6, 4.4, 30 }, t = 6, fov = 52, cast = { me = { "you", 6, 30, 0 } }, acts = { { 0, "hush" } } },
-	{ set = "office", vhs = "E. VOSS", cam = { 12, 5.4, 4, 10, 4.6, 14 }, t = 13, fov = 48, say = { { "VOSS", "I believed memory was something we possessed.", 0.8 }, { "VOSS", "I was wrong.", 1.2 }, { "VOSS", "Memory is something that possesses us.", 1 } } },
-	{ vhs = "E. VOSS", cam = { 12, 5.4, 4, 10, 4.6, 14 }, t = 9, fov = 48, say = { { "VOSS", "I believed memory was something we possessed.", 0.8 }, { "SELF", "Don't let him finish.", 1.2 } }, acts = { { 0, "glitch" }, { 0, "show", "two" }, { 5, "face", "two", 0 } } },
+	{ set = "office", vhs = "E. VOSS", cam = { 5.6, 6, 5.6, 11, 4.7, 14 }, t = 13, fov = 48, say = { { "VOSS", "I believed memory was something we possessed.", 0.8 }, { "VOSS", "I was wrong.", 1.2 }, { "VOSS", "Memory is something that possesses us.", 1 } } },
+	{ vhs = "E. VOSS", cam = { 5.6, 6, 5.6, 11, 4.7, 14 }, t = 9, fov = 48, say = { { "VOSS", "I believed memory was something we possessed.", 0.8 }, { "SELF", "Don't let him finish.", 1.2 } }, acts = { { 0, "glitch" }, { 0, "show", "two" }, { 5, "face", "two", 0 } } },
 	{ black = true, t = 1.6, acts = { { 0, "sound", "tapestop" } } },
 } }
 C.CUT.transmission = { name = "The final transmission", set = "control", cast = { voss = { "voss", 18, 20, 0 }, hale = { "hale", 27, 22, 20 } }, shots = {
@@ -134,7 +134,7 @@ C.CUT.transmission = { name = "The final transmission", set = "control", cast = 
 	{ black = true, t = 1.8, acts = { { 0, "sound", "tapestop" } } },
 } }
 C.CUT.revelation = { name = "The revelation", set = "office", cast = { hale = { "hale", 10, 13.4, 0, pose = "sit" } }, shots = {
-	{ vhs = "SUBJECT 000", cam = { 11, 5.4, 4, 10, 4.6, 14 }, to = { 10.6, 5.2, 6, 10, 4.6, 14 }, t = 14, fov = 48, say = { { "HALE", "If you're watching this, then the connection has started again.", 1 }, { "HALE", "The people who disappeared weren't simply taken. They became memories.", 1 } } },
+	{ vhs = "SUBJECT 000", cam = { 5.4, 5.8, 5, 10.4, 4.5, 14 }, to = { 6.4, 5.6, 7, 10, 4.6, 14 }, t = 14, fov = 48, say = { { "HALE", "If you're watching this, then the connection has started again.", 1 }, { "HALE", "The people who disappeared weren't simply taken. They became memories.", 1 } } },
 	{ vhs = "SUBJECT 000", cam = { 8, 5, 7, 10, 4.7, 14 }, t = 12, fov = 40, say = { { "HALE", "Everything inside that place is a reconstruction. Even the people you think are real.", 0.6 }, { "HALE", "I don't know if you're the original.", 3 } }, acts = { { 7, "hush" } } },
 	{ vhs = "SUBJECT 000", cam = { 10, 5, 9.4, 10, 4.9, 14 }, to = { 10, 4.9, 10.4, 10, 4.9, 14 }, t = 5, fov = 40, say = { { "HALE", "But I know that something has been waiting for you.", 0.6 } } },
 	{ set = "black", vhs = "LIVE", cam = { 26, 11, 48, 26, 3, 27 }, to = { 26, 9, 42, 26, 4, 27 }, t = 8, fov = 54, cast = { me = { "you", 26, 31, 180 }, it = { "remnant", 26, 18, 180, hide = true } }, acts = { { 3, "show", "it" } } },
@@ -142,7 +142,7 @@ C.CUT.revelation = { name = "The revelation", set = "office", cast = { hale = { 
 } }
 C.CUT.conversation = { name = "The conversation", set = "black", cast = { it = { "remnant", 26, 26.6, 0, pose = "sit" }, me = { "you", 26, 12, 180, hide = true } }, shots = {
 	{ cam = { 26, 5.5, 6, 26, 5, 26 }, to = { 26, 5.5, 9, 26, 5, 26 }, t = 7, fov = 56, say = { { "VOSS", "Do you remember the first time you saw me?", 2 } }, acts = { { 0, "hush" } } },
-	{ cam = { 32, 5, 18, 26, 6, 26 }, to = { 31, 5, 19, 26, 6, 26 }, t = 6, fov = 46, say = { { "HALE", "Do you remember what happened here?", 1 } } },
+	{ cam = { 39, 5, 25, 26, 6, 26.6 }, to = { 36.5, 5, 25, 26, 6.2, 26.6 }, t = 6, fov = 46, say = { { "HALE", "Do you remember what happened here?", 1 } } },
 	{ cam = { 26, 5.8, 16, 26, 6.6, 26 }, to = { 26, 5.8, 18.4, 26, 6.6, 26 }, t = 6, fov = 40, say = { { "SELF", "Do you remember who you are?", 1.4 } } },
 	{ set = "corridor", vhs = "17 OCT 1994", cam = { 6, 5.4, 24, 6, 4.6, 32 }, t = 3.4, fov = 40, cast = { old = { "you", 6, 32, 0 } }, acts = { { 0, "sound", "click" } } },
 	{ set = "corridor", vhs = "TODAY", cam = { 6, 5.4, 24, 6, 4.6, 32 }, t = 3.4, fov = 40, acts = { { 0, "sound", "click" } } },
@@ -150,11 +150,11 @@ C.CUT.conversation = { name = "The conversation", set = "black", cast = { it = {
 	{ black = true, t = 5, text = "MEMORY IS NOT THE SAME AS EXISTENCE." },
 } }
 C.CUT.taken = { name = "Taken", short = true, set = "black", cast = { it = { "remnant", 26, 20, 0 } }, shots = {
-	{ cam = { 26, 5.5, 10, 26, 9.5, 20 }, to = { 26, 5.5, 12, 26, 10, 20 }, t = 2.6, fov = 52, acts = { { 0, "hush" }, { 1.8, "face13", "it" } } },
+	{ cam = { 26, 6, 6, 26, 7.4, 20 }, to = { 26, 6.4, 14, 26, 8, 20 }, t = 2.6, fov = 52, acts = { { 0, "hush" }, { 1.8, "face13", "it" } } },
 	{ black = true, t = 2.4, text = "IT HAS REMEMBERED YOUR FACE." },
 } }
 -- endings
-C.CUT.escape = { name = "Ending 1: The escape", set = "dawn", cast = { me = { "you", 32, 52, 0 }, a = { "remnant", 12, 20, 180, hide = true }, b = { "remnant", 24, 14, 180, hide = true }, c = { "remnant", 36, 22, 180, hide = true }, d = { "remnant", 47, 12, 180, hide = true }, e = { "remnant", 55, 26, 180, hide = true }, f = { "remnant", 30, 30, 180, hide = true }, g = { "remnant", 6, 30, 180, hide = true } }, sound = "wind", shots = {
+C.CUT.escape = { name = "Ending 1: The escape", set = "dawn", cast = { me = { "you", 32, 52, 0 }, a = { "remnant", 14, 45, 180, hide = true }, b = { "remnant", 23.5, 46, 180, hide = true }, c = { "remnant", 39, 46.5, 180, hide = true }, d = { "remnant", 47, 44.5, 180, hide = true }, e = { "remnant", 56, 46, 180, hide = true }, f = { "remnant", 29, 43.5, 180, hide = true }, g = { "remnant", 5, 44, 180, hide = true } }, sound = "wind", shots = {
 	{ cam = { 32, 6, 62, 32, 5, 30 }, to = { 32, 7, 59, 32, 6, 30 }, t = 7, fov = 60, say = { { "YOU", "I'm out. It's getting light.", 2 } } },
 	{ cam = { 36, 5.6, 46, 32, 4.6, 52 }, t = 6, fov = 48, say = { { "SELF", "You forgot something.", 2.4 } }, acts = { { 1, "sound", "static" }, { 5, "face", "me", 180 } } },
 	{ cam = { 32, 6, 58, 32, 6, 20 }, to = { 32, 6.5, 55, 32, 6.6, 20 }, t = 8, fov = 58, acts = { { 0, "hush" }, { 1, "show", "f" }, { 2, "show", "c" }, { 2.8, "show", "a" }, { 3.4, "show", "b" }, { 3.8, "show", "e" }, { 4.1, "show", "d" }, { 4.3, "show", "g" } } },
@@ -166,7 +166,7 @@ C.CUT.replacement = { name = "Ending 2: The replacement", set = "home", warm = t
 	{ cam = { 15.4, 5.2, 19.6, 20, 4.8, 20 }, t = 7, fov = 40, say = { { "SELF", "Thank you for showing me how to be you.", 1.4 } } },
 	{ black = true, t = 5, text = "THE REPLACEMENT" },
 } }
-C.CUT.truth = { name = "Ending 3: The truth", set = "control", cast = { it = { "remnant", 22, 30, 0, hide = true }, me = { "you", 22, 18, 0 } }, shots = {
+C.CUT.truth = { name = "Ending 3: The truth", set = "control", cast = { it = { "remnant", 25.6, 29, 0, hide = true }, me = { "you", 22, 18, 0 } }, shots = {
 	{ cam = { 32, 9, 30, 22, 4, 10 }, to = { 28, 8, 28, 22, 5, 8 }, t = 7, fov = 58, acts = { { 0, "sound", "power" }, { 1, "lamp", 0 }, { 1.6, "lamp", 1 }, { 3, "lamp", 0 }, { 3.3, "lamp", 1 } }, say = { { "HALE", "It was in that corridor before there was anyone to dream of it.", 1 } } },
 	{ cam = { 22, 5.6, 12, 22, 5.2, 24 }, t = 7, fov = 52, acts = { { 1, "lamp", 0 }, { 1.6, "show", "it" }, { 2, "lamp", 1 }, { 5, "lamp", 0 } }, say = { { "HALE", "And it was nobody. And it did not mind.", 0.6 } } },
 	{ black = true, t = 7, say = { { "REMNANT", "I was here before you.", 2.6 } }, acts = { { 0, "hush" } } },

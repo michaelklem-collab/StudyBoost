@@ -59,6 +59,7 @@ local function shell(W, room, name)
 	local mid = V((x0 + x1) / 2, 0, (z0 + z1) / 2)
 	local floor = Kit.part(model, V(x1 - x0, 1, z1 - z0), CFrame.new(mid - V(0, 0.5, 0)), st.floor, st.fm)
 	floor.Name = "Floor"
+	floor:SetAttribute("Style", room.style)
 	if room.style == "black" then
 		floor.Reflectance = 0.18
 	end
@@ -138,6 +139,100 @@ local function shell(W, room, name)
 		end
 	end
 	return info
+end
+
+-- the years: beams, pipes, stains, paper, rugs. Only to look at; nothing here can be touched
+local RUGS = { 0x5b2a25, 0x2f4a4a, 0x4a4526, 0x3c3550 }
+local function wear(W, room, info)
+	local st, k = Styles[room.style], Kit.dice(room.x * 71 + room.z * 13 + room.w)
+	local w, d, high = room.w * 4, room.d * 4, info.high
+	local b0 = Kit.pen(info.model, info.cf, false)
+	local function b(...)
+		local p = b0(...)
+		p.CanQuery, p.CastShadow, p.Name = false, false, "Wear"
+		return p
+	end
+	local s: any = room.style
+	if s == "black" and w > 30 and d > 30 then -- on every side a pale opening that is only paint: somebody in front of it is an outline
+		for _, q in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } } do
+			for i, c in { 0x17191c, 0x22262a, 0x30363b } do
+				local ww, hh, t = 22 - i * 4, 21 - i * 2, 0.43 + i * 0.02
+				b(if q[2] ~= 0 then ww else 0.04, hh, if q[2] ~= 0 then 0.04 else ww, q[1] * (w / 2 - t), hh / 2, q[2] * (d / 2 - t), c, M.Neon)
+			end
+		end
+		return
+	end
+	if W.def.dawn then -- mist between the trees
+		for i = 0, 3 do
+			local p = b(w, 9 + i * 3, 0.05, 0, 4 + i * 1.5, 6.5 - i * 8, 0x8f9cac, M.Neon)
+			p.Transparency = 0.8 - i * 0.04
+		end
+	end
+	if s == "dream" or s == "black" then
+		return
+	elseif st.sky then
+		for _ = 1, math.min(14, room.w * room.d // 22) do -- puddles and leaves
+			local r = k(20, 60) / 10
+			local p = b(0.04, r, r * k(6, 10) / 10, k(-w // 2 + 4, w // 2 - 4), 0.03, k(-d // 2 + 4, d // 2 - 4), if s == "yard" then 0x1b2226 else 0x2a2a1c, if s == "yard" then M.Glass else M.Grass, "c", CFrame.Angles(0, 0, math.rad(90)))
+			p.Reflectance = if s == "yard" then 0.12 else 0
+		end
+		return
+	end
+	local long, len, across = w >= d, math.max(w, d), math.min(w, d)
+	local function along(size, h, wide, u, y, v, color, mat) -- u runs along the longer side
+		return if long then b(size, h, wide, u, y, v, color, mat) else b(wide, h, size, v, y, u, color, mat)
+	end
+	local soft = s == "home" or s == "quarters" or s == "office"
+	local n = math.floor(len / (if soft then 14 else 11))
+	for i = 1, n do -- beams, in the tunnel whole ribs
+		local u = -len / 2 + len * i / (n + 1)
+		if not soft then
+			along(0.7, 0.6, across, u, high - 0.3, 0, st.ceil, st.cm)
+			if s == "tunnel" or s == "archive" or s == "concrete" then
+				for _, q in { -1, 1 } do
+					along(0.8, high, 0.35, u, high / 2, q * (across / 2 - 0.5), st.low, st.wm)
+				end
+			end
+		else
+			along(0.12, 0.08, across, u, high - 0.03, 0, 0x5d5a50)
+		end
+	end
+	if not soft and len > 20 then -- pipes and a cable tray under the ceiling
+		local v = across / 2 - 1.2
+		for i, q in { { 0.45, 0x5d615c }, { 0.3, 0x6b3a26 }, { 0.22, 0x3b4a44 } } do
+			local p = along(len - 0.8, q[1], q[1], 0, high - 0.75, v - (i - 1) * 0.55, q[2], M.Metal)
+			p.Shape = if long then Enum.PartType.Cylinder else Enum.PartType.Block
+		end
+	end
+	if soft and s ~= "office" then
+		local c = RUGS[k(1, #RUGS)]
+		local rw, rd = math.min(w * 0.55, 13), math.min(d * 0.55, 10)
+		if math.min(w, d) > 11 then
+			b(rw, 0.05, rd, 0, 0.03, 0, c, M.Fabric)
+			b(rw - 1, 0.05, rd - 1, 0, 0.04, 0, 0x8c7b5a, M.Fabric)
+			b(rw - 1.5, 0.05, rd - 1.5, 0, 0.05, 0, c, M.Fabric)
+		end
+	elseif len > across * 1.8 and (s == "hall" or s == "medical" or s == "security" or s == "lab") then -- the line one follows
+		for i, c in { if s == "medical" then 0x3f7a68 else 0x8a6a24, 0x6f2f27 } do
+			along(len - 1.4, 0.03, 0.22, 0, 0.02, -across / 2 + 1.5 + i * 0.4, c)
+		end
+	end
+	for _ = 1, 2 + room.w * room.d // 14 do -- stains
+		local r = k(16, 46) / 10
+		local p = b(0.02, r, r * k(6, 11) / 10, k(-w // 2 + 3, w // 2 - 3), 0.02 + k(1, 9) / 1000, k(-d // 2 + 3, d // 2 - 3), 0x191713, nil, "c", CFrame.Angles(0, math.rad(k(0, 90)), math.rad(90)))
+		p.Transparency = k(78, 90) / 100
+	end
+	if s ~= "home" and s ~= "lift" then
+		for _ = 1, 1 + room.w * room.d // 9 do -- paper nobody picked up
+			b(0.7, 0.02, 0.95, k(-w // 2 + 2, w // 2 - 2), 0.05, k(-d // 2 + 2, d // 2 - 2), if k(1, 4) == 1 then 0x8f8769 else 0xb5af9c, nil, nil, CFrame.Angles(0, math.rad(k(0, 179)), 0))
+		end
+		for _ = 1, 1 + len // 16 do -- water has run down the walls
+			local h = k(20, 55) / 10
+			local q = if k(0, 1) == 0 then -1 else 1
+			local p = along(k(5, 14) / 10, h, 0.03, k(-len // 2 + 3, len // 2 - 3), high - h / 2, q * (across / 2 - 0.42), 0x201d17)
+			p.Transparency = 0.7
+		end
+	end
 end
 
 local function doorway(W, d)
@@ -437,7 +532,7 @@ function B.build(def, parent, seed: number?)
 	end
 	table.sort(order)
 	for _, name in order do
-		shell(W, plan.rooms[name], name)
+		wear(W, plan.rooms[name], shell(W, plan.rooms[name], name))
 	end
 	local ids = {}
 	for id in plan.doors do

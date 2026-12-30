@@ -34,7 +34,7 @@ function P.view(t: any) -- what a client may know about this puzzle
 	return v
 end
 -- returns ok, what to tell the player, view
-function P.try(t: any, a, b): (boolean, string?, any)
+function P.try(t: any, a: any, b: any): (boolean, string?, any)
 	local d: any = t.def
 	local kind: any = d.type
 	local v = P.view(t)

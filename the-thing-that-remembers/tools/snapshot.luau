@@ -20,9 +20,9 @@ local function dim(u)
 	return string.format("calc(%s%% + %spx)", n(u.Scale * 100), n(u.Offset))
 end
 local views = {} -- preview windows of the current picture
-local FAMILY = { LuckiestGuy = "Luckiest Guy", FredokaOne = "Fredoka", Nunito = "Nunito", RobotoMono = "Roboto Mono" }
+local FAMILY = { SpecialElite = "Special Elite", RobotoMono = "Roboto Mono" }
 -- letter size for TextSize 1: Roblox gives the height of a line, a browser that of the letters
-local EM = { LuckiestGuy = 1, FredokaOne = 0.826, Nunito = 0.733, RobotoMono = 0.758 }
+local EM = { SpecialElite = 0.98, RobotoMono = 0.758 }
 local function piece(o, t)
 	return { m = { o.CFrame:GetComponents() }, s = { o.Size.X, o.Size.Y, o.Size.Z }, c = { math.floor(o.Color.R * 255), math.floor(o.Color.G * 255), math.floor(o.Color.B * 255) }, t = t or o.Transparency, k = named(o.Material, "Plastic"), h = if o:FindFirstChildOfClass("SpecialMesh") then "s" elseif o._c == "WedgePart" then "w" elseif o._c == "Part" and named(o.Shape, "Block") == "Cylinder" then "c" elseif o._c == "Part" and named(o.Shape, "Block") == "Ball" then "s" else "b" }
 end
@@ -57,12 +57,14 @@ local function gui(o, out, flow)
 	if o.Rotation ~= 0 then
 		table.insert(tf, "rotate(" .. n(o.Rotation) .. "deg)")
 	end
-	local scale, list, grad, corner, stroke, border
+	local scale, list, grad, corner, stroke, border, cells
 	for _, c in o._ch do
 		if c._c == "UIScale" then
 			scale = c.Scale
 		elseif c._c == "UIListLayout" then
 			list = c
+		elseif c._c == "UIGridLayout" then
+			cells = c
 		elseif c._c == "UIGradient" then
 			grad = c
 		elseif c._c == "UICorner" then
@@ -84,10 +86,35 @@ local function gui(o, out, flow)
 	end
 	local alpha = 1 - o.BackgroundTransparency
 	if grad and alpha > 0 then
-		local stops = {}
-		for _, k in grad.Color.Keypoints do -- a gradient multiplies the colour underneath
-			local b, c = o.BackgroundColor3, k.Value
-			table.insert(stops, css({ R = b.R * c.R, G = b.G * c.G, B = b.B * c.B }, alpha) .. " " .. n(k.Time * 100) .. "%")
+		local stops, at = {}, {}
+		for _, k in grad.Color.Keypoints do
+			at[k.Time] = true
+		end
+		for _, k in grad.Transparency.Keypoints do
+			at[k.Time] = true
+		end
+		local times = {}
+		for k in at do
+			table.insert(times, k)
+		end
+		table.sort(times)
+		local function value(list, x, mix)
+			for i = 2, #list do
+				if x <= list[i].Time then
+					return mix(list[i - 1].Value, list[i].Value, (x - list[i - 1].Time) / (list[i].Time - list[i - 1].Time))
+				end
+			end
+			return list[#list].Value
+		end
+		for _, x in times do -- a gradient multiplies the colour underneath
+			local b = o.BackgroundColor3
+			local c = value(grad.Color.Keypoints, x, function(p, q, k)
+				return p:Lerp(q, k)
+			end)
+			local clear = value(grad.Transparency.Keypoints, x, function(p, q, k)
+				return p + (q - p) * k
+			end)
+			table.insert(stops, css({ R = b.R * c.R, G = b.G * c.G, B = b.B * c.B }, alpha * (1 - clear)) .. " " .. n(x * 100) .. "%")
 		end
 		add("background", string.format("linear-gradient(%sdeg,%s)", n(90 + grad.Rotation), table.concat(stops, ",")))
 	elseif alpha > 0 then
@@ -99,7 +126,7 @@ local function gui(o, out, flow)
 	local text = ""
 	if o._i.ancestors.TextLabel or o._i.ancestors.TextButton or o._c == "TextBox" then
 		local f = o.FontFace
-		local fam = string.match(f.Family, "([%w]+)%.json") or "sans"
+		local fam = named(o.Font, "RobotoMono")
 		add("font-family", "'" .. (FAMILY[fam] or fam) .. "'")
 		add("font-weight", tostring(({ Regular = 400, Medium = 500, SemiBold = 600, Bold = 700 })[named(f.Weight, "Regular")] or 400))
 		add("font-size", n(o.TextSize * (EM[fam] or 0.86)) .. "px")
@@ -109,8 +136,12 @@ local function gui(o, out, flow)
 		add("white-space", if o.TextWrapped then "pre-wrap" else "pre")
 		local x, y = named(o.TextXAlignment, "Center"), named(o.TextYAlignment, "Center")
 		add("justify-content", if x == "Left" then "flex-start" elseif x == "Right" then "flex-end" else "center")
+		add("text-align", string.lower(x))
 		add("align-items", if y == "Top" then "flex-start" elseif y == "Bottom" then "flex-end" else "center")
 		local say = if o._c == "TextBox" and o.Text == "" then o.PlaceholderText else o.Text
+		if o.TextStrokeTransparency < 1 then
+			add("text-shadow", "0 0 3px " .. css({ R = 0, G = 0, B = 0 }, 1 - o.TextStrokeTransparency) .. ",0 0 3px " .. css({ R = 0, G = 0, B = 0 }, 1 - o.TextStrokeTransparency))
+		end
 		text = if o.RichText then "<div>" .. o.Text .. "</div>" else "<div>" .. esc(say) .. "</div>"
 		if stroke and stroke.Transparency < 1 then
 			add("-webkit-text-stroke", n(stroke.Thickness * 2) .. "px " .. css(stroke.Color, 1 - stroke.Transparency))
@@ -133,6 +164,17 @@ local function gui(o, out, flow)
 			add("justify-content", "flex-end")
 		end
 	end
+	if cells then
+		add("display", "flex")
+		add("flex-wrap", "wrap")
+		add("align-content", "flex-start")
+		add("gap", n(cells.CellPadding.Y.Offset) .. "px " .. n(cells.CellPadding.X.Offset) .. "px")
+		for _, c in o._ch do
+			if c._i.ancestors.GuiObject then
+				c._p.Size = cells.CellSize
+			end
+		end
+	end
 	table.insert(out, '<div title="' .. esc(o.Name) .. '" style="' .. string.gsub(table.concat(st, ";"), '"', "") .. '">' .. text)
 	if o._c == "ViewportFrame" and o.CurrentCamera then
 		local cam, parts = o.CurrentCamera, {}
@@ -145,7 +187,7 @@ local function gui(o, out, flow)
 		table.insert(out, '<canvas data-view="' .. #views - 1 .. '" style="position:absolute;left:0;top:0;width:100%;height:100%"></canvas>')
 	end
 	for _, c in o._ch do
-		gui(c, out, list ~= nil)
+		gui(c, out, list ~= nil or cells ~= nil)
 	end
 	table.insert(out, "</div>")
 end
@@ -199,43 +241,39 @@ function S.gui(E, path)
 	fs.writeFile(path, table.concat(out))
 end
 
+local FACE = { Front = { 0, 0, -1 }, Back = { 0, 0, 1 }, Left = { -1, 0, 0 }, Right = { 1, 0, 0 }, Top = { 0, 1, 0 }, Bottom = { 0, -1, 0 } }
 function S.scene(E, path, range: number?)
 	local cam = E.workspace.CurrentCamera
 	local at = cam.CFrame.Position
-	local R = range or 900
-	local parts, signs = {}, {}
+	local R = range or 260
+	local parts, signs, lights = {}, {}, {}
 	for _, o in E.workspace:GetDescendants() do
 		if o._i.ancestors.BasePart and o._c ~= "Terrain" then
 			local far = (o.CFrame.Position - at).Magnitude - o.Size.Magnitude / 2
-			if o.Transparency < 0.98 and far < R then
-				table.insert(parts, piece(o))
+			local clear = math.max(o.Transparency, o.LocalTransparencyModifier)
+			if clear < 0.98 and far < R then
+				table.insert(parts, piece(o, clear))
 			end
-		elseif o._c == "SurfaceGui" and (o.Parent.CFrame.Position - at).Magnitude < 500 then
-			local t = o:FindFirstChildOfClass("TextLabel")
-			if t and named(o.Face, "") == "Back" then
-				local p = o.Parent
-				table.insert(signs, { m = { p.CFrame:GetComponents() }, w = p.Size.X, h = p.Size.Y, d = p.Size.Z, t = t.Text, z = t.TextSize / o.PixelsPerStud, c = css(t.TextColor3, 1), e = t.UIStroke.Thickness / o.PixelsPerStud })
+		elseif o._c == "SurfaceGui" and o.Enabled ~= false and o.Parent and o.Parent._i.ancestors.BasePart and (o.Parent.CFrame.Position - at).Magnitude < 90 then
+			local t, p = o:FindFirstChildOfClass("TextLabel"), o.Parent
+			if t and t.Visible then
+				table.insert(signs, { m = { p.CFrame:GetComponents() }, s = { p.Size.X, p.Size.Y, p.Size.Z }, f = FACE[named(o.Face, "Front")], t = t.Text, z = t.TextSize / o.PixelsPerStud, c = css(t.TextColor3, 1), font = named(t.Font, "SpecialElite"), glow = o.LightInfluence < 0.5, x = named(t.TextXAlignment, "Center"), y = named(t.TextYAlignment, "Center"), bold = nil })
 			end
+		elseif o._i.ancestors.Light and o.Enabled and o.Brightness > 0.01 and o.Parent._i.ancestors.BasePart and (o.Parent.CFrame.Position - at).Magnitude < 130 then
+			local q = o.Parent.CFrame
+			local d = if o._c == "PointLight" then { 0, 0, 0 } else FACE[named(o.Face, "Front")]
+			local w = q:VectorToWorldSpace(require("@lune/roblox").Vector3.new(d[1], d[2], d[3]))
+			table.insert(lights, { p = { q.X, q.Y, q.Z }, d = { w.X, w.Y, w.Z }, k = o._c, c = { o.Color.R, o.Color.G, o.Color.B }, r = o.Range, b = o.Brightness, a = if o._c == "PointLight" then 0 else o.Angle, sh = o.Shadows, far = (q.Position - at).Magnitude })
 		end
 	end
-	for _, q in E.water or {} do
-		local c = E.workspace.Terrain.WaterColor
-		table.insert(parts, { m = { q.cf:GetComponents() }, s = { q.size.X, q.size.Y, q.size.Z }, c = { math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255) }, t = 0.45, k = "Water", h = "b" })
-	end
+	table.sort(lights, function(a, b)
+		return a.far < b.far
+	end)
 	local L = E.game:GetService("Lighting")
-	local function c3(c)
-		return { c.R, c.G, c.B }
-	end
-	local haze = L:FindFirstChildOfClass("Atmosphere")
-	local env = { hour = L.ClockTime, ambient = c3(L.OutdoorAmbient), bright = L.Brightness, air = haze and c3(haze.Color), decay = haze and c3(haze.Decay) }
-	local lights = {}
-	for _, l in E.game:GetService("CollectionService"):GetTagged("Lamp") do
-		if l.Enabled and (l.Parent.CFrame.Position - E.workspace.CurrentCamera.CFrame.Position).Magnitude < 260 then
-			local p = l.Parent.CFrame.Position
-			table.insert(lights, { p.X, p.Y, p.Z, l.Color.R, l.Color.G, l.Color.B, l.Range })
-		end
-	end
-	fs.writeFile(path, serde.encode("json", { env = env, lights = lights, cam = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView, parts = parts, signs = signs, views = views, w = E.guiSize.X, h = E.guiSize.Y }))
+	local cc = L:FindFirstChildOfClass("ColorCorrectionEffect")
+	local air = L:FindFirstChildOfClass("Atmosphere")
+	local env = { ambient = { L.Ambient.R, L.Ambient.G, L.Ambient.B }, sun = L.Brightness, sat = cc and cc.Saturation or 0, contrast = cc and cc.Contrast or 0, tint = cc and { cc.TintColor.R, cc.TintColor.G, cc.TintColor.B } or { 1, 1, 1 }, air = air and { air.Color.R, air.Color.G, air.Color.B } or { 0, 0, 0 }, dense = air and air.Density or 0 }
+	fs.writeFile(path, serde.encode("json", { env = env, lights = lights, cam = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView, parts = parts, signs = signs, w = E.guiSize.X, h = E.guiSize.Y }))
 	return #parts
 end
 

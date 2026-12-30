@@ -168,9 +168,21 @@ local MT = {}
 local methods = {}
 local classInfo = {}
 local tags = {} -- tag -> {set, added, removed}
-local function info(class)
+local info
+function info(class)
 	local c = classInfo[class]
 	if not c then
+		if E.extra and E.extra[class] then -- a class newer than the bundled database
+			local x, base = E.extra[class], info("Instance")
+			c = { props = table.clone(base.props), defaults = table.clone(base.defaults), ancestors = table.clone(base.ancestors) }
+			c.ancestors[class] = true
+			for n, v in x do
+				c.props[n] = { Datatype = "Any", Scriptability = "ReadWrite" }
+				c.defaults[n] = v
+			end
+			classInfo[class] = c
+			return c
+		end
 		local d = db:FindClass(class)
 		assert(d, "unknown class " .. class)
 		c = { props = {}, defaults = {}, ancestors = {} }
@@ -192,7 +204,7 @@ local function info(class)
 	return c
 end
 local SIGNALS = {}
-for s in string.gmatch("Triggered PromptTriggered Loaded PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged AttributeChanged", "%S+") do
+for s in string.gmatch("SelectionGained SelectionLost PromptShown PromptHidden PromptButtonHoldBegan PromptButtonHoldEnded MouseButton1Down MouseButton1Up Triggered PromptTriggered Loaded PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged AttributeChanged", "%S+") do
 	SIGNALS[s] = true
 end
 E.all = 0
@@ -339,9 +351,13 @@ local function sameType(p, v): boolean
 	return true
 end
 
-local TOUCH = require("@lune/process").env.TOUCH ~= nil -- a phone in landscape
+local TOUCH = require("@lune/process").env.TOUCH ~= nil or table.find(require("@lune/process").args, "touch") ~= nil -- a phone in landscape
 local guiSize = if TOUCH then Vector2.new(896, 414) else Vector2.new(1600, 900)
 E.guiSize = guiSize
+function E.setSize(w, h)
+	guiSize = Vector2.new(w, h)
+	E.guiSize = guiSize
+end
 local function absolute(o)
 	-- enough layout to answer AbsoluteSize for unmanaged frames
 	if o._c == "ScreenGui" then
@@ -660,8 +676,16 @@ end
 function methods:Emit(n)
 	assert(type(n) == "number")
 end
+-- the voices of Roblox, as far as we use them
+E.extra, E.voices = { AudioTextToSpeech = { Text = "", VoiceId = "1", Pitch = 0, Speed = 1, Volume = 1, TimePosition = 0, TimeLength = 2, AutoLocalize = true, IsPlaying = false } }, {}
+function methods:LoadAsync()
+	task.wait(0.8)
+	assert(#self.Text > 0 and #self.Text <= 300, "text for a voice: " .. #self.Text)
+	table.insert(E.voices, { E.now, self.Text })
+	return Enum.AssetFetchStatus.Success
+end
 function methods:Play()
-	assert(self._c == "Sound")
+	assert(self._c == "Sound" or self._c == "AudioTextToSpeech")
 	self._p.IsPlaying = true
 end
 function methods:Stop()
@@ -1474,6 +1498,7 @@ function E.step(dt)
 		spawn(f, dt)
 	end
 	local run = game:GetService("RunService")
+	run.PreRender:Fire(dt)
 	E.tRender += os.clock() - t0
 	t0 = os.clock()
 	run.PreSimulation:Fire(dt)
