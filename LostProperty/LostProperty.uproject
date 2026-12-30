@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "Games",
+	"Description": "A co-op game about returning things that would rather not be returned.",
+	"Modules": [{ "Name": "LostProperty", "Type": "Runtime", "LoadingPhase": "Default" }],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] }
+	]
+}
