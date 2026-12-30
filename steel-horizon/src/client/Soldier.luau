@@ -37,6 +37,8 @@ local slot = 1
 local cool, kick, sway, ads = 0, 0, Vector3.zero, 0
 local reloadT, loadFrom, dry = 0, 0, false -- seconds left, rounds at the start, was it empty
 local charm, charmV = Vector3.zero, Vector3.zero
+local match = ReplicatedStorage:WaitForChild("Match")
+local steady = 1
 local tapAt = 0 -- when the trigger was last pulled
 local climb, spray, queue = 0, 0, 0 -- recoil still to settle, shots in a row, rounds left of a burst
 local held, heldParts = nil, {}
@@ -714,7 +716,7 @@ local function shoot(w, cam: CFrame)
 		state.lock = 0
 	else
 		Net.Fire:FireServer(slot, cam.Position, cam.LookVector)
-		local sp = w.spread * (if ads > 0.6 or w.pellets then 1 else 1.4)
+		local sp = w.spread * (if ads > 0.6 or w.pellets then 1 else 1.4) * steady
 		for _ = 1, w.pellets or 1 do
 			local dir = (cam.LookVector + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * sp * 2).Unit
 			Fx.tracer(w, cam.Position, dir * w.speed, { me.Character }, muzzle.Position)
@@ -832,7 +834,8 @@ function I.render(dt: number)
 	end
 	local w = weapon()
 	local stab = os.clock() - struckAt
-	local busy = os.clock() - throwAt < 0.75 or stab < 0.42
+	local frozen = (match:GetAttribute("StartsAt") or 0) > workspace:GetServerTimeNow() -- the countdown before a battle
+	local busy = os.clock() - throwAt < 0.75 or stab < 0.42 or frozen
 	-- a gesture is over as soon as he does something else
 	local gesturing = char:GetAttribute("Emote")
 	if gesturing and (Controls.fire or Controls.zoom or Controls.jump or hum.MoveDirection.Magnitude > 0.1) and os.clock() - (state.stopped or -1) > 0.5 then
@@ -850,7 +853,7 @@ function I.render(dt: number)
 	if not gesturing then
 		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
 	end
-	Motion.step(dt, root, hum, { arena = Scenery.world and Scenery.world.voxel == true, ads = ads, run = w.run or 1, dash = kit.blade.dash or 1, stop = gesturing ~= nil, yaw = yaw })
+	Motion.step(dt, root, hum, { arena = Scenery.world and Scenery.world.voxel == true, ads = ads, run = w.run or 1, dash = kit.blade.dash or 1, stop = gesturing ~= nil or frozen, hold = frozen, yaw = yaw })
 	local sprint = Motion.sprinting
 	for _, p in char:GetChildren() do
 		if p:IsA("BasePart") then
@@ -901,6 +904,9 @@ function I.render(dt: number)
 	seek(w, cam, dt)
 	drawT = math.max(0, drawT - dt * 3.2)
 	state.bloom = math.max(0, state.bloom - dt * 2.2)
+	local loose = if not Motion.grounded then 1.9 else (if Motion.speed > 24 then 1.6 elseif Motion.speed > 5 then 1.15 else 1) * (if Motion.low > 0.5 then 0.7 else 1) -- as WeaponService.steady
+	steady += (loose - steady) * math.min(1, dt * 11)
+	state.steady = steady
 	kick = math.max(0, kick - dt * (3 + kick * 6))
 	cool -= dt
 	local fresh = Controls.fire and not trigger

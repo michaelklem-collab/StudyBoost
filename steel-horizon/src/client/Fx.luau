@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local WDefs = require(Shared.Defs.Weapons)
 local Factory = require(script.Parent.Factory)
 local Settings = require(script.Parent.Settings)
+local Quirks = require(script.Parent.Quirks)
 local Audio = require(script.Parent.Audio)
 local Fx = {}
 local rand = Random.new()
@@ -476,6 +477,7 @@ function Fx.piece(parts, cf: CFrame, vel: Vector3, life: number)
 end
 
 -- parts knocked out of buildings by the server. Large panels fracture.
+local broke = 0
 function Fx.debris(list)
 	for _, b in list do
 		local cf, size, color, mat, force = b[1], b[2], b[3], Enum.Material[b[4]], b[5]
@@ -491,6 +493,10 @@ function Fx.debris(list)
 				Audio.at("glass", cf.Position, 0.7, 0.9 + rand:NextNumber() * 0.3)
 			end
 		else
+			if dist < 340 and os.clock() - broke > 0.05 then -- a wall coming down is a rattle, not a hundred sounds
+				broke = os.clock()
+				Audio.at("block", cf.Position, math.clamp(size.Magnitude / 9, 0.4, 1.1), 1.15 - math.min(size.Magnitude, 20) * 0.02, 340)
+			end
 			Fx.burst("concrete", facing(cf.Position), 1, 1.8)
 		end
 		-- a heap of small blocks: as many as the distance and the settings allow
@@ -509,7 +515,7 @@ function Fx.debris(list)
 			for j = 1, cut[2] do
 				for k = 1, cut[3] do
 					local o = Vector3.new((i - 0.5) * piece.X - size.X / 2, (j - 0.5) * piece.Y - size.Y / 2, (k - 0.5) * piece.Z - size.Z / 2)
-					Fx.chunk(cf * CFrame.new(o), piece * rand:NextNumber(0.72, 0.96), color, mat, force * rand:NextNumber(0.6, 1.3) + rand:NextUnitVector() * 11, rand:NextNumber(4, 8))
+					Quirks.late(0.3, 0.07, Fx.chunk, cf * CFrame.new(o), piece * rand:NextNumber(0.72, 0.96), color, mat, force * rand:NextNumber(0.6, 1.3) + rand:NextUnitVector() * 11, rand:NextNumber(4, 8))
 				end
 			end
 		end

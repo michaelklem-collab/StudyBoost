@@ -487,6 +487,10 @@ local function stepArena(bot, dt)
 		hum.Health = 0
 		return
 	end
+	if workspace:GetServerTimeNow() < Weapons.quiet then
+		hum:Move(Vector3.zero)
+		return
+	end
 	local feet = pos - Vector3.new(0, 3, 0)
 	bot.think -= dt
 	if bot.think <= 0 then

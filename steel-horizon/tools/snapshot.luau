@@ -180,7 +180,7 @@ function S.gui(E, path, surface: boolean?)
 	local html = table.concat(out)
 	for _, g in list do
 		for _, o in g:GetDescendants() do
-			if o._c == "ImageLabel" and o.ImageContent and o.ImageContent.obj and o.Visible then
+			if o._c == "ImageLabel" and type(o.ImageContent) == "table" and o.ImageContent.obj and o.Visible then
 				html = string.gsub(html, 'data%-raw=""', function()
 					return 'data-raw="' .. base64(o.ImageContent.obj.data) .. '"'
 				end, 1)
@@ -267,7 +267,9 @@ function S.scene(E, path, range: number?)
 			end
 		end
 	end
-	local w = E.world()
+	local w = E.world() or { voxel = true, sea = -60, def = { biome = "steppe" }, height = function()
+		return -40
+	end } -- a lobby server has no map
 	local N, span = 220, 5200
 	local near = {}
 	local TONE = require("../src/shared/Style").ground(w.def.biome)

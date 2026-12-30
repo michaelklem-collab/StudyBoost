@@ -135,7 +135,11 @@ function M.step(dt: number, root, hum, o)
 			hum:Move(flat.Unit, false)
 		end
 	end
-	hum.WalkSpeed = math.max(pace, 1)
+	if o.hold then
+		pace = 0
+		hum:Move(Vector3.zero, false)
+	end
+	hum.WalkSpeed = if o.hold then 0 else math.max(pace, 1)
 	M.speed = flat.Magnitude
 
 	-- what the eye feels of it

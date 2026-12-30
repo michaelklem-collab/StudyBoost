@@ -20,6 +20,7 @@ local Camera = require(script.Parent.CameraRig)
 local Controls = require(script.Parent.Controls)
 local Settings = require(script.Parent.Settings)
 local Fx = require(script.Parent.Fx)
+local Quirks = require(script.Parent.Quirks)
 local Audio = require(script.Parent.Audio)
 local Wallet = require(script.Parent.Wallet)
 local H = {}
@@ -200,10 +201,10 @@ local RADIO = {
 	start = function(mode, map) return "COMMAND", string.upper(mode) .. " at " .. map .. ". All callsigns, weapons free." end,
 	sector_taken = function(side, name) return "COMMAND", if side == me:GetAttribute("Side") then name .. " is ours. Hold it." else "We have lost contact with " .. name .. ". Enemy holds the sector." end,
 	sector_lost = function(side, name) return "FORWARD POST", if side == me:GetAttribute("Side") then name .. " is falling. We need support." else "Enemy pushed off " .. name .. ". Move in." end,
-	flag_taken = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "They have our standard. Stop that vehicle." else "We have their standard. Cover the carrier." end,
-	flag_dropped = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our standard is on the ground. Recover it." else "Carrier is down. Pick the standard up." end,
-	flag_returned = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our standard is home." else "They recovered their standard." end,
-	flag_captured = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Standard captured. Good work." else "They captured our standard." end,
+	flag_taken = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "They have our flag. Stop the carrier." else "We have their flag. Cover the carrier." end,
+	flag_dropped = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our flag is on the ground. Bring it back." else "Our carrier is down. Pick the flag up." end,
+	flag_returned = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Our flag is home." else "Their flag is back home." end,
+	flag_captured = function(side) return "COMMAND", if side == me:GetAttribute("Side") then "Flag captured. Good work." else "They captured our flag." end,
 }
 RADIO.hill_moved = function(_, name)
 	return "COMMAND", "The hill has moved. Get to " .. name .. "."
@@ -1327,7 +1328,7 @@ local function meter(W, HH)
 end
 
 -- achievements, missions: one after the other, in the place of the banner
-local waiting = {}
+local waiting, lastCount = {}, 0
 function H.news(title: string, note: string)
 	table.insert(waiting, { title, note })
 	if #waiting > 6 then
@@ -1348,7 +1349,7 @@ local function infantry(W, HH, s)
 	if s.chute then
 		G:text(cx, cy + 120, "CANOPY OPEN", 15, BONE, 0.5, Canvas.BOLD)
 	end
-	local gap = (if s.weapon.pellets then 26 else 7) + (s.bloom or 0) * 60
+	local gap = (if s.weapon.pellets then 26 else 7) + (s.bloom or 0) * 60 + ((s.steady or 1) - 1) * 16
 	if s.scoped then
 		-- glass sight: black surround, fine cross, range marks
 		local r = min(W, HH) * 0.44
@@ -1491,15 +1492,28 @@ end
 -- the big moments: a reward for a streak, a new level
 local function moments(W, HH)
 	local now = os.clock()
+	local starts = (match:GetAttribute("StartsAt") or 0) - workspace:GetServerTimeNow()
+	if starts > -0.9 and starts < 20 then -- the countdown: everybody stands and looks
+		local n = math.ceil(starts)
+		if n ~= lastCount then
+			lastCount = n
+			Audio.ui(if n > 0 then "count" else "spawn", 0.7, if n > 0 then 1 else 1.3)
+		end
+		local t = if n > 0 then n - starts else -starts
+		G:text(W / 2, HH * 0.36, if n > 0 then tostring(n) else "GO!", 84 * (1 + 0.5 * max(0, 1 - t * 5)), AMBER, 0.5, Canvas.HEAD, if n > 0 then clamp(t - 0.7, 0, 0.3) * 2 else clamp(-starts / 0.9, 0, 1))
+		if n > 0 then
+			G:text(W / 2, HH * 0.36 + 62, "GET READY", 20, BONE, 0.5, Canvas.HEAD)
+		end
+	end
 	if #waiting > 0 and (not H.banner or now - H.banner[3] > 3.4) then
 		local n = table.remove(waiting, 1)
-		H.banner = { n[1], n[2], now }
+		H.banner = { n[1], n[2], now, Quirks.about(0.12) }
 	end
 	local b = H.banner
 	if b and now - b[3] < 4.5 then
 		local t = now - b[3]
 		local a = clamp(t - 3.8, 0, 0.7) / 0.7
-		local grow = 1 + 0.6 * max(0, 1 - t * 5)
+		local grow = 1 + 0.6 * max(0, 1 - t * 5 * (b[4] or 1))
 		local y = HH * (if Settings.touch then 0.45 else 0.33)
 		G:text(W / 2, y, b[1], 30 * grow, AMBER, 0.5, Canvas.HEAD, a)
 		G:text(W / 2, y + 28, b[2], 14, BONE, 0.5, Canvas.BOLD, a)

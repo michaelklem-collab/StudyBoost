@@ -2,7 +2,8 @@
 
 A multiplayer combined-arms sandbox for Roblox: 79 jets, helicopters,
 tanks, trucks and boats from the USA, Germany, China, the Soviet Union and Russia, 30 kinds of soldier plus one you build yourself in the
-armory, nine theatres, eleven modes, levels, killstreaks, a hammer to build with, and bots that play when few people are on. Up to 15 against 15, RED and BLUE,
+armory, nine big theatres with vehicles, five small block maps for fast first-person fights where every block can be shot away, fourteen modes, levels, missions,
+killstreaks, a hammer to build with, and bots that play when few people are on. Up to 15 against 15, RED and BLUE,
 each with its own base. All places are fictional.
 
 There are no imported models, textures or free-model scripts. Every aircraft, tank, building
@@ -38,11 +39,22 @@ first at:
 - frame rate in the dense towns, and when many houses have been shot to pieces
 - how loud the music is beside the battle, and whether it gets tiresome
 - how the armory studio is lit
+- the block maps: how running, sliding and jumping feel, how fast walls break on a phone, and whether bots get stuck in holes
+- lobby and battle servers: teleporting only works in the published game, so nobody has seen it run yet (see below how to turn it off)
 - memory at the High and Ultra presets, which paint 1024 px textures per vehicle type
 
 ## Lobby and teams
 
-The game opens on the main menu: PLAY, ARMORY, STORE, SETTINGS and HOW TO PLAY. PLAY leads into a briefing hall. First you choose a game mode, then RED or BLUE, by button or by walking through a gate.
+The game opens on the main menu: PLAY, ARMORY, INVENTORY, DAILY REWARDS, STATISTICS, LEADERBOARDS, SHOP, SETTINGS and HOW TO PLAY. PLAY leads into a hall with a
+portal for every game mode, leaderboards of all servers, a lounge and a jump course. Choose a mode by button or by walking through its portal.
+
+**In the published game** public servers are lobbies only. Choosing a mode puts you in its queue; 20 seconds after the first player (5 when eight are waiting) the queue
+leaves for a battle server: one of that mode that still has room, otherwise a new one. The battle server puts you in the smaller team, plays battle after battle, and
+LEAVE TO THE LOBBY in the pause menu brings you back. This is `src/server/Matchmaker.luau`; it uses TeleportService and memory stores and needs no setup. If teleporting fails twice, that
+server simply plays the battle itself. `MATCHMAKING = false` in `src/shared/Config.luau` turns the whole thing off.
+
+**In Studio, in private servers, or with matchmaking off** hall and battle share one server: choose a mode, then RED or BLUE, by button or by walking through a gate.
+The rest of this chapter is about that case.
 
 If nobody is out on the field, the mode you choose starts straight away. If a battle is running, it changes
 when more than half of the players have chosen the same other mode, after a warning of ten seconds; until then you
@@ -76,30 +88,57 @@ have only one in the battle.
 | Domination | Three sectors pay points every second you hold them |
 | King of the Hill | One hill that moves to a new place; points while only your side stands on it |
 | Spawn Siege | Destroy the three generators at the enemy spawn, protect your own |
-| Capture the Flag | Take the enemy standard and bring it home |
+| Capture the Flag | Take the enemy flag and bring it home |
+| Free for All | No teams. First fighter to 25 eliminations (block maps only) |
+| Elimination | A side has 40 lives. Last side standing (block maps only) |
+| Rotation | Deathmatch, hill and sectors in turn, 90 seconds each. Three rounds win (block maps only) |
 | Conquest, Large-Scale Battle | Hold more sectors than the enemy until their tickets run out |
 | Combined Arms | Take the sectors in order, front line by front line |
 | Air Superiority, Tank Battle | Shoot down or knock out the other side |
 | Free Roam | No score and no clock |
 
-After every battle the three best players stand on a podium, then everybody votes: one vote for the mode, one for the map. The next battle
+After every battle the three best players stand on a podium, then everybody votes: first for the next mode, then for one of its maps. The next battle
 loads by itself. The numbers are in `src/shared/Defs/Modes.luau`.
+
+## Block maps
+
+City Warfare, Desert Fortress, Snow Base, Industrial Warzone and Island Battle are small maps made of blocks three studs wide, for soldiers only, played in first person.
+Team Deathmatch, Capture the Flag, Domination and King of the Hill are played there as well as on the big maps.
+
+- **Moving:** Shift sprints, C or Ctrl crouches, crouching while sprinting slides, Space jumps two blocks high. Crouched you shoot straightest, in the air worst. Numbers: `src/shared/Voxel/Settings.luau`
+- **Loading:** by magazine, shell by shell (can be broken off by firing), or a new rocket. Changing weapons stops it. The server counts every round
+- **Coming back:** after three seconds, with a short shield. The death screen shows who it was, with what and from how far. Health returns after five quiet seconds
+- **Blocks:** bullets chip them, explosions tear holes, and what no longer hangs on anything falls. Everything is rebuilt before the next battle
+- **Before a battle** everybody stands ready for six seconds (`COUNTDOWN` in `src/shared/Config.luau`)
+
+The maps are written in `src/shared/Voxel/Maps*`; the grid, the merging of blocks into large parts and the way bots find are beside them.
 
 ## Levels, credits and the armory
 
 Eliminations, assists, objectives, finished battles and victories give experience. Every level pays credits and opens new equipment, every few levels
 also unlock a vehicle for free, and the credit bonus grows with the level. Something you like can also be bought before its level is reached.
 
-The armory (main menu, deploy screen or pause menu) has five pages:
+The armory (main menu, deploy screen or pause menu) has seven pages:
 
 - **Weapons**: nine groups from assault rifles to melee, with figures for each weapon, sights, muzzles, magazines and grips, and skins
 - **Soldier**: uniforms and headgear
 - **Emotes**: up to four, played in battle with T and a number
 - **Vehicles**: armour, engine and loading gear in three steps each, and paint
-- **Record**: your statistics, and eliminations by weapon
+- **Extras**: ten kill effects everybody sees, and eleven charms that swing from your weapons
+- **Inventory**: everything you own, one shelf for each kind
+- **Statistics**: your figures, and eliminations by weapon
+
+Colours show how rare something is. Every weapon has ten levels of mastery, reached by using it.
 
 What you put together is "My loadout", the first soldier on the deploy screen. Prices and levels are in `src/shared/Defs/Gear.luau` and
 `src/shared/Defs/Progress.luau`. Levels, equipment, statistics, settings and changed buttons are all saved with the player.
+
+## Missions, achievements and leaderboards
+
+DAILY REWARDS in the main menu shows the reward of the day (seven days in a row, the last is the biggest), three missions for today and three challenges for this week. They are different for every
+player, are counted by the server and pay by themselves. ACHIEVEMENTS has fourteen rows with up to five steps; some also bring a charm or a kill effect. LEADERBOARDS
+shows the best 25 of all servers: eliminations this week, eliminations, wins and level. The lists, goals and rewards are in `src/shared/Defs/Career.luau`,
+the counting in `src/server/Career.luau`, the leaderboards in `src/server/Boards.luau`.
 
 ## Killstreaks
 
@@ -140,7 +179,7 @@ First publish the game (Studio: File > Publish to Roblox). Then pick one of two 
 | Train of credits | 449 | 40,000 credits |
 | VIP | 249 | double credits, for ever |
 | Full arsenal | 1299 | every vehicle, for ever |
-| Style pack | 349 | every skin, paint, uniform, hat and emote, for ever; looks only |
+| Style pack | 349 | every skin, paint, uniform, hat, emote, charm and kill effect, for ever; looks only |
 
 **With the script.** Create an Open Cloud API key that may read and write developer products of your game, then:
 
@@ -185,7 +224,7 @@ falls. The list is in `src/shared/Defs/Build.luau`.
 
 ## Sound
 
-`audio/` holds 29 original synthesised sounds, five of them pieces of music (menu, battle, last minute, victory, defeat). Roblox only plays audio uploaded to an
+`audio/` holds 47 original synthesised sounds, five of them pieces of music (menu, battle, last minute, victory, defeat). Roblox only plays audio uploaded to an
 account, so until you upload them the game uses the few sounds built into the engine, which
 are thin. Create an Open Cloud API key with asset read and write access, then:
 
@@ -211,8 +250,9 @@ count towards your account's monthly audio limit.
 | Russia | Su-30SM, Su-33, Su-34, Su-35S, Su-57, MiG-35, Mi-17, Mi-28, Ka-52, T-72B3, T-80BVM, T-90M, T-14, BMP-3, BMD-4, BTR-82A, KamAZ-6350 |
 | Theatres | Russian countryside, Siberian base, Eastern European city, mountains, airbase, desert range, coast, forest, steelworks |
 | Boats | PBR, Mark VI (USA), S-100, Buster (GER), Type 062, Type 22 (PRC), Grif, Shmel (SOV), Raptor (RUS) |
+| Block maps | City Warfare, Desert Fortress, Snow Base, Industrial Warzone, Island Battle |
 | On foot | 30 kits with 30 guns, from the MP7 to a minigun; RPG-7, RPG-29, M72, Carl Gustaf, Panzerfaust 3 and PF-98 launchers and a revolver grenade launcher; Stinger and Igla against aircraft, Javelin against tanks; fragmentation and smoke grenades; the hammer |
-| Modes | Team Deathmatch, Domination, King of the Hill, Spawn Siege, Conquest, Large-Scale Battle, Combined Arms, Air Superiority, Tank Battle, Capture the Flag, Free Roam |
+| Modes | Team Deathmatch, Domination, King of the Hill, Spawn Siege, Conquest, Large-Scale Battle, Combined Arms, Air Superiority, Tank Battle, Capture the Flag, Free for All, Elimination, Rotation, Free Roam |
 | Weather | Clear, rain, storm, fog, snow, blizzard, dust, sandstorm, with a moving sun |
 
 ## Controls
@@ -222,7 +262,7 @@ Keys and controller buttons can be changed under SETTINGS > CHANGE. The full lis
 | | Jet | Helicopter | Ground and boats | On foot |
 |---|---|---|---|---|
 | Steer | Mouse, or W A S D and Q E | Mouse, W A S D | W A S D, mouse aims | W A S D |
-| Power | Shift / Ctrl | Shift / Ctrl (collective) | | Shift to sprint |
+| Power | Shift / Ctrl | Shift / Ctrl (collective) | | Shift to sprint, C or Ctrl to crouch and slide, Space to jump |
 | Fire | LMB gun, Space store | LMB gun, Space store | LMB | LMB, RMB to aim |
 | Other | G gear, H flaps, B brakes, F flares, N limiter off, T laser | F flares, I engines | V sight, R put out a fire or repair | 1 2 3 weapons, 4 hammer, R reload, E grenade (or get in, beside a vehicle), H smoke, F melee, T emote, K killstreak |
 
@@ -282,8 +322,12 @@ does. Private servers open in Free Roam.
 | `src/shared/Models`, `Geometry` | Vehicle geometry, liveries, texture painting |
 | `src/shared/Physics` | Flight, rotor, suspension, boat and crash models, shared by players and bots |
 | `src/shared/World` | Terrain, layouts, buildings |
-| `src/server` | Match flow, damage, destruction, weather, bots |
+| `src/shared/Voxel` | Block maps, block grid, meshing, way finding, movement numbers |
+| `src/server` | Match flow, matchmaking, damage, destruction, weather, bots, saving, missions, leaderboards |
 | `src/client` | Rendering, effects, sound, HUD, cockpit instruments, menus, touch controls |
+
+`default.project.json` says where each folder goes in Roblox: `src/shared` to ReplicatedStorage.Shared, `src/server` to ServerScriptService.Server, `src/client` to
+StarterPlayer.StarterPlayerScripts.Client. In `SteelHorizon.rbxl` they are there already. `src/shared/Net.luau` creates every RemoteEvent when the server starts, so none has to be made by hand.
 
 The server decides hits, damage, ammunition, spawns and scores. Each pilot's machine
 simulates its own vehicle; the server takes control back after repeated impossible moves.
@@ -298,6 +342,6 @@ tools/check.sh
 
 Needs `lune` and `rojo` on the path. After changing a vehicle model, run `lune run tools/bake-rigs`
 so its wheels and size match in the physics. It flies and drives every vehicle against its real-world
-figures, validates every theatre and its towns, plays all eleven modes, fires every weapon and soldier kit, rams walls,
+figures, validates every theatre and its towns, plays all fourteen modes on big and block maps, fires every weapon and soldier kit, rams walls,
 shoots every vehicle to pieces part by part, sinks a boat, runs a round through to the
-vote and the next battle, presses the buttons of every menu (as on a PC and on a phone), and tests the lobby, fair teams, unlocks, saving, purchases, the vehicle limits, bots on foot and every piece the hammer can build.
+vote and the next battle, presses the buttons of every menu (as on a PC and on a phone), and tests the lobby, fair teams, unlocks, saving, purchases, the vehicle limits, bots on foot every piece the hammer can build, missions and rewards, and the queues, battle servers and way back of the matchmaking.

@@ -11,7 +11,7 @@ local UDim2, UDim = roblox.UDim2, roblox.UDim
 local E = { errors = {}, warnings = {}, now = 0, epoch = os.time(), counts = {}, sent = {}, terrain = 0, realStart = os.clock() }
 
 -- names newer than the bundled reflection database, checked by hand against the current docs
-local NEWER = { ProcessReceipt = "MarketplaceService", ImageContent = "ImageLabel", LocalTransparencyModifier = "BasePart" }
+local NEWER = { ForcePublicServer = "TeleportOptions", ReservedServerId = "TeleportOptions", ProcessReceipt = "MarketplaceService", ImageContent = "ImageLabel", LocalTransparencyModifier = "BasePart" }
 local ENUM_NEW = {}
 
 -- file reads yield to Lune's own scheduler, so every source is loaded up front
@@ -192,7 +192,7 @@ local function info(class)
 	return c
 end
 local SIGNALS = {}
-for s in string.gmatch("PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged AttributeChanged", "%S+") do
+for s in string.gmatch("TeleportInitFailed PromptGamePassPurchaseFinished Changed Destroying Activated InputBegan InputChanged InputEnded MouseEnter MouseLeave OnServerEvent OnClientEvent PlayerAdded PlayerRemoving CharacterAdded Died PreSimulation PreRender Heartbeat PostSimulation Stepped RenderStepped TouchMoved TouchStarted TouchEnded WindowFocusReleased Ended Touched ChildAdded ChildRemoved DescendantAdded AncestryChanged AttributeChanged", "%S+") do
 	SIGNALS[s] = true
 end
 E.all = 0
@@ -738,6 +738,75 @@ end
 function methods:GetNameFromUserIdAsync(id)
 	return "Player" .. id
 end
+-- memory stores: shared by all servers of the pretend game, with no expiry
+E.memory = {}
+local function memory(name)
+	local s = E.memory[name] or {}
+	E.memory[name] = s
+	local function up()
+		task.wait(0.05)
+		assert(not E.storeFails, "memory store is down")
+	end
+	return {
+		SetAsync = function(_, key, v, life, sort)
+			up()
+			assert(type(key) == "string" and life > 0, "bad key or lifetime")
+			s[key] = { deep(v), sort }
+			return true
+		end,
+		GetAsync = function(_, key)
+			up()
+			return s[key] and deep(s[key][1])
+		end,
+		RemoveAsync = function(_, key)
+			up()
+			s[key] = nil
+		end,
+		UpdateAsync = function(_, key, f)
+			up()
+			local v, sort = f(s[key] and deep(s[key][1]), s[key] and s[key][2])
+			if v == nil then
+				return nil
+			end
+			s[key] = { deep(v), sort }
+			return deep(v)
+		end,
+		GetRangeAsync = function(_, _, count)
+			up()
+			local list = {}
+			for k, e in s do
+				if #list < count then
+					table.insert(list, { key = k, value = deep(e[1]), sortKey = e[2] })
+				end
+			end
+			return list
+		end,
+	}
+end
+function methods:GetSortedMap(name)
+	return memory("sorted " .. name)
+end
+function methods:GetHashMap(name)
+	return memory("hash " .. name)
+end
+local guid = 0
+function methods:GenerateGUID()
+	guid += 1
+	return "guid-" .. guid
+end
+E.trips = {} -- every teleport: {place, players, options}
+function methods:TeleportAsync(place, players, options)
+	assert(not E.noTeleport, "teleporting is off")
+	assert(#players > 0, "Players empty")
+	table.insert(E.trips, { place = place, players = players, id = options and options.ReservedServerId, data = options and rawget(options, "data"), public = options and options.ForcePublicServer })
+	return {}
+end
+function methods:SetTeleportData(d)
+	rawset(self, "data", d)
+end
+function methods:GetJoinData()
+	return { TeleportData = rawget(self, "arrived") }
+end
 E.prompts = {}
 function methods:PromptProductPurchase(player, id)
 	table.insert(E.prompts, { player = player, product = id })
@@ -1248,6 +1317,7 @@ function E.side(server: boolean)
 		right = if right.Magnitude < 1e-4 then Vector3.xAxis else right.Unit
 		return CFrame.fromMatrix(at, right, right:Cross(look), -look)
 	end
+	E.lookAt = lookAt
 	env.CFrame = setmetatable({ lookAt = lookAt }, { __index = CFrame })
 	local function sequence(kind, key)
 		return setmetatable({ new = function(a, b)
@@ -1316,8 +1386,10 @@ function E.side(server: boolean)
 			cache[path] = luau.load(luau.compile(src, { optimizationLevel = 1, debugLevel = 1 }), { debugName = path, environment = e, codegenEnabled = true, injectGlobals = true })()
 			if cache[path] == nil then
 				cache[path] = true
-			elseif path == "src/shared/Config" and E.first then
-				cache[path].FIRST = E.first
+			elseif path == "src/shared/Config" then
+				cache[path].FIRST = E.first or cache[path].FIRST
+				cache[path].MATCHMAKING = E.hub == true
+				cache[path].COUNTDOWN = E.countdown or 0
 			end
 		end
 		return cache[path]

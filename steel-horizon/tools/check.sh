@@ -19,6 +19,7 @@ t="lune run tools"
 	echo "job lobby $t/test-lobby"
 	echo "job limits $t/test-limits"
 	echo "job career $t/test-career"
+	for r in lobby battle broken; do echo "job hub-$r $t/test-hub $r"; done
 	echo "job squad $t/test-squad"
 	echo "job squad-city $t/test-squad City"
 	for r in score siege streaks turrets; do echo "job modes-$r $t/test-modes $r"; done

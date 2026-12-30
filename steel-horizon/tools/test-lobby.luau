@@ -99,13 +99,15 @@ check("everyone ends up on a team", count("Sokol") + count("Volk") == 11, count(
 -- the gates in the hall
 local walker = join(12)
 run(1)
-local gates = {}
+local gates, portals = {}, 0
 for _, o in E.workspace:FindFirstChild("Lobby"):GetDescendants() do
-	if o:IsA("BasePart") and o.CanTouch then
+	if o:IsA("BasePart") and o.CanTouch and o.Size.X == 44 then
 		table.insert(gates, o)
+	elseif o:IsA("BasePart") and o.CanTouch and o.Size.X == 13 then
+		portals += 1
 	end
 end
-check("two gates", #gates == 2, #gates)
+check("two gates, and a portal for every mode", #gates == 2 and portals == #server.require("src/shared/Defs/Modes").ORDER, #gates .. " and " .. portals)
 local walkerBody = walker.Character.PrimaryPart
 for _, g in gates do
 	g.Touched:Fire(walkerBody)

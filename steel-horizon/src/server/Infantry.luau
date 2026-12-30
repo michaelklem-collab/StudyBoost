@@ -18,6 +18,10 @@ function I.ragdoll(char)
 	if hum then
 		hum:ChangeState(Enum.HumanoidStateType.Physics)
 	end
+	local root = char.PrimaryPart
+	if root then -- everybody falls a little differently, and one in thirty goes for a tumble
+		root.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (if math.random(30) == 1 then 34 else 7)
+	end
 	for _, m in char:GetDescendants() do
 		if m:IsA("Motor6D") and m.Part0 and m.Part1 and m.Name ~= "Root" and m.Name ~= "RootJoint" then
 			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")

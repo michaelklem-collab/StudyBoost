@@ -147,6 +147,10 @@ function A.impact(kind: string, pos: Vector3, size: number)
 end
 
 function A.gun(name: string, pos: Vector3, vol: number?, pitch: number?)
+	local d = (ear() - pos).Magnitude
+	if d > 260 and name ~= "cannon125" then -- far away only the thump is left of it
+		pitch = (pitch or 1) * (1 - math.min((d - 260) / 2600, 0.3))
+	end
 	A.at(name, pos, vol, pitch, if name == "cannon125" then 3600 else 1900)
 	if name == "cannon125" and (ear() - pos).Magnitude > 500 then
 		task.delay((ear() - pos).Magnitude / C, shot, "explosion_far", pos, 0.8, 1.3, 200, 5200)

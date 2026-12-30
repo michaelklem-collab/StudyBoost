@@ -33,6 +33,10 @@ local Config = {
 	RESERVED = 45, -- seconds a vehicle chosen on the deploy screen waits for that player
 	ROUND_TIME = 20 * 60,
 	FIRST = { "TeamDeathmatch", "CityWarfare" }, -- the first battle of a new server
+	COUNTDOWN = 6, -- seconds everybody stands ready before a battle on a block map begins
+	-- Published game: public servers are lobbies, battles run in servers of their own (server/Matchmaker).
+	-- false: hall and battle share one server, as they do in Studio.
+	MATCHMAKING = true,
 	INTERMISSION = 25,
 	NET_HZ = 20,
 	TREE_SEED = 4127,
@@ -42,6 +46,8 @@ local Config = {
 		jet_core = 0, jet_whine = 0, afterburner = 0, flyby = 0, rotor = 0, turbine = 0, diesel = 0, tracks = 0,
 		cannon30 = 0, cannon125 = 0, missile = 0, explosion = 0, explosion_far = 0, wind = 0, rain = 0, birds = 0,
 		radio_static = 0, rwr_search = 0, rwr_lock = 0, stall = 0, rifle = 0, glass = 0, sonic_boom = 0, thunder = 0,
+		step = 0, land = 0, jump = 0, slide = 0, mag_out = 0, mag_in = 0, bolt = 0, shell = 0, pump = 0, click = 0,
+		hit = 0, kill = 0, headshot = 0, spawn = 0, count = 0, capture = 0, block = 0, reward = 0,
 		music_menu = 0, music_battle = 0, music_final = 0, music_victory = 0, music_defeat = 0,
 	} :: { [string]: number },
 }

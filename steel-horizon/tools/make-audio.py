@@ -280,6 +280,126 @@ def stall():
     return beep(620, 0.16, 0.24, 0.5)
 
 
+# on foot ----------------------------------------------------------------------------------
+def step():
+    s = 0.16
+    return fade(noise(s, band(90, 900, -0.5)) * env(s, 0.002, 0.022) * 1.6 + noise(s, band(1200, 5200, -0.4)) * env(s, 0.004, 0.016) * 0.5, 0.05)
+
+
+def land():
+    s = 0.4
+    return fade(boom(s, 130, 48, 0.03, 0.07) * 1.6 + noise(s, band(120, 2200, -0.5)) * env(s, 0.002, 0.045), 0.1)
+
+
+def jump():
+    s = 0.24
+    return fade(noise(s, band(300, 3200, -0.5)) * np.sin(np.pi * np.minimum(1, t(s) / 0.2)) ** 2, 0.05)
+
+
+def slide():
+    s = 0.7
+    k = t(s)
+    return fade(noise(s, band(220, 3600, -0.6)) * np.minimum(1, k / 0.04) * np.exp(-k / 0.32) + 0.25 * crackle(s, 220) * np.exp(-k / 0.25), 0.15)
+
+
+def clack(f, ring=0.02, body=0.5, sec=0.16):
+    """Two pieces of metal meeting: a click with a short ring at f."""
+    k = t(sec)
+    x = noise(sec, band(900, 9000, -0.2)) * env(sec, 0.0004, 0.005) * 1.4
+    for m, g in ((1, 1.0), (2.7, 0.5), (4.3, 0.25)):
+        x += g * np.sin(2 * np.pi * f * m * k) * np.exp(-k / ring)
+    return x + boom(sec, 260, 120, 0.01, 0.02) * body
+
+
+def two(a, b, gap):
+    n = int(gap * SR)
+    x = np.zeros(max(a.size, n + b.size))
+    x[:a.size] += a
+    x[n:n + b.size] += b
+    return x
+
+
+def click():
+    return fade(clack(1900, 0.008, 0.2, 0.08), 0.02)
+
+
+def mag_out():
+    return fade(two(clack(880, 0.016), clack(520, 0.03, 0.8) * 0.8, 0.07), 0.04)
+
+
+def mag_in():
+    return fade(two(clack(640, 0.022, 0.9), clack(1150, 0.018, 0.6) * 1.1, 0.05), 0.04)
+
+
+def bolt():
+    return fade(two(clack(1050, 0.02), clack(760, 0.03, 1.0) * 1.3, 0.11), 0.04)
+
+
+def shell():
+    return fade(clack(1500, 0.026, 0.5), 0.04)
+
+
+def pump():
+    return fade(two(clack(600, 0.03, 1.1) + 0.5 * noise(0.16, band(500, 4200, -0.4)) * env(0.16, 0.03, 0.04), clack(820, 0.028, 1.1) * 1.2, 0.15), 0.05)
+
+
+def block():
+    s = 0.45
+    x = boom(s, 190, 70, 0.02, 0.05) * 1.5 + noise(s, band(180, 3000, -0.6)) * env(s, 0.0008, 0.05) * 1.4
+    k = t(s)
+    for _ in range(9):  # crumbs
+        at = rng.uniform(0.04, 0.3)
+        x += np.where(k >= at, np.exp(-np.maximum(k - at, 0) / 0.012), 0) * np.sin(2 * np.pi * rng.uniform(300, 1100) * k) * rng.uniform(0.1, 0.35)
+    return fade(sat(x, 1.3), 0.1)
+
+
+# messages -----------------------------------------------------------------------------------
+def bell(f, sec, decay, parts=((1, 1.0), (2.0, 0.45), (3.01, 0.22), (4.2, 0.1))):
+    k = t(sec)
+    return sum(g * np.sin(2 * np.pi * f * m * k) * np.exp(-k * m ** 0.7 / decay) for m, g in parts) * np.minimum(1, k / 0.002)
+
+
+def notes(seq, sec, decay):
+    x = np.zeros(int(sec * SR))
+    for at, f in seq:
+        i = int(at * SR)
+        b = bell(f, sec - at, decay)
+        x[i:i + b.size] += b[:x.size - i]
+    return x
+
+
+def hit():
+    s = 0.12
+    return fade(clack(2400, 0.012, 0.0, s) * 0.7 + bell(1250, s, 0.02), 0.03)
+
+
+def kill():
+    return fade(notes(((0, 659.3), (0.06, 987.8)), 0.5, 0.12), 0.1)
+
+
+def headshot():
+    return fade(notes(((0, 1318.5), (0.05, 1975.5)), 0.6, 0.14) + np.pad(clack(3100, 0.03, 0), (0, int(0.6 * SR) - int(0.16 * SR))) * 0.4, 0.1)
+
+
+def spawn():
+    s = 0.6
+    k = t(s)
+    rise = np.sin(2 * np.pi * (300 * k + 700 * k ** 2)) * np.sin(np.pi * np.minimum(1, k / 0.5)) ** 2
+    return fade(rise * 0.5 + notes(((0.18, 784), (0.28, 1175)), s, 0.12), 0.1)
+
+
+def count():
+    return fade(bell(880, 0.25, 0.05, ((1, 1.0), (2, 0.3))), 0.05)
+
+
+def capture():
+    return fade(notes(((0, 523.3), (0.1, 659.3), (0.2, 784), (0.32, 1046.5)), 1.3, 0.28), 0.3)
+
+
+def reward():
+    return fade(notes(((0, 784), (0.08, 987.8), (0.16, 1174.7), (0.24, 1568), (0.24, 1174.7)), 1.5, 0.34), 0.4)
+
+
 # music ------------------------------------------------------------------------------------
 # The tunes stand in src/client/Music.luau, one number per eighth; here they get real instruments.
 MUSIC = (OUT.parent / "src/client/Music.luau").read_text()
@@ -367,7 +487,7 @@ def music_defeat():
 
 MUSIC_FILES = {music_menu, music_battle, music_final, music_victory, music_defeat}
 LOOPS = {jet_core, jet_whine, afterburner, rotor, turbine, diesel, tracks, wind, rain, birds, radio_static}
-SHOTS = {flyby, cannon30, cannon125, missile, explosion, explosion_far, sonic_boom, thunder, rifle, glass, rwr_search, rwr_lock, stall}
+SHOTS = {flyby, cannon30, cannon125, missile, explosion, explosion_far, sonic_boom, thunder, rifle, glass, rwr_search, rwr_lock, stall, step, land, jump, slide, click, mag_out, mag_in, bolt, shell, pump, block, hit, kill, headshot, spawn, count, capture, reward}
 
 
 def main():

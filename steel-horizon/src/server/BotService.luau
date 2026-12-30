@@ -669,6 +669,7 @@ local function sail(b, dt)
 	gunnery(b, dt, t, abs(throttle), steer)
 end
 
+local POSTS = { "run", "hunt", "run", "guard", "run", "hunt" } :: { string }
 -- block maps: zones, flags, or where the enemy is
 local function arenaGoal(bot): Vector3
 	local mode, pos = Match.mode, bot.root.Position
@@ -676,16 +677,20 @@ local function arenaGoal(bot): Vector3
 	if mode.flags then
 		local other = if bot.team == "Volk" then "Sokol" else "Volk"
 		local mine, theirs = Match.flags[bot.team], Match.flags[other]
-		if theirs.by == bot then
+		-- half of a team runs for the flag whatever happens, some hunt, one or two stay at home
+		bot.post = bot.post or POSTS[math.random(#POSTS)]
+		local runs, guards = bot.post == "run", bot.post == "guard"
+		if theirs.by == bot then -- home with it. Theirs has to be back before it counts
 			bot.busyGoal = true
-			return mine.home
-		elseif mine.state ~= "home" and math.random() < 0.6 then
+			return if mine.state == "home" or (pos - mine.home).Magnitude > 40 then mine.home else mine.home + Vector3.new(math.random(-6, 6), 0, math.random(-6, 6))
+		elseif mine.state == "dropped" or (mine.state == "carried" and not runs) then
+			bot.busyGoal = mine.state == "dropped"
 			return mine.pos
-		elseif math.random() < 0.6 then
-			bot.busyGoal = theirs.state ~= "carried"
-			return theirs.pos
+		elseif guards and theirs.state ~= "dropped" then
+			return mine.home + Vector3.new(math.random(-20, 20), 0, math.random(-20, 20))
 		end
-		return mine.home + Vector3.new(math.random(-20, 20), 0, math.random(-20, 20))
+		bot.busyGoal = theirs.state == "dropped" or (runs and theirs.state == "home")
+		return theirs.pos -- to fetch it, or beside whoever carries it
 	end
 	local best, score
 	for _, z in Match.zones do

@@ -20,6 +20,7 @@ local Weather = require(script.Parent.WeatherService)
 local Infantry = require(script.Parent.Infantry)
 local Profile = require(script.Parent.Profile)
 local Lobby = require(script.Parent.Lobby)
+local Matchmaker = require(script.Parent.Matchmaker)
 local Store = require(script.Parent.Store)
 local Shop = require(Shared.Defs.Shop)
 local Progress = require(Shared.Defs.Progress)
@@ -161,7 +162,11 @@ local function joined(player)
 	end
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("Admin", M.isAdmin(player))
-	Lobby.enter(player)
+	if Matchmaker.role == "battle" then -- chosen in the lobby already: straight into a team
+		M.chooseTeam(player, "Any")
+	else
+		Lobby.enter(player)
+	end
 end
 
 -- choosing the mode ----------------------------------------------------------------
@@ -170,7 +175,15 @@ end
 -- of the players have to want it, and those who are fighting get a warning first.
 local switchAt, switchTo = 0, nil
 function M.chooseMode(player, id)
+	if Matchmaker.role == "lobby" and id == "" then
+		Matchmaker.leave(player)
+		return
+	end
 	if player:GetAttribute("Side") or type(id) ~= "string" or not table.find(Modes.ORDER, id) then
+		return
+	end
+	if Matchmaker.role == "lobby" then
+		Matchmaker.join(player, id)
 		return
 	end
 	player:SetAttribute("ModePick", id)
@@ -240,6 +253,10 @@ function M.toLobby(player)
 	if not player:GetAttribute("Side") or player:GetAttribute("Alive") then
 		return
 	end
+	if Matchmaker.role == "battle" then
+		Matchmaker.home(player)
+		return
+	end
 	player:SetAttribute("Side", nil)
 	player:SetAttribute("Corner", nil)
 	player:SetAttribute("Stay", nil)
@@ -256,7 +273,7 @@ end
 local unfair = 0
 function M.rebalance(dt)
 	local r, b = headcount("Volk"), headcount("Sokol")
-	Lobby.text(r, b, M.mode.name .. "   " .. Maps[M.mapId].name .. (if M.mode.free then "" else string.format("   RED %d : %d BLUE", M.score.Volk, M.score.Sokol)))
+	Lobby.text(folder, r, b, M.mode.name .. "   " .. Maps[M.mapId].name .. (if M.mode.free then "" else string.format("   RED %d : %d BLUE", M.score.Volk, M.score.Sokol)))
 	if M.mode.solo or math.abs(r - b) < 2 then
 		unfair = 0
 		return
@@ -290,8 +307,22 @@ function M.rebalance(dt)
 	unfair = 0
 	Net.Event:FireClient(who, "Toast", "Teams were uneven, so you now fight for " .. Config.TEAMS[OTHER[big]].name .. ".")
 end
+function Lobby.onPortal(player, mode)
+	if player:GetAttribute("ModePick") ~= mode then
+		M.chooseMode(player, mode)
+	end
+end
 function Lobby.onGate(player, side)
-	if player:GetAttribute("ModePick") then
+	if Matchmaker.role == "lobby" then -- a gate is the quick way in: the fullest queue, or a block map
+		local best, most = "TeamDeathmatch", 0
+		for _, id in Modes.ORDER do
+			local n = folder:GetAttribute("Wait" .. id) or 0
+			if n > most then
+				best, most = id, n
+			end
+		end
+		Lobby.onPortal(player, best)
+	elseif player:GetAttribute("ModePick") then
 		M.chooseTeam(player, side)
 	else
 		Net.Event:FireClient(player, "Toast", "Choose a game mode first.")
@@ -1591,7 +1622,10 @@ function M.load(modeId: string, mapId: string, same: boolean?)
 	if mode.legs then
 		M.setLeg()
 	end
-	phase("Live", if mode.free then 1e7 else mode.time or Config.ROUND_TIME)
+	local wait = if w.voxel and not mode.free then Config.COUNTDOWN else 0
+	Weapons.quiet = now() + wait -- nobody fires or walks until then
+	folder:SetAttribute("StartsAt", now() + wait)
+	phase("Live", if mode.free then 1e7 else (mode.time or Config.ROUND_TIME) + wait)
 	Net.Event:FireAllClients("Radio", "start", mode.name, Maps[mapId].name)
 end
 
@@ -1737,9 +1771,17 @@ function M.payday(win)
 	end
 end
 
-function M.run()
+function M.run(alone: string?)
 	local modeId, mapId = Config.FIRST[1], Config.FIRST[2]
-	if game.PrivateServerId ~= "" then
+	if Matchmaker.role == "battle" then
+		local mode, map = Matchmaker.order()
+		if mode and map then
+			modeId, mapId = mode, map
+		end
+	elseif alone then
+		modeId = alone
+		mapId = M.otherMap(modeId)
+	elseif game.PrivateServerId ~= "" then
 		modeId, mapId = "FreeRoam", "Airbase" -- private servers open in the sandbox
 	end
 	local same = false
@@ -1840,6 +1882,10 @@ end
 -- 1 Hz housekeeping
 local minute = 0
 function M.second(dt)
+	if Matchmaker.role == "lobby" then
+		Lobby.text(folder)
+		return
+	end
 	M.rebalance(dt)
 	M.stock()
 	M.publishSlots()
@@ -1862,8 +1908,11 @@ function M.second(dt)
 end
 
 function M.start()
-	Lobby.build()
+	Lobby.build(Matchmaker.role == "lobby")
 	Profile.start()
+	Matchmaker.start(folder, function()
+		return M.mode.id
+	end)
 	for _, p in Players:GetPlayers() do
 		task.spawn(joined, p)
 	end
@@ -1872,8 +1921,19 @@ function M.start()
 		M.dropFlag(p)
 		respawnAt[p] = nil
 		joinedAt[p] = nil
+		if Matchmaker.role == "lobby" then
+			Matchmaker.gone(p)
+		end
 	end)
-	task.spawn(M.run)
+	if Matchmaker.role == "lobby" then
+		folder:SetAttribute("Phase", "Lobby")
+		Matchmaker.onAlone = function(mode)
+			Net.Event:FireAllClients("Toast", "Battle servers cannot be reached, so the battle starts right here.")
+			task.spawn(M.run, mode)
+		end
+	else
+		task.spawn(M.run)
+	end
 end
 
 return M

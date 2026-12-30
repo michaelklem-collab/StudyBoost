@@ -215,11 +215,27 @@ end
 
 -- killer: who gets the credit, if that is not the one who fires (sentry guns, air support)
 -- shown: the client of the one who fires does not draw this round by itself
+-- how steady somebody on foot holds his weapon: crouched it is best, in a jump worst
+function W.steady(player): number
+	local char = typeof(player) == "Instance" and (player :: any).Character
+	local root = char and char.PrimaryPart
+	local hum = root and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return 1
+	end
+	local v = root.AssemblyLinearVelocity
+	local fast = Vector3.new(v.X, 0, v.Z).Magnitude
+	if hum.FloorMaterial == Enum.Material.Air then
+		return 1.9
+	end
+	return (if fast > 24 then 1.6 elseif fast > 5 then 1.15 else 1) * (if char:GetAttribute("Low") == 1 then 0.7 else 1)
+end
+
 function W.shoot(rec, player, w, origin, dir, inherit, killer, shown)
 	if rec then
 		rec.fired = true -- ends spawn protection
 	end
-	local spread = w.spread or 0
+	local spread = (w.spread or 0) * (if rec then 1 else W.steady(player))
 	local d = (dir + Vector3.new((math.random() - 0.5), (math.random() - 0.5), (math.random() - 0.5)) * spread * 2).Unit
 	local vel = d * w.speed + (inherit or Vector3.zero)
 	table.insert(bullets, { pos = origin, from = origin, vel = vel, w = w, t = 0, life = w.range / math.max(w.speed, 200) * 1.2 + (if w.accel then 1 else 0), killer = killer or killerOf(rec, player), filter = filterFor(rec, player), g = (w.gravity or 0.55) * 32 })
@@ -752,8 +768,12 @@ function W.halt(player)
 end
 
 -- the soldier behind a request, if the request could really come from where he stands
+W.quiet = 0 -- server time before which nobody may fire: the countdown of a battle
 local function soldier(player, origin, dir)
 	local s = infantry[player]
+	if workspace:GetServerTimeNow() < W.quiet - 0.25 then
+		return nil
+	end
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")

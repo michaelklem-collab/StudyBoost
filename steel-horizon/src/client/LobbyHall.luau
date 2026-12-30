@@ -20,6 +20,7 @@ local Menu = require(script.Parent.Menu)
 local Wallet = require(script.Parent.Wallet)
 local Controls = require(script.Parent.Controls)
 local Career = require(script.Parent.Career)
+local Audio = require(script.Parent.Audio)
 local L = {} :: any
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -50,12 +51,39 @@ local line = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlign
 line.BackgroundColor3, line.BackgroundTransparency = Ui.PANEL, 0.15
 make("UICorner", { CornerRadius = UDim.new(0, 8), Parent = line })
 local changing = false -- looking at the modes again after having chosen one
-button({ Text = "CHANGE MODE", FontFace = Ui.HEAD, TextSize = if compact then 18 else 24, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, (if compact then 74 else 98) + bh), Size = UDim2.fromOffset(if compact then 170 else 220, if compact then 34 else 44), Parent = panel }, function()
+button({ Name = "ChangeMode", Text = "CHANGE MODE", FontFace = Ui.HEAD, TextSize = if compact then 18 else 24, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, (if compact then 74 else 98) + bh), Size = UDim2.fromOffset(if compact then 170 else 220, if compact then 34 else 44), Parent = panel }, function()
 	changing = true
 end)
 
+-- on a lobby server: the queue he stands in (server/Matchmaker)
+local line2 = make("Frame", { BackgroundColor3 = Ui.PANEL, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 12 else 34), Size = UDim2.fromOffset(if compact then 420 else 620, if compact then 150 else 232), Visible = false, Parent = stage }, { make("UICorner", { CornerRadius = UDim.new(0, 16) }), make("UIStroke", { Color = Ui.INK, Thickness = 4 }) })
+local function middle(y: number, h: number, size: number, color)
+	return text({ Text = "", FontFace = Ui.HEAD, TextSize = size, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, h), Parent = line2 })
+end
+local qMode = middle(if compact then 8 else 14, if compact then 32 else 48, if compact then 34 else 54, Ui.BONE)
+local qTime = middle(if compact then 42 else 66, if compact then 34 else 54, if compact then 34 else 58, Ui.AMBER)
+local qNote = middle(if compact then 78 else 126, 24, if compact then 14 else 19, Ui.DIM)
+qNote.FontFace = Ui.BOLD
+local qLeave = button({ Name = "LeaveQueue", Text = "LEAVE QUEUE", FontFace = Ui.HEAD, TextSize = if compact then 18 else 26, BackgroundColor3 = Ui.LINE, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if compact then -10 else -16), Size = UDim2.fromOffset(if compact then 190 else 260, if compact then 34 else 50), Parent = line2 }, function()
+	Net.Action:FireServer("Mode", "")
+end)
+local counted = nil
+local function queue(mode)
+	local go = match:GetAttribute("Go" .. mode.id)
+	local n = match:GetAttribute("Wait" .. mode.id) or 0
+	local travel = me:GetAttribute("Travel") == true
+	local left = if go then math.max(0, math.ceil(go - workspace:GetServerTimeNow())) else 0
+	qMode.Text = string.upper(mode.name)
+	qTime.Text = if travel then "OFF TO BATTLE" elseif left > 0 then "STARTS IN " .. left else "HERE WE GO"
+	qNote.Text = if travel then "Taking you to the battle server" else n .. (if n == 1 then " player" else " players") .. " waiting.  Bots fill the empty places."
+	qLeave.Visible = not travel
+	if left ~= counted and left <= 5 and left > 0 and not travel then
+		Audio.ui("count", 0.5, if left == 1 then 1.4 else 1)
+	end
+	counted = left
+end
+
 -- step one: the modes
-local LOOK = { TeamDeathmatch = Color3.fromRGB(196, 48, 74), Domination = Color3.fromRGB(58, 112, 204), KingOfTheHill = Color3.fromRGB(206, 154, 24), SpawnSiege = Color3.fromRGB(196, 92, 34), Conquest = Color3.fromRGB(226, 142, 36), TeamBattle = Color3.fromRGB(204, 62, 58), CombinedArms = Color3.fromRGB(128, 92, 196), AirSuperiority = Color3.fromRGB(46, 142, 214), TankBattle = Color3.fromRGB(104, 138, 58), CTF = Color3.fromRGB(214, 84, 146), FreeRoam = Color3.fromRGB(38, 158, 138), FreeForAll = Color3.fromRGB(222, 118, 30), Elimination = Color3.fromRGB(116, 60, 176), Rotation = Color3.fromRGB(30, 148, 168) }
 local cw, ch, cg = if compact then 250 else 268, if compact then 80 else 116, if compact then 8 else 16
 local top = if compact then 38 else 60
 local ROWS = math.ceil(#Modes.ORDER / 4)
@@ -66,7 +94,7 @@ for i, id in Modes.ORDER do
 	local row, col = (i - 1) // 4, (i - 1) % 4
 	local last = #Modes.ORDER - (ROWS - 1) * 4
 	local shift = if row == ROWS - 1 then (4 - last) * (cw + cg) / 2 else 0 -- the last row is centred
-	local b = button({ Text = "", BackgroundColor3 = LOOK[id], Position = UDim2.fromOffset(shift + col * (cw + cg), top + row * (ch + cg)), Size = UDim2.fromOffset(cw, ch), Parent = modes }, function()
+	local b = button({ Text = "", BackgroundColor3 = Modes[id].color, Position = UDim2.fromOffset(shift + col * (cw + cg), top + row * (ch + cg)), Size = UDim2.fromOffset(cw, ch), Parent = modes }, function()
 		changing = false
 		Net.Action:FireServer("Mode", id)
 	end)
@@ -221,7 +249,11 @@ function L.update(dt: number, on: boolean, away: boolean?)
 	local picked = me:GetAttribute("ModePick")
 	local first = changing or picked == nil
 	main.Visible, links.Visible = home, not home
-	modes.Visible, panel.Visible = first and not home, not first and not home
+	local hub = match:GetAttribute("Role") == "lobby"
+	modes.Visible, panel.Visible, line2.Visible = first and not home, not first and not home and not hub, not first and not home and hub
+	if line2.Visible then
+		queue(Modes[picked])
+	end
 	if Controls.device == "gamepad" then -- the stick moves between the cards, then walks again
 		local at = GuiService.SelectedObject
 		if Menu.modal then
@@ -243,6 +275,14 @@ function L.update(dt: number, on: boolean, away: boolean?)
 	for id, c in cards do
 		local votes = match:GetAttribute("Pick" .. id) or 0
 		local now = if id == running then "ON NOW" else ""
+		if hub then
+			local n, go = match:GetAttribute("Wait" .. id) or 0, match:GetAttribute("Go" .. id)
+			if n > 0 and go then
+				c.note.TextTransparency = 0
+				c.note.Text = n .. " WAITING   " .. math.max(0, math.ceil(go - workspace:GetServerTimeNow())) .. " s"
+				continue
+			end
+		end
 		if now == "" and votes == 0 then
 			c.note.Text = if Modes[id].block then "BLOCK MAPS" else "BIG MAPS, VEHICLES"
 			c.note.TextTransparency = 0.3
@@ -267,7 +307,7 @@ function L.update(dt: number, on: boolean, away: boolean?)
 	end
 	local mode, map = Modes[running or ""], Maps[match:GetAttribute("Map") or ""]
 	local here = if mode and map then mode.name .. " in " .. map.name else ""
-	hint.Text = (if here ~= "" then "On now: " .. here .. ".  " else "") .. "Pick what you want to play"
+	hint.Text = (if here ~= "" then "On now: " .. here .. ".  " else "") .. (if hub then "Pick what you want to play, or walk through a portal" else "Pick what you want to play")
 	local want = Modes[picked or ""]
 	if want and picked ~= running then
 		line.Text = if match:GetAttribute("NextMode") == picked or n.Volk + n.Sokol == 0 then want.name .. " starts in a moment. Pick a team" else "On now: " .. here .. ".  " .. want.name .. " starts when most players choose it"

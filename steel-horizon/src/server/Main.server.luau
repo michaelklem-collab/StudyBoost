@@ -38,6 +38,7 @@ local Turrets = require(Services.Turrets)
 local Guard = require(Services.Guard)
 local Squad = require(Services.Squad)
 local Boards = require(Services.Boards)
+local Lobby = require(Services.Lobby)
 function Match.botKill(name, side)
 	Squad.credit(name, side, true)
 end
@@ -126,6 +127,11 @@ function handlers.Redeploy(player)
 	player:SetAttribute("Alive", false)
 	player:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 2)
 	Match.focusHome(player, 0)
+end
+-- out of the battle altogether, wherever he is
+function handlers.Quit(player)
+	handlers.Redeploy(player)
+	Match.toLobby(player)
 end
 function handlers.Stay(player, on)
 	Match.stay(player, on)
@@ -244,4 +250,5 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 Match.start()
+Boards.onRead = Lobby.best
 Boards.start()
