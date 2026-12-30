@@ -1,0 +1,42 @@
+-- THE MEDICAL WING
+return {
+	n = 4, title = "THE MEDICAL WING", place = "Floor 3, sleep clinic", fear = 2,
+	rooms = {
+		start = { 6, 0, 3, 3, "medical", decor = {} },
+		hall = { 6, 3, 3, 20, "medical", decor = { wheelchair = 1, pipes = 1, clock = 1, speaker = 1, vent = 1 } },
+		examA = { 0, 3, 6, 6, "medical" },
+		examB = { 9, 3, 7, 6, "medical", lit = 2 },
+		ward = { 0, 9, 6, 9, "medical", decor = { gurney = 3, drip = 2, curtain = 2, sink = 1, cabinet = 1 } },
+		nurse = { 9, 9, 6, 5, "office", decor = { desk = 1, cabinet = 1, chair = 1, plant = 1 } },
+		archive = { 9, 14, 7, 6, "archive", decor = { shelf = 4, cabinet = 2 }, lit = 2 },
+		watch = { 0, 18, 6, 5, "security", decor = { desk = 1, chair = 2, locker = 1 } },
+		chamber = { 0, 23, 6, 7, "lab", decor = { rack = 1, drip = 1, pipes = 1 }, put = { { "pod", 3, 5, 180 } }, lit = 2, isolated = true },
+		way = { 6, 23, 3, 3, "tunnel", decor = {} },
+	},
+	doors = {
+		{ "start", "hall", kind = "open", wide = 3 }, { "hall", "examA", label = "EXAM 1" }, { "hall", "examB", label = "EXAM 2" }, { "hall", "ward", label = "WARD" }, { "hall", "nurse", label = "NURSE" },
+		{ "hall", "archive", id = "archive", lock = { text = "The lock is electric. A cable runs to the nurse's room." }, label = "ARCHIVE" }, { "hall", "watch", id = "watch", lock = { needs = "obskey", text = "OBSERVATION. The key must be filed somewhere." }, label = "OBSERVATION" },
+		{ "watch", "chamber", id = "glass", kind = "window", wide = 5 }, { "hall", "way", id = "exit", kind = "slide", lock = { text = "It does not move." }, label = "ECHO" },
+	},
+	spawn = "start",
+	things = {
+		{ id = "rep1", kind = "read", look = "doc", room = "examA", what = "Medical report", title = "Report, 7 May 1971", text = "N. Keller, night 1.\n\nAsleep after four minutes. Describes WHITE WALLS and a lamp that buzzes. No door yet.\n\nHe asks us to switch the lamp off. There is no lamp in the chamber." },
+		{ id = "rep2", kind = "read", look = "doc", room = "examB", what = "Medical report", title = "Report, 14 May 1971", text = "Night 8. A second sleeper, two rooms away, draws THE SAME DOOR that Keller described this morning. They have not met.\n\nThe drawings can be laid on top of each other. Even the scratches match." },
+		{ id = "rep3", kind = "read", look = "doc", room = "ward", what = "Medical report", title = "Report, 17 and 26 May 1971", text = "Night 11: Keller speaks of A ROOM THAT IS NOT OURS, below the ninth floor. \"It's black, and there's a chair in it.\"\n\nNight 20: He says that SOMEONE SITS in the chair now. He asks for his mother." },
+		{ id = "board", kind = "puzzle", type = "order", room = "nurse", prop = "board", label = "Put the nights in order", what = "Timeline", from = "board", title = "KELLER, MAY 1971", ends = { "FIRST", "LAST" }, items = { "WHITE WALLS", "THE SAME DOOR", "A ROOM THAT IS NOT OURS", "SOMEONE SITS IN IT" }, fx = { { "unlock", "archive" }, { "sound", "lock", "archive" } } },
+		{ id = "obskey", kind = "item", item = "obskey", look = "key", room = "archive", what = "Key: OBSERVATION" },
+		{ id = "film", kind = "use", room = "watch", prop = "projector", at = { 3, 1, 180 }, label = "Play the recording", what = "SUBJECT 001", from = "film", fx = { { "cut", "subject001" }, { "scare", "knock" }, { "wait", 3 }, { "scare", "knockbehind" }, { "unlock", "exit" }, { "open", "exit" } } },
+		{ id = "R3", kind = "doc", room = "archive" }, { id = "R4", kind = "doc", room = "archive" }, { id = "T1", kind = "doc", look = "tape", room = "ward" }, { id = "D5", kind = "doc", room = "nurse" },
+		{ id = "scrawl", kind = "read", room = "ward", prop = "scrawl", arg = "HE KNOWS\nWHAT I\nLOOK LIKE", label = "Read", what = "Writing on the wall", title = "On the wall", text = "HE KNOWS WHAT I LOOK LIKE\n\nIt is written very low, as if by somebody lying down. The last letters are neater than the first. They are in your handwriting.", side = "scrawl" },
+		{ id = "bedlist", kind = "read", room = "examB", look = "doc", what = "Bed list", title = "Bed list", text = "Bed 1: discharged\nBed 2: discharged\nBed 3: discharged\nBed 4: discharged\nBed 5: still asleep\n\nThe ward has three beds.", side = "beds" },
+		{ id = "b1", kind = "battery", room = "examA" }, { id = "b2", kind = "battery", room = "ward" }, { id = "b3", kind = "battery", room = "archive" },
+	},
+	steps = {
+		{ id = "reports", text = "Find the three medical reports about Noah Keller", hint = "Both exam rooms and the ward.", done = { "rep1", "rep2", "rep3" } },
+		{ id = "board", text = "Put Keller's nights in order on the nurse's board", hint = "The reports have dates: 7, 14, 17 and 26 May.", done = "board" },
+		{ id = "key", text = "Find the key to the observation room", hint = "It is filed in the archive.", first = { { "scare", "glassman" } }, done = "obskey" },
+		{ id = "film", text = "Watch the recording in the observation room", hint = "The projector stands in front of the big window.", done = "film" },
+		{ id = "exit", text = "Leave the medical wing", hint = "The door at the end has opened by itself.", done = { reach = "way" } },
+	},
+	side = { { id = "scrawl", text = "Somebody wrote on a wall" }, { id = "beds", text = "Count the beds" } },
+}

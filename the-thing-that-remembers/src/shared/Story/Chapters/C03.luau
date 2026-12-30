@@ -1,0 +1,40 @@
+-- THE EMPLOYEES
+return {
+	n = 3, title = "THE EMPLOYEES", place = "Floor 2, administration and staff rooms", fear = 1,
+	rooms = {
+		start = { 6, 0, 3, 3, "hall", decor = {} },
+		hall = { 6, 3, 3, 22, "hall" },
+		officeA = { 0, 3, 6, 6, "office" },
+		officeB = { 9, 3, 7, 6, "office", lit = 2 },
+		boss = { 9, 9, 7, 6, "office", decor = { cabinet = 1, sofa = 1, plant = 1, clock = 1, desk = 1 } },
+		hidden = { 16, 9, 4, 6, "concrete", lit = 0, decor = { shelf = 1, crates = 1 } },
+		rest = { 0, 9, 6, 7, "quarters", decor = { sofa = 1, tv = 1, vending = 1, chair = 2, plant = 1, board = 1 } },
+		canteen = { 9, 16, 11, 9, "canteen", decor = { vending = 2, kitchen = 1, clock = 1, speaker = 1, chair = 4 } },
+		bunkA = { 0, 16, 6, 5, "quarters" },
+		bunkB = { 0, 21, 6, 5, "quarters", lit = 2 },
+		way = { 6, 25, 3, 3, "medical", decor = {} },
+	},
+	doors = {
+		{ "start", "hall", kind = "open", wide = 3 }, { "hall", "officeA" }, { "hall", "officeB" }, { "hall", "boss", label = "DR. VOSS" }, { "boss", "hidden", id = "secret", kind = "secret", lock = { text = "It is only a wall. Behind it, something hums." } },
+		{ "hall", "rest", label = "LOUNGE" }, { "hall", "canteen", label = "CANTEEN" }, { "hall", "bunkA" }, { "hall", "bunkB" }, { "hall", "way", id = "exit", kind = "slide", lock = { needs = "medkey", text = "A green cross. The lock wants the key of the medical wing." }, label = "MEDICAL" },
+	},
+	spawn = "start",
+	things = {
+		{ id = "D2", kind = "doc", room = "bunkA" }, { id = "D3", kind = "doc", room = "officeA" }, { id = "D4", kind = "doc", room = "canteen", on = "kitchen" }, { id = "R2", kind = "doc", room = "hidden" },
+		{ id = "cards", kind = "item", item = "cards", look = "card", room = "rest", what = "Name cards" },
+		{ id = "table", kind = "puzzle", type = "order", room = "canteen", at = { 3, 4, 0 }, prop = "longtable", label = "Lay the name cards", what = "The staff table", needs = "cards", from = "table", title = "WHO SAT WHERE?", ends = { "DOOR", "WINDOW" }, items = { "INGRID", "PER", "DR. HALE", "(NOBODY)", "DR. VOSS" }, fx = { { "cut", "dinner" }, { "lit", "canteen", 0 }, { "scare", "chair" } } },
+		{ id = "medkey", kind = "item", item = "medkey", look = "key", room = "canteen", from = "key", what = "Key with a green cross", at2 = true },
+		{ id = "photo13", kind = "photo13", room = "officeB", prop = "photo", arg = 12, label = "Look", what = "Staff photograph" },
+		{ id = "book", kind = "use", room = "boss", prop = "shelf", label = "Pull the crooked book", what = "Bookshelf", fx = { { "unlock", "secret" }, { "open", "secret" }, { "sound", "stone", "boss" }, { "side", "secret" } } },
+		{ id = "reflect", kind = "read", room = "officeA", look = "doc", what = "Report to the staff office", title = "To the staff office", text = "I wish to report that my reflection is late.\n\nNot much. A moment. But I have shaved that face for thirty years and I know when it is waiting to see what I do.", side = "reflect" },
+		{ id = "b1", kind = "battery", room = "officeB" }, { id = "b2", kind = "battery", room = "bunkB" }, { id = "b3", kind = "battery", room = "rest" },
+	},
+	steps = {
+		{ id = "staff", text = "Read what the staff left behind", hint = "Per's office, Ingrid's bunk room and the kitchen of the canteen.", done = { "D2", "D3", "D4" } },
+		{ id = "cards", text = "Find the name cards for the staff table", hint = "Someone left them in the lounge.", done = "cards" },
+		{ id = "table", text = "Lay the table the way it was", hint = "First chair by the door: Ingrid. The diaries tell you the rest. One chair was always left empty.", done = "table" },
+		{ id = "key", text = "Find the key of the medical wing", hint = "It lies in the canteen now. It did not lie there before.", done = "medkey" },
+		{ id = "exit", text = "Go to the medical wing", hint = "The far end of the corridor.", done = { reach = "way" } },
+	},
+	side = { { id = "photo13", text = "Count the people in the staff photograph" }, { id = "secret", text = "Dr. Voss's office is too short" }, { id = "reflect", text = "Somebody complained about a mirror" } },
+}

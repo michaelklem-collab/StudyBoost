@@ -1,0 +1,42 @@
+-- PROJECT ECHO
+return {
+	n = 5, title = "PROJECT ECHO", place = "Floor 5, experimental laboratory", fear = 2,
+	rooms = {
+		start = { 8, 0, 3, 2, "tunnel", decor = {} },
+		lobby = { 6, 2, 7, 5, "lab", lit = 3, decor = { sign = 1, pipes = 2, speaker = 1, locker = 1 } },
+		labA = { 0, 2, 6, 6, "lab", lit = 2 },
+		labB = { 13, 2, 6, 6, "lab", lit = 2 },
+		hall = { 8, 7, 3, 10, "lab", lit = 3, decor = { pipes = 2, vent = 1 } },
+		labC = { 1, 9, 7, 7, "lab", lit = 0, decor = { console = 1, rack = 2, crates = 1, locker = 1 } },
+		radio = { 11, 9, 7, 6, "security", lit = 2, decor = { desk = 1, cabinet = 1, chair = 1, pipes = 1 } },
+		observe = { 3, 17, 13, 4, "lab", lit = 0, decor = { console = 1, chair = 2, cabinet = 1 } },
+		chamber = { 3, 21, 13, 8, "lab", lit = 0, decor = { rack = 2, drip = 2, pipes = 2 }, put = { { "pod", 2, 4, 180 }, { "pod", 4, 4, 180 }, { "pod", 6, 4, 180 }, { "pod", 8, 4, 180 }, { "pod", 10, 4, 180 } } },
+		vault = { 16, 17, 5, 4, "archive", lit = 2, decor = { tapes = 3 } },
+		way = { 8, 29, 3, 3, "tunnel", decor = {} },
+	},
+	doors = {
+		{ "start", "lobby", kind = "open", wide = 3 }, { "lobby", "labA", label = "CURRENT" }, { "lobby", "labB", label = "COOLING" }, { "lobby", "hall", kind = "open", wide = 3 }, { "hall", "labC", label = "PRESSURE" }, { "hall", "radio", label = "RADIO" },
+		{ "hall", "observe", id = "observe", kind = "slide", lock = { text = "Three lamps over the door. They must all be green." }, label = "ECHO" }, { "observe", "chamber", id = "glass", kind = "window", wide = 9, at = 0 }, { "observe", "chamber", id = "chamber", kind = "slide", at = 11, lock = { text = "Closed while a recording runs." } },
+		{ "observe", "vault", id = "vault", kind = "secret", lock = { text = "The wall sounds hollow." } }, { "chamber", "way", id = "exit", kind = "slide", label = "FLOOR 6" },
+	},
+	spawn = "start",
+	things = {
+		{ id = "current", kind = "puzzle", type = "route", size = 4, seed = 23, room = "labA", prop = "breaker", label = "Open", what = "Current", title = "ECHO: CURRENT", fx = { { "lit", "labA", 1 }, { "sound", "power", "labA" } } },
+		{ id = "cooling", kind = "puzzle", type = "route", size = 5, seed = 41, room = "labB", prop = "breaker", label = "Open", what = "Cooling", title = "ECHO: COOLING", fx = { { "lit", "labB", 1 }, { "sound", "power", "labB" } } },
+		{ id = "press1", kind = "lever", group = "pressure", need = 2, secs = 14, room = "labC", at = { 0, 1, -90 }, prop = "lever", label = "Pull", what = "Valve A" },
+		{ id = "press2", kind = "lever", group = "pressure", need = 2, secs = 14, room = "labC", at = { 6, 5, 90 }, prop = "lever", label = "Pull", what = "Valve B" },
+		{ id = "tuner", kind = "puzzle", type = "tune", target = 94.1, room = "radio", prop = "radio", label = "Tune", what = "Receiver", from = "tuner", title = "CHANNEL 9", fx = { { "talk", { { "NOAH", "There you are. Turn it louder. No. Don't. He's listening too." }, { "NOAH", "Go to the glass. Don't look at the sleepers. Look at who is looking at them." } }, true }, { "unlock", "observe" }, { "lit", "observe", 2 } } },
+		{ id = "film", kind = "use", room = "observe", prop = "projector", at = { 4, 1, 180 }, label = "Play the recording", what = "ECHO, 12 May 1982", from = "film", fx = { { "cut", "echo1982" }, { "unlock", "chamber" }, { "lit", "chamber", 2 }, { "scare", "glassman" } } },
+		{ id = "crank", kind = "use", room = "observe", prop = "vent", label = "Pull the grille", what = "Loose grille", fx = { { "unlock", "vault" }, { "open", "vault" }, { "sound", "stone", "observe" }, { "side", "vault" } } },
+		{ id = "R5", kind = "doc", room = "labC" }, { id = "R6", kind = "doc", room = "radio" }, { id = "T2", kind = "doc", look = "tape", room = "vault" }, { id = "C1", kind = "doc", room = "vault" }, { id = "S2", kind = "doc", look = "tape", room = "observe" },
+		{ id = "freq", kind = "read", look = "doc", room = "radio", what = "Radio log", title = "Radio log", text = "He comes in best just above ninety-four. Some nights a little higher, never lower.\n\nTurn slowly. If the voice gets closer than the loudspeaker, turn back.", side = "freq" },
+		{ id = "b1", kind = "battery", room = "labA" }, { id = "b2", kind = "battery", room = "labB" }, { id = "b3", kind = "battery", room = "labC" }, { id = "b4", kind = "battery", room = "observe" },
+	},
+	steps = {
+		{ id = "power", text = "Restore the three systems: current, cooling, pressure", hint = "Current is left of the entrance, cooling right. For the pressure pull both valves within a few seconds.", done = { "current", "cooling", "pressure" }, fx = { { "lit", "labC", 1 }, { "lit", "hall", 1 } } },
+		{ id = "tuner", text = "Somebody is speaking on the radio", hint = "Tune the receiver to a little over 94.", first = { { "scare", "radio" } }, done = "tuner" },
+		{ id = "film", text = "Play the recording from 1982", hint = "The projector stands at the big window.", done = "film" },
+		{ id = "exit", text = "Walk through the sleepers' chamber", hint = "The door in the corner of the observation room, then straight on.", done = { reach = "way" } },
+	},
+	side = { { id = "vault", text = "One wall sounds hollow" }, { id = "freq", text = "Read the radio log" } },
+}

@@ -1,0 +1,62 @@
+{
+  "name": "The Thing That Remembers",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Remotes": {
+        "$className": "Folder",
+        "Ask": { "$className": "RemoteFunction" },
+        "Tell": { "$className": "RemoteEvent" },
+        "Look": { "$className": "UnreliableRemoteEvent" },
+        "Shape": { "$className": "UnreliableRemoteEvent" }
+      },
+      "Session": { "$className": "Configuration" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson",
+        "CameraMaxZoomDistance": 0.5,
+        "CharacterWalkSpeed": 10,
+        "CharacterJumpHeight": 0,
+        "CharacterUseJumpPower": false,
+        "EnableMouseLockOption": false
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
+    "SoundService": {
+      "$properties": { "AmbientReverb": "StoneCorridor", "RolloffScale": 1 }
+    },
+    "Workspace": {
+      "$properties": {
+        "FallenPartsDestroyHeight": -200,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 320,
+        "StreamingTargetRadius": 640,
+        "StreamOutBehavior": "Opportunistic",
+        "SignalBehavior": "Deferred"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.15,
+        "EnvironmentSpecularScale": 0.35,
+        "Brightness": 0,
+        "ClockTime": 0.6,
+        "GeographicLatitude": 69,
+        "Ambient": [0.13, 0.135, 0.15],
+        "OutdoorAmbient": [0.13, 0.135, 0.15]
+      }
+    }
+  }
+}
