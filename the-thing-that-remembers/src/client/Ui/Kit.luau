@@ -117,7 +117,7 @@ local open = {}
 function K.window(name, frame, onClose)
 	open[name] = { frame = frame, close = onClose }
 	frame.Visible = false
-	K.new("TextButton", { Name = "Free", Modal = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Selectable = false, Parent = frame })
+	K.new("TextButton", { Name = "Free", Modal = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Selectable = false, Parent = frame })
 end
 function K.open(name, first)
 	K.close()

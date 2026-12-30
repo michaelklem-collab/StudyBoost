@@ -10,7 +10,7 @@ gui.Enabled = false
 local back = K.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Parent = gui })
 local root = K.root(back)
 local roll = K.label(root, "", 20, K.BONE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(700, 1500), TextXAlignment = Enum.TextXAlignment.Center, LineHeight = 1.35 })
-local free = K.new("TextButton", { Name = "Free", Modal = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = back })
+local free = K.new("TextButton", { Name = "Free", Modal = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Parent = back })
 _ = free
 local skip = K.button(root, "BACK TO THE MENU", 15, "menu", function()
 	E.stop()

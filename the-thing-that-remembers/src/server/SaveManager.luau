@@ -145,6 +145,8 @@ local function load(p, s)
 		if ok and not taken then
 			s.data = S.clean(type(doc) == "table" and doc.data)
 			break
+		elseif not ok and (string.find(tostring(doc), "403") or string.find(tostring(doc), "publish") or string.find(tostring(doc), "Studio")) then
+			break -- saving is not allowed here at all: no use in letting the player wait
 		elseif try >= 5 and not taken or live[p] ~= s then
 			break
 		end

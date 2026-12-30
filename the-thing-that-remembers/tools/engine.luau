@@ -26,7 +26,43 @@ local function preload(dir)
 		end
 	end
 end
-preload("src")
+-- With a built place (PLACE=file.rbxl) the scripts come out of its tree, and names are looked up as
+-- Roblox does it: of two children with one name the first counts, whatever it is.
+local PLACE = require("@lune/process").env.PLACE
+if PLACE then
+	local place = roblox.deserializePlace(fs.readFile(PLACE))
+	local function walk(o, path)
+		if o.ClassName == "ModuleScript" or o.ClassName == "Script" or o.ClassName == "LocalScript" then
+			local s = o.Source
+			sources[path] = s
+			if o.ClassName ~= "ModuleScript" then
+				sources[path .. (if o.ClassName == "Script" then "/init.server" else "/init.client")] = s
+			end
+		end
+		local seen = {}
+		for _, c in o:GetChildren() do
+			if not seen[c.Name] then
+				seen[c.Name] = true
+				walk(c, path .. "/" .. c.Name)
+			end
+		end
+	end
+	walk(place:GetService("ReplicatedStorage"):FindFirstChild("Shared"), "src/shared")
+	walk(place:GetService("ServerScriptService"):FindFirstChild("Server"), "src/server")
+	walk(place:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts"):FindFirstChild("Client"), "src/client")
+else
+	preload("src")
+	for path, s in table.clone(sources) do
+		local dir = string.match(path, "^(.*)/init$")
+		if dir then
+			assert(sources[dir] == nil, "two things with one name: " .. dir)
+			sources[dir] = s
+		end
+	end
+	for path in sources do -- a script next to a folder of its name: Roblox may find the folder
+		assert(not fs.isDir(path) or fs.isFile(path .. "/init.luau"), "a script and a folder share one name: " .. path)
+	end
+end
 
 -- enums --------------------------------------------------------------------------------
 local fakeEnum = {}
@@ -1403,6 +1439,7 @@ function E.side(server: boolean)
 			-- the RunService this side sees
 			cache[path] = luau.load(luau.compile(src, { optimizationLevel = 1, debugLevel = 1 }), { debugName = path, environment = e, codegenEnabled = true, injectGlobals = true })()
 			if cache[path] == nil then
+				assert(string.find(path, "/init%.%w+$"), "a module has to return something: " .. path)
 				cache[path] = true
 			end
 		end

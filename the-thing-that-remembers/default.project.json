@@ -26,8 +26,12 @@
         "EnableMouseLockOption": false
       },
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": { "$path": "src/client" },
+        "StartGuard": { "$path": "src/guard/StartGuard.client.luau" }
       }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
     },
     "StarterGui": {
       "$properties": { "ScreenOrientation": "LandscapeSensor" }
@@ -38,11 +42,8 @@
     "Workspace": {
       "$properties": {
         "FallenPartsDestroyHeight": -200,
-        "StreamingEnabled": true,
-        "StreamingMinRadius": 320,
-        "StreamingTargetRadius": 640,
-        "StreamOutBehavior": "Opportunistic",
-        "SignalBehavior": "Deferred"
+        "StreamingEnabled": false,
+        "SignalBehavior": "Immediate"
       }
     },
     "Lighting": {

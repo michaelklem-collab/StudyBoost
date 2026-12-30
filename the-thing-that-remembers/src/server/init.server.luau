@@ -2,7 +2,6 @@
 -- THE THING THAT REMEMBERS, server. Everything that counts is decided here.
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
 local G = require(script.Game)
 local Save = require(script.SaveManager)
 local Shop = require(script.Shop)
@@ -32,7 +31,7 @@ function ASK.alone(p) -- a server of one's own
 	end
 	local ok = pcall(function()
 		local o = Instance.new("TeleportOptions")
-		o.ReservedServerId = HttpService:GenerateGUID(false)
+		o.ShouldReserveServer = true
 		TeleportService:TeleportAsync(game.PlaceId, { p }, o)
 	end)
 	return ok, if ok then "Taking you somewhere quiet." else "That did not work. You can also play here."
