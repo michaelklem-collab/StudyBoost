@@ -2,6 +2,7 @@
 -- on the real server scripts.  lune run tools/test-limits
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local server = E.side(true)
 local env = require("./env").env
 local Builder = server.require("src/server/MapBuilder")

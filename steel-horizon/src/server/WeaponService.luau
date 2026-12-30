@@ -181,7 +181,7 @@ local function resolve(p, hit, vel)
 				end
 			elseif not victim or side ~= p.killer.team then
 				local head = part.Name == "Head"
-				blame(hum, w.name, p.killer, head, p.from)
+				blame(hum, w.name, p.killer, head and not w.blast, p.from)
 				hum:TakeDamage(w.dmg * (if head then 3 else 1.2))
 				if p.killer.player then
 					Net.Event:FireClient(p.killer.player, "Hit", w.dmg, if head then "head" else "flesh", hum.Health <= 0)
@@ -214,7 +214,7 @@ function W.shoot(rec, player, w, origin, dir, inherit, killer, shown)
 	local vel = d * w.speed + (inherit or Vector3.zero)
 	table.insert(bullets, { pos = origin, from = origin, vel = vel, w = w, t = 0, life = w.range / math.max(w.speed, 200) * 1.2 + (if w.accel then 1 else 0), killer = killer or killerOf(rec, player), filter = filterFor(rec, player), g = (w.gravity or 0.55) * 32 })
 	-- a suppressed weapon is announced by a negative number
-	table.insert(shots, { Weapons.INDEX[w.id] * (if w.quiet then -1 else 1), if rec then rec.id else 0, origin, vel, if shown or not player then 0 else player.UserId or 0 })
+	table.insert(shots, { Weapons.INDEX[w.id] * (if w.quiet then -1 else 1), if rec then rec.id else 0, origin, vel, if shown or not player then 0 else player.UserId or 0, if rec then rec.team elseif typeof(player) == "Instance" then player:GetAttribute("Side") elseif player then player.team else nil })
 end
 
 function W.launch(rec, player, w, origin, dir, inherit, target, point, killer)
@@ -612,7 +612,7 @@ function W.arm(player, kitId: string?)
 	W.disarm(player)
 	local own = Profile.loadoutOf(player)
 	local arms, packed = {}, {}
-	local s = { kit = kit, w = {}, held = {}, mag = {}, reserve = {}, cool = {}, ready = {}, frags = kit.frags, smokes = kit.smokes, threw = 0, boom = "Frag", melee = own.melee, charges = {}, struck = 0 }
+	local s = { kit = kit, w = {}, held = {}, mag = {}, reserve = {}, cool = {}, ready = {}, frags = kit.frags, smokes = kit.smokes, threw = 0, boom = "Frag", melee = own.melee, charges = {}, struck = 0, turn = { 0, 0, 0 }, run = { 0, 0, 0 }, slot = 1 }
 	if kit.custom then
 		arms = { own.primary, own.launcher, own.sidearm }
 		s.boom = own.explosive
@@ -665,7 +665,7 @@ function W.resupply(player)
 		if n ~= s.reserve[i] then
 			s.reserve[i] = n
 			player:SetAttribute("Reserve" .. i, n)
-			if s.mag[i] == 0 then
+			if s.mag[i] == 0 and s.slot == i then
 				W.reload(player, i)
 			end
 		end
@@ -675,22 +675,70 @@ function W.resupply(player)
 	player:SetAttribute("Smokes", s.smokes)
 end
 
+-- Reloading. A magazine counts when it is in; shotguns and grenade launchers take one round after
+-- the other. Whoever changes his weapon, throws or strikes in between has to begin again.
 function W.reload(player, slot)
 	local s = infantry[player]
 	local w = s and s.w[slot]
-	if not w or s.reserve[slot] <= 0 or s.mag[slot] >= w.mag or s.ready[slot] > os.clock() then
+	if not w or s.slot ~= slot or s.reserve[slot] <= 0 or s.mag[slot] >= w.mag or s.ready[slot] > os.clock() then
+		return
+	end
+	s.turn[slot] += 1
+	local turn = s.turn[slot]
+	local char = player.Character
+	if char then
+		char:SetAttribute("Loading", true)
+	end
+	local function put(n: number)
+		n = math.min(n, w.mag - s.mag[slot], s.reserve[slot])
+		s.mag[slot] += n
+		s.reserve[slot] -= n
+		player:SetAttribute("Mag" .. slot, s.mag[slot])
+		player:SetAttribute("Reserve" .. slot, s.reserve[slot])
+	end
+	local function done()
+		if char then
+			char:SetAttribute("Loading", nil)
+		end
+	end
+	if w.load == "shell" then
+		local each = w.reload / (w.mag + 1)
+		s.ready[slot] = os.clock() + each * (w.mag - s.mag[slot] + 1)
+		local function more()
+			if infantry[player] ~= s or s.turn[slot] ~= turn then
+				return
+			end
+			put(1)
+			if s.mag[slot] < w.mag and s.reserve[slot] > 0 then
+				task.delay(each, more)
+			else
+				s.ready[slot] = 0
+				done()
+			end
+		end
+		task.delay(each * 1.6, more)
 		return
 	end
 	s.ready[slot] = os.clock() + w.reload
 	task.delay(w.reload, function()
-		if infantry[player] == s then
-			local n = math.min(w.mag - s.mag[slot], s.reserve[slot])
-			s.mag[slot] += n
-			s.reserve[slot] -= n
-			player:SetAttribute("Mag" .. slot, s.mag[slot])
-			player:SetAttribute("Reserve" .. slot, s.reserve[slot])
+		if infantry[player] == s and s.turn[slot] == turn then
+			put(w.mag)
+			done()
 		end
 	end)
+end
+-- the hands are needed for something else
+function W.halt(player)
+	local s = infantry[player]
+	for i = 1, if s then 3 else 0 do
+		if s.ready[i] > os.clock() then
+			s.turn[i] += 1
+			s.ready[i] = 0
+		end
+	end
+	if player.Character then
+		player.Character:SetAttribute("Loading", nil)
+	end
 end
 
 -- the soldier behind a request, if the request could really come from where he stands
@@ -723,7 +771,10 @@ function W.infantryFire(player, slot, origin, dir, targetId)
 	end
 	local now = os.clock()
 	local gap = 60 / w.rpm
-	if s.mag[slot] <= 0 or now < s.ready[slot] or now < s.cool[slot] - gap * 0.4 then
+	if w.load == "shell" and s.mag[slot] > 0 and now < s.ready[slot] and slot == s.slot then
+		W.halt(player) -- what is in the tube is ready to go
+	end
+	if s.mag[slot] <= 0 or now < s.ready[slot] or slot ~= s.slot or now < s.cool[slot] - gap * 0.4 then
 		return
 	end
 	dir = dir.Unit
@@ -735,7 +786,11 @@ function W.infantryFire(player, slot, origin, dir, targetId)
 		end
 	end
 	W.shield(player)
-	s.cool[slot] = math.max(now, s.cool[slot]) + gap
+	if w.burst then
+		s.run[slot] = if now - (s.shotAt or 0) > gap * 3 then 1 else s.run[slot] % w.burst + 1
+	end
+	s.shotAt = now
+	s.cool[slot] = math.max(now, s.cool[slot]) + gap + (if w.burst and s.run[slot] == w.burst then w.pause else 0)
 	s.mag[slot] -= 1
 	player:SetAttribute("Mag" .. slot, s.mag[slot])
 	if target then
@@ -793,6 +848,7 @@ function W.throw(player, kind, origin, dir)
 		return
 	end
 	W.shield(player)
+	W.halt(player)
 	s.threw = now
 	s[count] -= 1
 	player:SetAttribute(if kind == "Frag" then "Frags" else "Smokes", s[count])
@@ -961,7 +1017,19 @@ function W.holding(player, slot)
 	local s = infantry[player]
 	local char = player.Character
 	if s and char and type(slot) == "number" and (slot == 4 or (slot <= 3 and s.held[slot])) then
+		if slot ~= s.slot then
+			W.halt(player)
+			s.slot = slot
+		end
 		char:SetAttribute("Held", if slot == 4 then "Hammer" else s.held[slot])
+	end
+end
+
+-- down behind a wall, or sliding across the ground: others see it by this
+function W.low(player, how)
+	local char = player.Character
+	if char and infantry[player] then
+		char:SetAttribute("Low", if how == 1 or how == 2 then how else nil)
 	end
 end
 
@@ -1011,12 +1079,17 @@ function W.action(player, op, ...)
 		if type(slot) == "number" then
 			W.reload(player, slot)
 		end
+	elseif op == "Halt" then
+		W.halt(player)
 	elseif op == "Throw" then
 		W.throw(player, ...)
 	elseif op == "Hold" then
 		W.holding(player, (...))
 	elseif op == "Melee" then
+		W.halt(player)
 		W.melee(player, ...)
+	elseif op == "Low" then
+		W.low(player, (...))
 	elseif op == "Emote" then
 		W.emote(player, (...))
 	elseif op == "Launch" and not rec then

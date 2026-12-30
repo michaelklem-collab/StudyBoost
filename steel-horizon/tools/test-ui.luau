@@ -3,6 +3,7 @@
 -- lune run tools/test-ui <menus|battle|end>      SNAP_DIR=out also writes pictures of each step
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local Snap = require("./snapshot")
 local dir = process.env.SNAP_DIR
 local part = process.args[1] or "menus"
@@ -459,8 +460,16 @@ elseif part == "end" then
 		t += 0.5
 	end
 	run(0.5)
-	check("a vote for the mode and one for the map", find("Menu", "VoteMode4") ~= nil and find("Menu", "VoteMap4") ~= nil)
+	check("a vote for the mode first", find("Menu", "VoteMode4") ~= nil and find("Menu", "VoteMap4") == nil)
 	press("Menu", "VoteMode2")
+	run(0.8)
+	check("it is counted", match:GetAttribute("ModeVotes2") == 1 and shows("Menu", "YOURS"))
+	t = 0
+	while not match:GetAttribute("MapOption1") and t < 30 do
+		run(0.5)
+		t += 0.5
+	end
+	check("then one for the map", find("Menu", "VoteMap4") ~= nil and shows("Menu", "CHOSEN"))
 	press("Menu", "VoteMap3")
 	run(0.8)
 	check("both are counted and marked", match:GetAttribute("ModeVotes2") == 1 and match:GetAttribute("MapVotes3") == 1 and shows("Menu", "YOURS"))
@@ -473,7 +482,7 @@ elseif part == "end" then
 	end
 	run(3)
 	check("the next battle is what was voted for", match:GetAttribute("Mode") .. match:GetAttribute("Map") == want)
-	check("and the stage is cleared", not Victory.on() and find("Menu", "VoteMode1") == nil and find("Menu", "DEPLOY") ~= nil)
+	check("and the stage is cleared", not Victory.on() and find("Menu", "VoteMode1") == nil and (find("Menu", "DEPLOY") ~= nil or me:GetAttribute("Alive") == true)) -- block maps: straight in
 end
 _ = Weapons
 _ = Config

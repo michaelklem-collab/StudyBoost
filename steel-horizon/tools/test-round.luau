@@ -1,6 +1,7 @@
 -- A whole round: deploy, get destroyed, respawn, end the round, vote, load the next battle.
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local me = E.addPlayer("Tester", 101)
 local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")
@@ -112,14 +113,25 @@ end)
 for i = 1, 4 do
 	print("      options", match:GetAttribute("ModeOption" .. i), match:GetAttribute("MapOption" .. i))
 end
-local want = match:GetAttribute("ModeOption2") .. "|" .. match:GetAttribute("MapOption3")
 Action:FireServer("Vote", "Mode", 9)
 Action:FireServer("Vote", "Lunch", 1)
 Action:FireServer("Vote", "Mode", 0 / 0)
 Action:FireServer("Vote", "Mode", 2)
+Action:FireServer("Vote", "Map", 3) -- not yet
+until_("vote for the mode counted", 3, function()
+	return match:GetAttribute("ModeVotes2") == 1
+end)
+until_("then the maps of that mode", 30, function()
+	return match:GetAttribute("VotedMode") == match:GetAttribute("ModeOption2") and match:GetAttribute("MapOption3") ~= nil
+end)
+if match:GetAttribute("MapVotes3") ~= 0 then
+	print("FAIL  a vote for a map came too early and counted")
+	bad += 1
+end
+local want = match:GetAttribute("ModeOption2") .. "|" .. match:GetAttribute("MapOption3")
 Action:FireServer("Vote", "Map", 3)
-until_("vote counted", 3, function()
-	return match:GetAttribute("ModeVotes2") == 1 and match:GetAttribute("MapVotes3") == 1
+until_("vote for the map counted", 3, function()
+	return match:GetAttribute("MapVotes3") == 1
 end)
 until_("next battle is live", 90, function()
 	return match:GetAttribute("Phase") == "Live"
@@ -130,12 +142,13 @@ if want ~= got then
 	print("FAIL  the vote was not followed")
 	bad += 1
 end
-local classes = server.require("src/shared/Defs/Modes")[match:GetAttribute("Mode")].classes
+local rules = server.require("src/shared/Defs/Modes").on(match:GetAttribute("Mode"), match:GetAttribute("Map"))
+local classes = rules.classes
 local ride = if table.find(classes, "tank") then "T-14" elseif table.find(classes, "jet") then "MiG-29" else "BMP-2"
 Action:FireServer("Spawn", ride)
 until_("deploys in the new battle", 6, function()
 	climb(ride)
-	return Pilot.view and Pilot.view.type == ride
+	return if rules.arena then me:GetAttribute("Alive") else Pilot.view and Pilot.view.type == ride
 end)
 local n = 0
 for m, c in E.errors do

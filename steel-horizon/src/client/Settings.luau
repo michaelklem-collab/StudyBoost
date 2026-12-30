@@ -22,6 +22,7 @@ S.values = {
 	music = 0.5,
 	radio = true,
 	shake = true,
+	bob = true, -- the view moves with every step
 	outlines = true, -- drawn edges around vehicles and soldiers
 	comic = true, -- words over explosions
 	hudScale = if touch then 0.85 else 1,

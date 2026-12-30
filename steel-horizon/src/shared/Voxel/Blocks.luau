@@ -59,9 +59,14 @@ add("BlueNeon", 60, "plain", M.Neon, "glass", { rgb(92, 170, 255) })
 add("RedCloth", 30, "stripe", P, "leaf", { rgb(236, 82, 76), rgb(250, 240, 226) })
 add("BlueCloth", 30, "stripe", P, "leaf", { rgb(66, 140, 236), rgb(236, 244, 252) })
 -- stairs: they climb towards 0 = +x, 1 = +z, 2 = -x, 3 = -z
-for _, q: any in { { "Stone", 150, rgb(182, 186, 198), "stone" }, { "Wood", 90, rgb(206, 154, 94), "wood" }, { "Steel", 320, rgb(120, 134, 158), "metal" } } :: { any } do
+local STAIRS = {
+	{ name = "Stone", hp = 150, color = rgb(182, 186, 198), sound = "stone" },
+	{ name = "Wood", hp = 90, color = rgb(206, 154, 94), sound = "wood" },
+	{ name = "Steel", hp = 320, color = rgb(120, 134, 158), sound = "metal" },
+}
+for _, q in STAIRS do
 	for d = 0, 3 do
-		add(q[1] .. "Stair" .. d, q[2], "plain", P, q[4], { q[3] }, { Dir = d })
+		add(q.name .. "Stair" .. d, q.hp, "plain", P, q.sound, { q.color }, { Dir = d })
 	end
 end
 -- the other half of a map: team colours change there, stairs turn round

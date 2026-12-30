@@ -22,6 +22,8 @@ local Wallet = require(script.Parent.Wallet)
 local Audio = require(script.Parent.Audio)
 local Armory = require(script.Parent.Armory)
 local Victory = require(script.Parent.Victory)
+local Fallen = require(script.Parent.Fallen)
+local Progress = require(Shared.Defs.Progress)
 local Shop = require(Shared.Defs.Shop)
 local Gear = require(Shared.Defs.Gear)
 local M = {}
@@ -35,7 +37,7 @@ local PX = if compact then 22 else 52
 M.modal = nil -- close function of the open window
 M.deploying = false
 M.wasEnding = false
-M.voting = false
+M.voting, M.votingMap = false, false
 M.lastClass = nil :: string?
 M.scores = nil :: any
 M.choosePoint = nil :: any
@@ -86,6 +88,9 @@ local function stepper(body, label, note, get, change)
 			change(if i == 1 then -1 else 1)
 			v.Text = get()
 		end)
+	end
+	return function() -- something else has changed it
+		v.Text = get()
 	end
 end
 local function toggle(body, label, note, key)
@@ -187,6 +192,7 @@ function M.settings()
 	toggle(body, "Invert pitch", "Pull back to climb, for stick and mouse", "invertY")
 	toggle(body, "Radio static", "Click and hiss under command messages", "radio")
 	toggle(body, "Camera shake", nil, "shake")
+	toggle(body, "View moves with your steps", nil, "bob")
 	toggle(body, "Outlines", "Dark edges round vehicles and soldiers, as in a drawing", "outlines")
 	toggle(body, "Comic words", "BOOM and KAPOW over explosions", "comic")
 end
@@ -225,19 +231,16 @@ end
 function M.host()
 	local body = window("Host console", 640, 620)
 	local modeI, mapI = 1, 1
-	local ids = {}
-	for id, m in Maps :: any do
-		if type(m) == "table" and m.name then
-			table.insert(ids, id)
-		end
-	end
-	table.sort(ids)
+	local ids = Modes[Modes.ORDER[1]].maps -- only maps on which this mode can be played
+	local again = nil :: any
 	stepper(body, "Mode", nil, function()
 		return Modes[Modes.ORDER[modeI]].name
 	end, function(d)
 		modeI = (modeI + d - 1) % #Modes.ORDER + 1
+		ids, mapI = Modes[Modes.ORDER[modeI]].maps, 1
+		again()
 	end)
-	stepper(body, "Theatre", nil, function()
+	again = stepper(body, "Theatre", nil, function()
 		return Maps[ids[mapI]].name
 	end, function(d)
 		mapI = (mapI + d - 1) % #ids + 1
@@ -292,8 +295,10 @@ function M.pause()
 		item("   Host console", M.host)
 	end
 	if me:GetAttribute("Alive") then
-		item("   Abandon and redeploy", function()
+		local block = Maps[match:GetAttribute("Map") or ""]
+		item(if block and block.voxel then "   Change weapons and start again" else "   Abandon and redeploy", function()
 			closeModal()
+			Fallen.choosing = true
 			Net.Action:FireServer("Redeploy")
 		end)
 	end
@@ -526,7 +531,7 @@ local function describe()
 end
 
 local function mode()
-	return Modes[match:GetAttribute("Mode") or "Conquest"] or Modes.Conquest
+	return Modes.on(match:GetAttribute("Mode") or "Conquest", match:GetAttribute("Map"), match:GetAttribute("Leg")) or Modes.Conquest
 end
 
 local function fillList()
@@ -678,9 +683,9 @@ local board = make("Frame", { Name = "Scores", BackgroundColor3 = INK, Backgroun
 local columns = {}
 local COL = { { "DisplayName", 0, 0.4 }, { "Level", 0.4, 0.1 }, { "Score", 0.5, 0.15 }, { "Kills", 0.65, 0.12 }, { "Assists", 0.77, 0.12 }, { "Deaths", 0.89, 0.11 } }
 for i, s in { "Volk", "Sokol" } do
-	local c = make("Frame", { BackgroundTransparency = 1, Position = UDim2.new((i - 1) * 0.5, 28, 0, 24), Size = UDim2.new(0.5, -56, 1, -48), ZIndex = 31, Parent = board }, { Ui.list("Vertical", 2) })
-	text({ Text = Config.TEAMS[s].name, FontFace = Ui.HEAD, TextSize = 28, TextColor3 = Config.TEAMS[s].color, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = -2, ZIndex = 31, Parent = c })
-	columns[s] = { frame = c, rows = {} }
+	local c = make("Frame", { Name = s, BackgroundTransparency = 1, Position = UDim2.new((i - 1) * 0.5, 28, 0, 24), Size = UDim2.new(0.5, -56, 1, -48), ZIndex = 31, Parent = board }, { Ui.list("Vertical", 2) })
+	local h = text({ Text = Config.TEAMS[s].name, FontFace = Ui.HEAD, TextSize = 28, TextColor3 = Config.TEAMS[s].color, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = -2, ZIndex = 31, Parent = c })
+	columns[s] = { frame = c, rows = {}, head = h }
 end
 local function line(c, i: number)
 	local r = c.rows[i]
@@ -694,33 +699,40 @@ local function line(c, i: number)
 	r.frame.Visible = true
 	return r
 end
+-- everybody on the field, bots included. In Free for All there is one list, cut in two halves.
 local function fillScores()
-	for s, c in columns do
+	local solo = mode().solo
+	local all = Victory.ranks()
+	local at = 0
+	for i, s in { "Volk", "Sokol" } do
+		local c = columns[s]
 		local list_ = {}
-		for _, p in Players:GetPlayers() do
-			if p:GetAttribute("Side") == s then
-				table.insert(list_, p)
+		for n, e in all do
+			if (solo and (n > 9) == (i == 2)) or e.side == s then
+				table.insert(list_, e)
 			end
 		end
-		table.sort(list_, function(a, b)
-			return (a:GetAttribute("Score") or 0) > (b:GetAttribute("Score") or 0)
-		end)
+		c.head.Text = if not solo then Config.TEAMS[s].name elseif i == 1 then "FREE FOR ALL" else ""
+		c.head.TextColor3 = if solo then AMBER else Config.TEAMS[s].color
 		local h = line(c, 1)
 		for k, n in { "Name", "LV", "Score", "Kills", "Help", "Lost" } do
 			h.cells[k].Text, h.cells[k].TextColor3 = n, DIM
 		end
-		for i, p in list_ do
-			local r = line(c, i + 1)
-			r.cells[1].Text = p.DisplayName
-			for k = 2, #COL do
-				r.cells[k].Text = tostring(p:GetAttribute(COL[k][1]) or 0)
-			end
+		for j, e in list_ do
+			local r = line(c, j + 1)
+			local p = e.player
+			at += 1
+			r.cells[1].Text = (if solo then at .. "  " else "") .. e.name
+			r.cells[2].Text = if p then tostring(p:GetAttribute("Level") or 1) else "BOT"
+			r.cells[3].Text, r.cells[4].Text = tostring(e.score), tostring(e.kills)
+			r.cells[5].Text = if p then tostring(p:GetAttribute("Assists") or 0) else "-"
+			r.cells[6].Text = tostring(e.deaths)
 			for _, cell in r.cells do
-				cell.TextColor3 = if p == me then AMBER else BONE
+				cell.TextColor3 = if p == me then AMBER elseif p then BONE else DIM:Lerp(BONE, 0.45)
 			end
 		end
-		for i = #list_ + 2, #c.rows do
-			c.rows[i].frame.Visible = false
+		for j = #list_ + 2, #c.rows do
+			c.rows[j].frame.Visible = false
 		end
 	end
 end
@@ -758,6 +770,48 @@ local rScores = button({ Text = "SCOREBOARD", FontFace = Ui.HEAD, TextSize = if 
 	M.scores(not board.Visible)
 end)
 
+-- what this battle was for me: figures on the left, and what it has brought
+local sum = make("Frame", { Name = "Summary", BackgroundColor3 = INK, BackgroundTransparency = 0.2, Position = UDim2.fromOffset(PX, if compact then 96 else 210), Size = UDim2.fromOffset(if compact then 236 else 340, if compact then 262 else 400), Visible = false, ZIndex = 41, Parent = result }, { make("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+local sRank = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 26 else 38, TextColor3 = AMBER, Position = UDim2.fromOffset(16, if compact then 8 else 14), Size = UDim2.new(1, -32, 0, if compact then 28 else 40), ZIndex = 42, Parent = sum })
+local sCells = {}
+for i, n in { "Score", "Eliminations", "Assists", "Deaths", "Headshots", "Best run" } do
+	local h = if compact then 19 else 30
+	local y = (if compact then 40 else 62) + (i - 1) * h
+	text({ Text = n, TextSize = if compact then 15 else 20, TextColor3 = DIM, Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, h), ZIndex = 42, Parent = sum })
+	sCells[i] = text({ Text = "0", FontFace = Ui.BOLD, TextSize = if compact then 16 else 22, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, h), ZIndex = 42, Parent = sum })
+end
+local sPay = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 20 else 28, TextColor3 = AMBER, Position = UDim2.new(0, 16, 1, if compact then -98 else -150), Size = UDim2.new(1, -32, 0, if compact then 24 else 34), ZIndex = 42, Parent = sum })
+local sXp = text({ Text = "", FontFace = Ui.HEAD, TextSize = if compact then 20 else 28, Position = UDim2.new(0, 16, 1, if compact then -74 else -112), Size = UDim2.new(1, -32, 0, if compact then 24 else 34), ZIndex = 42, Parent = sum })
+local sLevel = text({ Text = "", TextSize = if compact then 14 else 18, TextColor3 = DIM, Position = UDim2.new(0, 16, 1, if compact then -46 else -70), Size = UDim2.new(1, -32, 0, 22), ZIndex = 42, Parent = sum })
+local sBar = make("Frame", { BackgroundColor3 = LINE, Position = UDim2.new(0, 16, 1, if compact then -20 else -36), Size = UDim2.new(1, -32, 0, if compact then 9 else 14), ZIndex = 42, Parent = sum }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+local sFill = make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.fromScale(0, 1), ZIndex = 43, Parent = sBar }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+local gain, gainAt = nil :: any, 0
+-- from the server, when a battle is paid: { won, credits, xp, from = experience before it }
+function M.summary(s)
+	gain, gainAt = s, os.clock()
+end
+local function drawSummary()
+	local place, of = 0, 0
+	for i, e in Victory.ranks() do
+		of += 1
+		if e.player == me then
+			place = i
+		end
+	end
+	sRank.Text = if place > 0 then "PLACE " .. place .. " OF " .. of else "YOUR BATTLE"
+	for i, n in { "Score", "Kills", "Assists", "Deaths", "Heads", "BestRun" } do
+		sCells[i].Text = tostring(me:GetAttribute(n) or 0)
+	end
+	-- the numbers run up in front of his eyes
+	local k = if gain then math.clamp((os.clock() - gainAt - 0.8) / 2.6, 0, 1) else 0
+	k = 1 - (1 - k) ^ 3
+	sPay.Text = "+" .. Wallet.comma(math.floor((if gain then gain.credits else 0) * k)) .. " CREDITS"
+	sXp.Text = "+" .. Wallet.comma(math.floor((if gain then gain.xp else 0) * k)) .. " XP"
+	local lv, into, need = Progress.at((if gain then gain.from + gain.xp * k else Wallet.xp or 0) // 1)
+	sLevel.Text = "LEVEL " .. lv .. "   " .. Progress.rank(lv)
+	sFill.Size = UDim2.fromScale(if lv >= Progress.MAX then 1 else into / need, 1)
+end
+
 -- the vote: a row of modes and a row of maps, one vote in each
 local cards = { Mode = {}, Map = {} }
 local cw, ch, cg = if compact then 236 else 330, if compact then 122 else 206, if compact then 12 else 20
@@ -792,6 +846,12 @@ local TIPS = {
 	"Set up your own weapons, attachments and skins in the ARMORY.",
 	"A sentry gun built with the hammer keeps shooting while you do something else.",
 	"Every level pays credits, and the bonus on everything you earn grows with it.",
+	"Block maps: hold the sprint key and press crouch to slide. Jump out of the slide to keep your pace.",
+	"Every wall on a block map can be shot away. Make your own door.",
+	"Your health comes back after five seconds without a hit. Break off, breathe, come back.",
+	"Shotguns and grenade launchers are loaded one by one: fire whenever you like, even half full.",
+	"Changing your weapon, throwing or striking breaks off a reload.",
+	"A head shot does more than twice the damage of a body shot.",
 	"Trees fall, walls break, and floors come down with whoever is standing on them.",
 }
 local load = make("Frame", { Name = "Loading", BackgroundColor3 = INK, Size = UDim2.fromScale(1, 1), ZIndex = 100, Parent = stage })
@@ -871,7 +931,7 @@ function M.update(dt: number, state: string)
 				pick.point = "HOME"
 			end
 			local z = match:FindFirstChild(pick.point)
-			pointLine.Text = if pick.point == "FRONT" then "You start near the front. Tap for the base" elseif frontOk() and pick.point == "HOME" then "You start on your base. Tap for the front" elseif md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) elseif pick.class == "infantry" then "You start on your base, next to the vehicles" else "It stands ready on your base. You start beside it"
+			pointLine.Text = if md.arena then (if md.solo then "Every man for himself. You start where it is quiet" else "You start with your team") elseif pick.point == "FRONT" then "You start near the front. Tap for the base" elseif frontOk() and pick.point == "HOME" then "You start on your base. Tap for the front" elseif md.airStart then "Airborne start at 3,500 m" elseif pick.point == "AIR" then "Airborne start. Tap to start on the runway" elseif airOk then "Runway start. Tap to start in the air" elseif z then "Deploying at " .. (z:GetAttribute("Title") or pick.point) elseif pick.class == "infantry" then "You start on your base, next to the vehicles" else "It stands ready on your base. You start beside it"
 			local t = (me:GetAttribute("RespawnAt") or 0) - workspace:GetServerTimeNow()
 			go.Text = if t > 0 then string.format("%d", math.ceil(t)) else "DEPLOY"
 			go.BackgroundColor3 = if t > 0 then LINE else AMBER
@@ -957,20 +1017,30 @@ function M.update(dt: number, state: string)
 		rSub.Position = UDim2.new(0.5, 0, 0, if vote then (if compact then 60 else 118) else if compact then 82 else 158)
 		rSub.TextColor3 = BONE
 		local md = mode()
-		rSub.Text = if vote then "Vote for a mode and a map.  " .. clock(left("EndsAt")) else md.name .. "     RED " .. (match:GetAttribute("ScoreVolk") or 0) .. "   BLUE " .. (match:GetAttribute("ScoreSokol") or 0)
+		local second = match:GetAttribute("MapOption1") ~= nil
+		if vote and second and not M.votingMap and Controls.device == "gamepad" then
+			GuiService.SelectedObject = cards.Map[1].b
+		end
+		M.votingMap = vote and second
+		local red, blue = match:GetAttribute(if md.legs then "WinsVolk" else "ScoreVolk") or 0, match:GetAttribute(if md.legs then "WinsSokol" else "ScoreSokol") or 0
+		rSub.Text = if vote then (if second then "And now the map.  " else "Vote for the next game mode.  ") .. clock(left("EndsAt")) elseif md.solo then md.name .. "     " .. (match:GetAttribute("WinnerName") or "Nobody") .. " wins" else md.name .. "     RED " .. red .. "   BLUE " .. blue
 		board.ZIndex = 45
 		rScores.Visible = not vote
-		local list_ = if vote then {} else Victory.best(if w == "Volk" or w == "Sokol" then w else mine or "Volk")
+		sum.Visible = not vote and not board.Visible and mine ~= nil
+		if sum.Visible then
+			drawSummary()
+		end
+		local list_ = if vote then {} else Victory.best(if w and w ~= "Draw" then w else mine or "Volk")
 		for i, t in tops do
 			local p = list_[i]
 			t.f.Visible = p ~= nil and not board.Visible
 			if p then
-				t.name.Text = p.DisplayName
-				t.note.Text = (p:GetAttribute("Score") or 0) .. " points   " .. (p:GetAttribute("Kills") or 0) .. " eliminations"
+				t.name.Text = p.name
+				t.note.Text = p.score .. " points   " .. p.kills .. " eliminations"
 			end
 		end
 		for what, set in cards do
-			set.head.Visible = vote
+			set.head.Visible = vote and match:GetAttribute(what .. "Option1") ~= nil
 			local all = 0
 			for i = 1, 4 do
 				all += match:GetAttribute(what .. "Votes" .. i) or 0
@@ -995,6 +1065,7 @@ function M.update(dt: number, state: string)
 		M.wasEnding = true
 	elseif M.wasEnding then
 		M.wasEnding, M.voting = false, false
+		gain = nil
 		board.Visible = false
 		Victory.stop()
 	end

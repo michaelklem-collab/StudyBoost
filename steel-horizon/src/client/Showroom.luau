@@ -13,6 +13,7 @@ local Wallet = require(script.Parent.Wallet)
 local Factory = require(script.Parent.Factory)
 local Camera = require(script.Parent.CameraRig)
 local Soldier = require(script.Parent.Soldier)
+local Stage = require(script.Parent.Stage)
 local S = {}
 local me = Players.LocalPlayer
 local spawns = nil
@@ -30,6 +31,7 @@ function S.load(w)
 end
 
 local function drop()
+	Stage.hide()
 	if rack then
 		rack.model:Destroy()
 		rack = nil
@@ -108,6 +110,13 @@ function S.show(id: string?)
 	if not d or type(d) ~= "table" then
 		return
 	end
+	if world.voxel then
+		if d.class == "infantry" then
+			Stage.show(world.def.biome)
+			rack = hang(d, Stage.AT * CFrame.Angles(0, math.rad(200), 0) * CFrame.new(0, 5.4, 0))
+		end
+		return
+	end
 	local list = spawns[side]
 	if d.class == "infantry" then
 		rack = hang(d, list.jet[5] * CFrame.new(0, 5.4, 0))
@@ -145,11 +154,14 @@ function S.render(dt: number)
 		local shift = -L * 0.02
 		Camera.orbit(view.root.Position - Vector3.new(0, L * 0.09, 0), L * 1.62, t, L * 0.27, shift, dt)
 	elseif spawns then
+		if world.voxel then
+			Camera.orbit(Vector3.new(0, 20, 0), 170, t * 0.6, 90, 0, dt)
+			return
+		end
 		local side = me:GetAttribute("Side") or "Volk"
 		local p = spawns[side].infantry[1] or spawns[side].ground[1]
 		Camera.orbit(p.Position + Vector3.new(0, 10, 0), 120, t * 0.6, 34, 0, dt)
 	end
-	_ = world
 end
 
 return S

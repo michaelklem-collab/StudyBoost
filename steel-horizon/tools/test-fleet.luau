@@ -2,6 +2,7 @@
 -- lune run tools/test-fleet [first] [last] [map]
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local first, last, map = tonumber(process.args[1]) or 1, tonumber(process.args[2]) or 99, process.args[3] or "Airbase"
 local me = E.addPlayer("Tester", 101)
 local server = E.side(true)

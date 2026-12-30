@@ -3,6 +3,7 @@
 -- lune run tools/test-base [map] [ground|air|menu]
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local map, part = process.args[1] or "Countryside", process.args[2] or "ground"
 local me = E.addPlayer("Tester", 101)
 local server = E.side(true)

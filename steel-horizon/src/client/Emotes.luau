@@ -100,9 +100,33 @@ function E.play(char, id: string)
 	end
 end
 
+-- the legs of somebody who crouches (1) or slides (2)
+local bent = setmetatable({}, { __mode = "k" }) :: any
+local function stance(char, r)
+	local low = char:GetAttribute("Low")
+	if low == 2 then
+		set(r.Root, A(0.55, 0, 0), Vector3.new(0, -1.7, 0))
+		set(r.RightHip, A(0.95, 0, 0.06))
+		set(r.LeftHip, A(0.35, 0, -0.1))
+		set(r.Neck, A(-0.5, 0, 0))
+	elseif low == 1 then
+		local v = char.PrimaryPart and char.PrimaryPart.AssemblyLinearVelocity or Vector3.zero
+		local s = sin(os.clock() * 9) * min(Vector3.new(v.X, 0, v.Z).Magnitude / 10, 1) * 0.4
+		set(r.Root, A(-0.18, 0, 0), Vector3.new(0, -1.15, 0))
+		set(r.RightHip, A(1.35 + s, 0, 0.1))
+		set(r.LeftHip, A(if r.LeftKnee then 1.1 - s else -0.5 - s, 0, -0.1))
+		set(r.RightKnee, A(-1.5, 0, 0))
+		set(r.LeftKnee, A(-1.5, 0, 0))
+	elseif bent[char] then
+		set(r.Root, CFrame.identity)
+	end
+	bent[char] = low ~= nil
+end
+
 -- blow: 0 to 1 through a swing of the blade
 function E.carry(char, blow: number?, chute: boolean)
 	local r = rig(char)
+	stance(char, r)
 	if chute then
 		set(r.RightShoulder, A(2.8, 0, -0.25))
 		set(r.LeftShoulder, A(2.8, 0, 0.25))
@@ -112,6 +136,10 @@ function E.carry(char, blow: number?, chute: boolean)
 		local k = if blow < 0.4 then blow / 0.4 else 1 - (blow - 0.4) / 0.6
 		set(r.RightShoulder, A(1.2 + k * 0.9, k * 1.1 - 0.4, 0))
 		set(r.LeftShoulder, A(0.4, 0, 0.2))
+	elseif char:GetAttribute("Loading") then -- the left hand goes to the belt and back
+		local s = sin(os.clock() * 7)
+		set(r.RightShoulder, A(1.3, 0, -0.2))
+		set(r.LeftShoulder, A(0.95 + s * 0.4, 0, 0.6 + s * 0.1))
 	else
 		set(r.RightShoulder, A(1.45, 0, -0.12))
 		set(r.LeftShoulder, A(1.35, 0, 0.55))

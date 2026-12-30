@@ -18,6 +18,24 @@ local match = ReplicatedStorage:WaitForChild("Match")
 local current, content, busy = nil, nil, nil
 local images = {}
 
+local function plan(world) -- a block map from above: the colour of the top block, lighter the higher it is
+	local buf = buffer.create(N * N * 4)
+	local step = HALF * 2 / N
+	for j = 0, N - 1 do
+		for i = 0, N - 1 do
+			local x, z = -HALF + (i + 0.5) * step, -HALF + (j + 0.5) * step
+			local c, y = world:paint(x, z)
+			local _, y2 = world:paint(x - step * 1.5, z - step * 1.5)
+			local k = math.clamp(0.72 + y * 0.022 + (if y > y2 then 0.1 elseif y < y2 then -0.16 else 0), 0.4, 1.15) * 255
+			buffer.writeu32(buf, (j * N + i) * 4, 0xFF000000 + math.clamp(c.B * k // 1, 0, 255) * 65536 + math.clamp(c.G * k // 1, 0, 255) * 256 + math.clamp(c.R * k // 1, 0, 255))
+		end
+		if j % 32 == 31 then
+			task.wait()
+		end
+	end
+	return buf
+end
+
 local function paint(world)
 	local buf = buffer.create(N * N * 4)
 	local step = HALF * 2 / N
@@ -58,8 +76,9 @@ end
 
 function T.load(world)
 	busy = world
+	HALF = if world.voxel then world.half else Config.MAP_HALF
 	task.spawn(function()
-		local buf = paint(world)
+		local buf = if world.voxel then plan(world) else paint(world)
 		if busy ~= world then
 			return
 		end
@@ -170,6 +189,18 @@ function T.widget(parent, size: number, props, onPick)
 				local l = v.cf.LookVector
 				local k = if big then 9 else 6
 				G:line(x - l.X * k * 0.6, y - l.Z * k * 0.6, x + l.X * k, y + l.Z * k, if mine then 4 else 2.5, if mine then Ui.AMBER else Hud.teamColor(side))
+			end
+		end
+		for _, m in Hud.friends() do
+			local x, y = at(m.Position)
+			G:dot(x, y, if big then 5 else 3.5, Hud.teamColor(side))
+		end
+		for _, s in { "Volk", "Sokol" } do
+			local pos = match:GetAttribute("Flag" .. s) and match:GetAttribute("Flag" .. s .. "Pos")
+			if pos then
+				local x, y = at(pos)
+				G:line(x - 4, y - 8, x - 4, y + 8, 2, Ui.BONE)
+				G:rect(x - 3, y - 8, 12, 8, Hud.teamColor(s))
 			end
 		end
 		local root = me.Character and me.Character.PrimaryPart

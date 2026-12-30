@@ -6,7 +6,7 @@ local Players = game:GetService("Players")
 local Vehicles = require(script.Parent.VehicleService)
 local G = {}
 local STEP = 0.5
-local RUN = 27 -- the fastest run is 26.3 studs/s
+local RUN = 33 -- the fastest run is 32.9 studs/s, a slide a little more for a moment
 local last = {} -- [player] = {char, pos, good, strikes, from}
 G.caught = 0
 

@@ -278,8 +278,11 @@ function S.scene(E, path, range: number?)
 			local fx, fz = (i / N * 2 - 1), (j / N * 2 - 1)
 			local x, z = at.X + fx * math.abs(fx) ^ 1.4 * span, at.Z + fz * math.abs(fz) ^ 1.4 * span
 			local h, pad, road = w:height(x, z)
-			local h2, h3 = (w:height(x + 4, z)), (w:height(x, z + 4))
-			local c = TONE[w:material(x, z, h, math.sqrt((h2 - h) ^ 2 + (h3 - h) ^ 2) / 4, pad, road)] or TONE.Grass
+			if w.voxel then -- the blocks are parts
+				h = -40
+			end
+			local h2, h3 = if w.voxel then h else (w:height(x + 4, z)), if w.voxel then h else (w:height(x, z + 4))
+			local c = if w.voxel then { 70, 160, 214 } else TONE[w:material(x, z, h, math.sqrt((h2 - h) ^ 2 + (h3 - h) ^ 2) / 4, pad, road)] or TONE.Grass
 			table.insert(hs, math.floor(h * 100) / 100)
 			for q = 1, 3 do
 				table.insert(cs, c[q])

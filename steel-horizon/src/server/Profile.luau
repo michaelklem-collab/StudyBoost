@@ -244,7 +244,7 @@ local function save(player, s, release: boolean?): boolean
 end
 
 local function load(player)
-	local s = { data = fresh(), ready = false, temp = false, dirty = false, bonus = 0, bonusXp = 0, passes = {}, saved = os.clock() }
+	local s = { data = fresh(), ready = false, temp = false, dirty = false, bonus = 0, bonusXp = 0, battle = { credits = 0, xp = 0, from = 0 }, passes = {}, saved = os.clock() }
 	live[player] = s
 	P.push(player)
 	local tries = 0
@@ -269,6 +269,10 @@ local function load(player)
 		if ok and got and not busy then
 			got.credits = math.min(got.credits + s.bonus, 1e9)
 			s.data, s.ready, s.bonus = got, true, 0
+			if s.battle then
+				s.battle.from = got.xp
+				s.battle.xp -= math.floor(s.bonusXp) -- counted already
+			end
 			P.xp(player, s.bonusXp)
 			s.bonusXp = 0
 			break
@@ -320,6 +324,19 @@ local function pushSoon(player, s)
 	end
 end
 
+-- what this battle has brought so far, for the last screen
+function P.begin(player)
+	local s = live[player]
+	if s then
+		s.battle = { credits = 0, xp = 0, from = s.data.xp }
+	end
+end
+function P.summary(player, won: boolean)
+	local s = live[player]
+	local b = s and s.battle or { credits = 0, xp = 0, from = 0 }
+	return { won = won, credits = b.credits, xp = b.xp, from = b.from }
+end
+
 -- earning ----------------------------------------------------------------------------------------
 function P.earn(player, amount: number)
 	local s = live[player]
@@ -327,6 +344,9 @@ function P.earn(player, amount: number)
 		return 0
 	end
 	amount = math.floor(amount * (if perk(s, "vip") or P.free(player) then 2 else 1) * Progress.multiplier((Progress.at(s.data.xp))) + 1e-6)
+	if s.battle then
+		s.battle.credits += amount
+	end
 	if s.ready then
 		s.data.credits = math.min(s.data.credits + amount, 1e9)
 		s.dirty = true
@@ -342,6 +362,9 @@ function P.xp(player, amount: number)
 	local s = live[player]
 	if not s or not (amount > 0) then
 		return
+	end
+	if s.battle then
+		s.battle.xp += math.floor(amount)
 	end
 	if not s.ready then
 		s.bonusXp += amount

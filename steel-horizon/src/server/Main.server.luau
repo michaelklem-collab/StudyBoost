@@ -176,7 +176,7 @@ handlers.Ram = function(player, parts, crackPart, crack)
 	end
 end
 handlers.Build, handlers.Unbuild, handlers.Hammer = Works.build, Works.unbuild, Works.hammer
-for _, op in { "Launch", "Flares", "Guide", "Reload", "Throw", "Hold", "Melee", "Emote" } do
+for _, op in { "Launch", "Flares", "Guide", "Reload", "Halt", "Throw", "Hold", "Low", "Melee", "Emote" } do
 	handlers[op] = function(player, ...)
 		Weapons.action(player, op, ...)
 	end

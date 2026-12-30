@@ -25,6 +25,9 @@ local View = require(script.Parent.View)
 local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
 local Wallet = require(script.Parent.Wallet)
+local Motion = require(script.Parent.Motion)
+local Handling = require(script.Parent.Handling)
+local Scenery = require(script.Parent.Scenery)
 local I = {}
 local me = Players.LocalPlayer
 -- what I carry; the server decides: {arms, held (as the server names them), w (with attachments), melee, boom, supplies}
@@ -32,7 +35,9 @@ local kit = { arms = { "AK74" }, held = { "AK74" }, w = { WDefs.AK74 }, melee = 
 local yaw, pitch = 0, 0
 local slot = 1
 local cool, kick, sway, ads = 0, 0, Vector3.zero, 0
-local reloadT = 0
+local reloadT, loadFrom, dry = 0, 0, false -- seconds left, rounds at the start, was it empty
+local tapAt = 0 -- when the trigger was last pulled
+local climb, spray, queue = 0, 0, 0 -- recoil still to settle, shots in a row, rounds left of a burst
 local held, heldParts = nil, {}
 local current = nil
 local throwAt, trigger, throwing, drawT = -10, false, "Frag", 0
@@ -304,7 +309,7 @@ task.spawn(function()
 			if not rings[char] then
 				local h = Instance.new("Highlight")
 				h.FillTransparency, h.OutlineTransparency = 1, 0
-				h.OutlineColor = EDGE[char:GetAttribute("Side") or ""] or rgb(22, 26, 38)
+				h.OutlineColor = EDGE[char:GetAttribute("Side") or ""] or rgb(120, 66, 8)
 				h.DepthMode = Enum.HighlightDepthMode.Occluded
 				h.Adornee = char
 				h.Parent = Fx.folder
@@ -330,12 +335,16 @@ function I.swing(id: number)
 		Audio.at("flyby", at.Position, 0.3, 2.6, 90)
 	end
 end
-RunService.PreSimulation:Connect(function()
+RunService.PreSimulation:Connect(function(dt)
 	local cam = workspace.CurrentCamera.CFrame.Position
 	for _, p in Players:GetPlayers() do
 		local char = p.Character
 		local root = char and char.PrimaryPart
 		local hum = root and char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 and p ~= me and not p:GetAttribute("Vehicle") and not p:GetAttribute("Lobby") then
+			local v = root.AssemblyLinearVelocity
+			Motion.others(char, root, Vector3.new(v.X, 0, v.Z).Magnitude, cam, dt)
+		end
 		if hum and hum.Health > 0 and char:GetAttribute("Side") and not p:GetAttribute("Vehicle") and (root.Position - cam).Magnitude < 450 then
 			local emote = char:GetAttribute("Emote")
 			local blow = os.clock() - (swings[p.UserId] or -9)
@@ -365,8 +374,10 @@ RunService.PreSimulation:Connect(function(dt)
 			j["Left Hip"].Transform = X(if air then -0.4 else -s, 0, 0)
 			-- both hands on the weapon, which bobs with every step
 			local bob = math.abs(math.cos(j.t)) * 0.12 * j.gait
+			local load_ = if char:GetAttribute("Loading") then 0.4 + math.sin(j.t * 1.4) * 0.35 else 0
 			j["Right Shoulder"].Transform = X(1.45 + bob, 0, -0.12)
-			j["Left Shoulder"].Transform = X(1.35 + bob, 0, 0.55)
+			j["Left Shoulder"].Transform = X(1.35 + bob - load_, 0, 0.55)
+			Motion.others(char, j.root, Vector3.new(v.X, 0, v.Z).Magnitude, cam, dt)
 			j["Neck"].Transform = X(bob * 0.5, 0, 0)
 		end
 	end
@@ -550,10 +561,12 @@ end)
 
 local function reload()
 	local w = weapon()
-	if slot ~= HAMMER and I.active() and reloadT <= 0 and state.mag < w.mag and state.reserve > 0 then
-		reloadT = w.reload
+	if slot ~= HAMMER and I.active() and reloadT <= 0 and queue <= 0 and state.mag < w.mag and state.reserve > 0 then
+		loadFrom, dry = state.mag, state.mag <= 0
+		reloadT = if w.load == "shell" then w.reload / (w.mag + 1) * (math.min(w.mag - state.mag, state.reserve) + 1) else w.reload
+		Handling.quiet()
 		Net.Action:FireServer("Reload", slot)
-		Audio.ui("click", 0.6, 0.7)
+		Audio.ui("click", 0.5, 0.7)
 	end
 end
 -- the hammer: which piece, how far it is turned, and the see-through preview
@@ -625,7 +638,8 @@ Controls.on("Exit", function(d)
 end)
 local function draw(i: number)
 	if (kit.arms[i] or i == HAMMER) and i ~= slot then
-		slot, reloadT, state.lock, state.target = i, 0, 0, nil
+		slot, reloadT, state.lock, state.target = i, 0, 0, nil -- the server breaks a reload off as well
+		queue, spray, state.shotAt = 0, 0, nil
 		drawT, cool = 1, 0 -- the launcher's slow cycle must not hold up the pistol
 		Net.Action:FireServer("Hold", i)
 		Audio.ui("click", 0.4, 1.3)
@@ -715,8 +729,14 @@ local function shoot(w, cam: CFrame)
 	Audio.gun(w.sound, cam.Position, if w.quiet then 0.28 elseif tube then 1.2 elseif w.kick > 2 then 1 else 0.8, (w.pitch or 0.8) * (if w.quiet then 1.5 else 1))
 	kick = math.min(kick + 0.32 * w.kick, 1.8)
 	state.bloom = math.min(state.bloom + 0.12 * w.kick, 1)
-	pitch += 0.0062 * math.min(w.kick, 5) * (if ads > 0.6 then 0.65 else 1)
-	yaw += (math.random() - 0.5) * 0.006 * math.min(w.kick, 3)
+	-- every weapon climbs in its own way: up at first, then from side to side. Part of it settles.
+	spray += 1
+	local steady = (if ads > 0.6 then 0.65 else 1) * (1 - 0.22 * math.min(Motion.low, 1))
+	local rise = 0.0062 * math.min(w.kick, 5) * steady * (if spray < 8 then 1 else 0.6)
+	pitch += rise
+	climb = math.min(climb + rise * 0.5, 0.09)
+	local swing = math.sin(spray * 0.55 + (w.pitch or 1) * 7) * math.min(spray / 8, 1)
+	yaw += (swing * 0.0034 + (math.random() - 0.5) * 0.004) * math.min(w.kick, 3) * steady
 end
 
 -- shoulder missiles: hold the sight on an enemy aircraft until the tone is steady
@@ -800,7 +820,9 @@ function I.render(dt: number)
 		local l = root.CFrame.LookVector
 		yaw, pitch = math.atan2(-l.X, -l.Z), 0
 		slot, reloadT, kick, drawT, cool = 1, 0, 0, 1, 0
+		queue, spray, climb, state.shotAt = 0, 0, 0, nil
 		preview(nil, nil, false)
+		Motion.reset()
 		Camera.cut()
 	end
 	local d = Controls.take()
@@ -827,9 +849,8 @@ function I.render(dt: number)
 	if not gesturing then
 		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
 	end
-	local sprint = Controls.lift > 0.5 and hum.MoveDirection.Magnitude > 0.1 and ads < 0.2
-	local load_ = if w.heavy then 0.84 else 1
-	hum.WalkSpeed = (if sprint then 25 * (kit.blade.dash or 1) elseif ads > 0.5 then 10 else 17) * load_
+	Motion.step(dt, root, hum, { arena = Scenery.world and Scenery.world.voxel == true, ads = ads, run = w.run or 1, dash = kit.blade.dash or 1, stop = gesturing ~= nil, yaw = yaw })
+	local sprint = Motion.sprinting
 	for _, p in char:GetChildren() do
 		if p:IsA("BasePart") then
 			p.LocalTransparencyModifier = if gesturing then 0 else 1
@@ -843,21 +864,29 @@ function I.render(dt: number)
 		local h = Vector3.new(v.X, 0, v.Z):Lerp(flat, math.min(1, dt * 0.9))
 		root.AssemblyLinearVelocity = Vector3.new(h.X, math.max(v.Y, -21), h.Z)
 	end
-	local speed = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
-	local grounded = hum.FloorMaterial ~= Enum.Material.Air
-	local t = os.clock() * (if sprint then 12 else 9)
-	local k = if grounded then math.clamp(speed / 17, 0, 1.4) else 0
-	local bob = Vector3.new(math.sin(t * 0.5) * 0.05, math.abs(math.cos(t * 0.5)) * 0.07, 0) * k * (1 - ads * 0.8)
+	local bob = Motion.bob
 	if gesturing then -- step out and look at yourself
 		Camera.behind(root.Position + Vector3.new(0, 1.4, 0), yaw + math.pi * 0.9, math.clamp(pitch - 0.12, -0.9, 0.3), 11, dt, { char })
 	else
-		Camera.foot(root.Position + Vector3.new(0, 2.15, 0), yaw, pitch, dt, ads > 0.5, bob, w.zoom)
+		Camera.foot(root.Position + Vector3.new(0, 2.15 - Motion.eye(), 0), yaw, pitch, dt, ads > 0.5, bob, w.zoom, Motion.lean)
 	end
 	local cam = workspace.CurrentCamera.CFrame
 	reloadT = math.max(0, reloadT - dt)
 	state.weapon, state.zoom, state.health = w, ads > 0.6, hum.Health
 	state.mag, state.reserve = me:GetAttribute("Mag" .. slot) or 0, me:GetAttribute("Reserve" .. slot) or 0
 	state.reloading = reloadT > 0
+	if reloadT > 0 and w.load == "shell" then
+		if state.mag ~= state.magWas and state.mag > loadFrom then
+			Audio.ui("shell", 0.7, 0.94 + math.random() * 0.12)
+		end
+		if state.mag >= w.mag or state.reserve <= 0 then
+			reloadT = math.min(reloadT, 0.12)
+		end
+	end
+	state.magWas = state.mag
+	local whole = if w.load == "shell" then w.reload / (w.mag + 1) * (w.mag - loadFrom + 1) else w.reload
+	state.progress = if reloadT > 0 then math.clamp(1 - reloadT / whole, 0, 1) else 0
+	state.style = Handling.style(w)
 	state.frags, state.smokes = me:GetAttribute("Frags") or 0, me:GetAttribute("Smokes") or 0
 	state.arms, state.w, state.slot = kit.arms, kit.w, slot
 	state.boom, state.charges = kit.boom, me:GetAttribute("Charges") or 0
@@ -873,7 +902,32 @@ function I.render(dt: number)
 	state.bloom = math.max(0, state.bloom - dt * 2.2)
 	kick = math.max(0, kick - dt * (3 + kick * 6))
 	cool -= dt
-	local pull = Controls.fire and (not w.semi or not trigger)
+	local fresh = Controls.fire and not trigger
+	if fresh then
+		tapAt = os.clock()
+	end
+	-- a click that comes a moment too early still counts
+	local pull = if w.semi then os.clock() - tapAt < 0.2 else Controls.fire
+	if w.burst then
+		if fresh and queue <= 0 and cool <= 0 then
+			queue = w.burst
+		end
+		pull = queue > 0 and state.mag > 0
+		queue = if state.mag > 0 then queue else 0
+	end
+	-- the muzzle comes back down when the finger is off the trigger
+	if os.clock() - (state.shotAt or 0) > 0.12 then
+		local back = math.min(climb, dt * (0.05 + climb * 5))
+		climb -= back
+		pitch -= back
+		if os.clock() - (state.shotAt or 0) > 0.3 then
+			spray = 0
+		end
+	end
+	if fresh and w.load == "shell" and reloadT > 0 and state.mag > 0 and slot ~= HAMMER then
+		reloadT = 0 -- what is in the tube is ready to go
+		cool = math.max(cool, 0.12)
+	end
 	if state.strike then
 		if Controls.zoom then
 			state.strike = nil
@@ -896,8 +950,10 @@ function I.render(dt: number)
 				Hud.toast(if w.ground then "Aim at an enemy vehicle and wait for the lock." else "Aim at an enemy aircraft and wait for the lock.")
 				cool = 1
 			else
-				cool = 60 / w.rpm
+				queue = math.max(0, queue - 1)
+				cool = math.max(cool, -0.02) + 60 / w.rpm + (if w.burst and queue == 0 then w.pause else 0)
 				state.shotAt = os.clock()
+				tapAt = 0
 				shoot(w, cam)
 				if w.mag == 1 then
 					task.delay(0.35, reload)
@@ -905,24 +961,38 @@ function I.render(dt: number)
 			end
 		elseif state.mag <= 0 then
 			cool = 0.3
+			if state.reserve <= 0 then
+				Audio.ui("click", 0.5, 1.9)
+				Hud.toast("Out of ammunition. Switch weapons with 1, 2, 3.")
+			end
 			reload()
 		end
+	end
+	if slot ~= HAMMER and state.mag <= 0 and w.mag > 1 and reloadT <= 0 and os.clock() - (state.shotAt or 0) > 0.35 and drawT <= 0 and not busy then
+		reload() -- an empty weapon is loaded without being asked
 	end
 	-- weapon in hand; a thrown grenade borrows the hands for a moment
 	local tossing = os.clock() - throwAt < 0.3
 	hold(if state.chute or gesturing then nil elseif stab < 0.42 then kit.melee elseif tossing then throwing else look().key)
 	sway = sway:Lerp(Vector3.new(math.clamp(d.X * 6, -0.12, 0.12), math.clamp(d.Y * 6, -0.1, 0.1), 0), math.min(1, dt * 9))
-	local dip = if reloadT > 0 then math.sin(math.clamp(1 - reloadT / w.reload, 0, 1) * math.pi) else 0
+	local model = look()
+	local act, dip, nodes, there = CFrame.identity, 0, nil :: any, true
+	if slot ~= HAMMER then
+		if reloadT > 0 then
+			act, dip, nodes, there = Handling.reload(w, model, state.progress, dry)
+		else
+			act, nodes = Handling.shot(w, os.clock() - (state.shotAt or 0), state.mag)
+		end
+	end
 	dip = math.max(dip, drawT, if busy and not tossing then 1 - (os.clock() - throwAt - 0.3) / 0.45 else 0)
 	local tube, pistol = w.hold == "tube", w.hold == "pistol"
 	local carry = Armoury.HIP[if slot == HAMMER then "hammer" elseif tube then "tube" elseif pistol then "pistol" else "long"]
 	local hip = carry.Position
-	local model = look()
 	local sight = model.sight * 3
 	local eye = if tube then Vector3.new(model.side * 3, -sight, -1.1) elseif pistol then Vector3.new(0, -sight - 0.01, -1.6) else Vector3.new(0, -sight, -1.35)
 	local run = if sprint and not tossing then 1 else 0
-	local pos = hip:Lerp(eye, ads) + Vector3.new(-sway.X, sway.Y - dip * 0.5, kick * 0.13) + bob * 0.5
-	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4) * CFrame.identity:Lerp(carry.Rotation, 1 - ads)
+	local pos = hip:Lerp(eye, ads) + Vector3.new(-sway.X, sway.Y - dip * 0.5, kick * 0.13) + bob * 0.55 - Vector3.new(0, Motion.dip * 0.16 + math.max(0, Motion.low - 1) * 0.6, 0)
+	local off = CFrame.new(pos) * CFrame.Angles(kick * 0.05 * (1 - ads * 0.7) - dip * 0.7 - run * 0.35, -sway.X * 0.5 + run * 0.5, sway.X * 0.4 + dip * 0.4) * CFrame.identity:Lerp(carry.Rotation, 1 - ads) * act
 	if tossing then
 		local a = (os.clock() - throwAt) / 0.3
 		off = CFrame.new(0.5 - a * 0.2, -0.75 + a * 0.95, -1.5 + math.sin(a * math.pi) * 0.7) * CFrame.Angles(-a * 1.2, 0, 0.3)
@@ -939,8 +1009,9 @@ function I.render(dt: number)
 	end
 	heldAt = off
 	for _, p in heldParts do
-		p.part.CFrame = cam * off * p.offset
-		p.part.LocalTransparencyModifier = if (state.scoped and stab > 0.42) or (p.node == "round" and state.mag <= 0) then 1 else 0
+		local own = nodes and stab > 0.42 and not tossing and nodes[p.node]
+		p.part.CFrame = cam * off * (if own then own * p.offset else p.offset)
+		p.part.LocalTransparencyModifier = if (state.scoped and stab > 0.42) or (p.node == "round" and state.mag <= 0 and (reloadT <= 0 or not there)) then 1 else 0
 	end
 	-- nearest ride
 	state.near, state.prompt = nil, nil
@@ -983,6 +1054,7 @@ function I.stop()
 	preview(nil, nil, false)
 	current = nil
 	state.strike, state.emotes = nil, nil
+	Motion.sliding, Motion.sprinting = false, false
 	Hud.soldier = nil
 end
 

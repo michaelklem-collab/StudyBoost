@@ -1,7 +1,7 @@
 --!nonstrict
 -- Shapes of the hand-held weapons, in metres, muzzle toward -Z, bore on the axis y = 0.012.
 -- Every gun is the same small set of parts with its own proportions, so they share one builder.
-local A = { RECIPE = {}, SIGHT = {}, SIDE = {}, BARREL = { Minigun = -0.62 } } -- SIGHT, SIDE: where the eye goes when aiming; BARREL: z of the muzzle
+local A = { ROUND = {}, RECIPE = {}, SIGHT = {}, SIDE = {}, BARREL = { Minigun = -0.62 } } -- SIGHT, SIDE: where the eye goes when aiming; BARREL: z of the muzzle
 local R = A.RECIPE
 local Gear = require(game:GetService("ReplicatedStorage").Shared.Defs.Gear)
 
@@ -28,6 +28,13 @@ local function cham(M, x, y, z0, z1, w, h, c)
 	M:prism({ { x - a + c, y - b }, { x + a - c, y - b }, { x + a, y - b + c }, { x + a, y + b - c }, { x + a - c, y + b }, { x - a + c, y + b }, { x - a, y + b - c }, { x - a, y - b + c } }, "z", math.min(z0, z1), math.max(z0, z1))
 end
 
+-- Parts that move by themselves in the first-person view: "mag", "bolt", "pump", "left" (the hand)
+local function moving(M, name: string)
+	if not M.bare then
+		M:node(name)
+	end
+end
+
 -- a gloved hand closed round something upright (grip) or lying along the barrel (fore)
 local function arms(M, V, grip, fore)
 	if M.bare then
@@ -46,6 +53,7 @@ local function arms(M, V, grip, fore)
 		cham(M, grip.x + 0.022, grip.y + 0.012 - i * 0.024, grip.z - 0.036, grip.z - 0.014, 0.008, 0.015, 0.003)
 	end
 	if fore then -- left hand: under the handguard, fingers over the far side
+		moving(M, "left")
 		M:mat("sleeve"):cyl(fore + V(-0.05, -0.085, 0.06), fore + V(-0.28, -0.34, 0.3), 0.037, 0.052, 12)
 		M:mat("gloveTrim"):cyl(fore + V(-0.036, -0.066, 0.042), fore + V(-0.06, -0.096, 0.074), 0.04, 0.042, 12)
 		M:mat("glove"):ball(fore + V(-0.012, -0.034, 0.012), 0.042, 0.03, 0.05, 12)
@@ -60,6 +68,7 @@ local function arms(M, V, grip, fore)
 			local z = fore.z - 0.033 + i * 0.024
 			cham(M, fore.x + 0.042, fore.y - 0.004, z, z + 0.014, 0.006, 0.016, 0.002)
 		end
+		moving(M, "hull")
 	end
 end
 
@@ -93,7 +102,14 @@ local function gun(o)
 		cham(M, 0, h * 0.27, f + 0.004, b - 0.004, w * 0.94, h * 0.54, 0.009)
 		M:mat("steel"):box(V(w / 2 - 0.001, h * 0.2, (f + b) / 2 - 0.01), V(0.006, h * 0.24, 0.062)) -- ejection port and bolt
 		M:mat("gunBlack"):box(V(w / 2 - 0.0005, h * 0.36, (f + b) / 2 - 0.01), V(0.007, 0.005, 0.07))
-		M:mat("steel"):cyl(V(w / 2 - 0.004, h * 0.3, b - 0.06), V(w / 2 + 0.028, h * 0.3, b - 0.06), 0.0062, 0.0075, 10) -- charging handle
+		moving(M, "bolt")
+		if o.bolt then -- worked by hand after every shot
+			M:mat("steel"):cyl(V(0, h * 0.24, b - 0.1), V(0, h * 0.24, b + 0.012), 0.0105, 0.0105, 12):bar(V(w / 2 - 0.006, h * 0.24, b - 0.035), V(w / 2 + 0.05, -h * 0.12, b - 0.02), 0.0056, 0.0056)
+			M:mat("gunBlack"):ball(V(w / 2 + 0.052, -h * 0.14, b - 0.02), 0.0125, 0.0125, 0.0125, 12)
+		else
+			M:mat("steel"):cyl(V(w / 2 - 0.004, h * 0.3, b - 0.06), V(w / 2 + 0.028, h * 0.3, b - 0.06), 0.0062, 0.0075, 10) -- charging handle
+		end
+		moving(M, "hull")
 		if fine then
 			for _, q in { { f + 0.03, -0.2 }, { b - 0.03, -0.18 }, { b - 0.075, -0.3 } } do
 				M:cyl(V(-w * 0.54, h * q[2], q[1]), V(w * 0.54, h * q[2], q[1]), 0.0042, 0.0042, 8)
@@ -133,6 +149,9 @@ local function gun(o)
 		end
 		-- handguard: an eight-sided shell with slots, a ring at each end
 		if o.hand then
+			if o.pump then
+				moving(M, "pump")
+			end
 			local hd = o.hand
 			local y, mid = hd[6] or 0.012, (hd[3] + hd[4]) / 2
 			local mat = PAINT[hd[5] or "dark"] or fur
@@ -151,10 +170,14 @@ local function gun(o)
 				end
 			end
 			_ = mid
+			moving(M, "hull")
 		end
 		-- magazine
 		local g = o.mag
 		local gm = g and (if g.mat then PAINT[g.mat] else if body == "gunTan" then "gunTan" else "gunDark")
+		if g and g.kind ~= "tube" and not g.holes then
+			moving(M, "mag")
+		end
 		M:mat(gm or "gunDark")
 		if g and g.kind == "curve" then
 			local function sweep(k0, k1, hw, deep)
@@ -216,6 +239,7 @@ local function gun(o)
 				M:mat("yellow"):cyl(V(-w / 2 - 0.009, -0.03, f + 0.06 + i * 0.022), V(-w / 2 - 0.009, -0.016, f + 0.06 + i * 0.022), 0.0092, 0.0092, 10)
 			end
 		end
+		moving(M, "hull")
 		-- pistol grip and trigger guard
 		local gz = o.grip or 0.09
 		local gy = -h / 2
@@ -334,6 +358,8 @@ long("G36", { trim = "gunLime", rec = { 0.044, 0.07, -0.12, 0.13 }, body = "dark
 long("QBZ95", { trim = "gunRed", rec = { 0.044, 0.078, -0.1, 0.3 }, body = "dark", barrel = -0.42, hand = { 0.05, 0.06, -0.27, -0.1, "dark" }, mag = { kind = "curve", z = 0.17, len = 0.17, bend = 0.004 }, grip = 0.03, sight = "carry", eye = 0.098, post = -0.24, fore = -0.18 })
 long("MP5", { trim = "gunLime", rec = { 0.034, 0.058, -0.12, 0.12 }, barrel = -0.3, r = 0.008, muzzle = "can", hand = { 0.046, 0.052, -0.27, -0.11, "dark" }, mag = { kind = "curve", z = -0.05, len = 0.2, bend = 0.004, mat = "gunmetal" }, stock = { kind = "solid", to = 0.32 }, eye = 0.068, post = -0.25, fore = -0.19 })
 long("M1014", { rec = { 0.036, 0.062, -0.12, 0.13 }, barrel = -0.62, r = 0.0125, muzzle = "can", hand = { 0.05, 0.056, -0.36, -0.14, "dark", -0.004 }, mag = { kind = "tube" }, stock = { kind = "tube", to = 0.36 }, eye = 0.066, post = -0.56, fore = -0.25 })
+long("M870", { pump = true, rec = { 0.036, 0.058, -0.1, 0.13 }, barrel = -0.58, r = 0.0125, fur = "wood", gripMat = "wood", hand = { 0.05, 0.05, -0.36, -0.19, "wood", -0.016 }, mag = { kind = "tube" }, stock = { kind = "solid", to = 0.4, mat = "wood" }, eye = 0.062, post = -0.53, fore = -0.27 })
+long("M16A4", { trim = "gunSky", rec = { 0.034, 0.066, -0.1, 0.11 }, body = "dark", barrel = -0.6, muzzle = "brake", hand = { 0.054, 0.056, -0.38, -0.1, "dark" }, mag = { kind = "curve", z = -0.05, len = 0.18, bend = 0.003, mat = "gunmetal" }, stock = { kind = "solid", to = 0.38 }, sight = "carry", eye = 0.096, post = -0.4, rail = 0.044 })
 long("PKM", { rec = { 0.05, 0.076, -0.16, 0.16 }, barrel = -0.68, r = 0.011, gas = -0.42, fur = "wood", gripMat = "wood", mag = { kind = "belt", z = -0.02 }, stock = { kind = "frame", to = 0.42, mat = "wood" }, eye = 0.086, post = -0.62, bipod = -0.46, fore = -0.26 })
 long("M249", { rec = { 0.05, 0.078, -0.14, 0.15 }, barrel = -0.6, r = 0.011, gas = -0.36, hand = { 0.056, 0.05, -0.34, -0.14, "dark", 0.0 }, mag = { kind = "belt", z = -0.02 }, stock = { kind = "solid", to = 0.38 }, eye = 0.088, post = -0.54, bipod = -0.36, fore = -0.24 })
 long("MG3Foot", { rec = { 0.052, 0.074, -0.15, 0.18 }, barrel = -0.68, r = 0.011, muzzle = "can", hand = { 0.05, 0.05, -0.58, -0.15, "gunmetal" }, mag = { kind = "belt", z = -0.03 }, stock = { kind = "solid", to = 0.42 }, eye = 0.084, post = -0.6, bipod = -0.5, fore = -0.26 })
@@ -351,7 +377,7 @@ long("RPK", { rec = { 0.038, 0.064, -0.12, 0.14 }, barrel = -0.66, r = 0.011, ga
 long("M240Foot", { rec = { 0.054, 0.082, -0.18, 0.16 }, barrel = -0.7, r = 0.012, gas = -0.42, muzzle = "can", hand = { 0.056, 0.044, -0.34, -0.18, "dark", -0.01 }, mag = { kind = "belt", z = -0.03 }, stock = { kind = "solid", to = 0.42 }, eye = 0.09, post = -0.62, bipod = -0.44, fore = -0.26 })
 long("M110", { rec = { 0.038, 0.07, -0.12, 0.12 }, body = "canvas", barrel = -0.66, r = 0.011, muzzle = "can", hand = { 0.054, 0.056, -0.42, -0.12, "canvas" }, mag = { kind = "box", z = -0.05, len = 0.12, d = 0.075 }, stock = { kind = "solid", to = 0.38, mat = "canvas" }, sight = "scope", eye = 0.1, scopeOnly = true, bipod = -0.4, rail = 0.046 })
 long("QBU88", { trim = "gunRed", rec = { 0.044, 0.078, -0.12, 0.3 }, body = "dark", barrel = -0.54, hand = { 0.048, 0.056, -0.3, -0.12, "dark" }, mag = { kind = "box", z = 0.17, len = 0.1, d = 0.07 }, grip = 0.03, sight = "scope", eye = 0.112, scopeOnly = true, bipod = -0.34, fore = -0.2 })
-long("G22", { rec = { 0.046, 0.07, -0.16, 0.18 }, body = "bomb", fur = "bomb", barrel = -0.86, r = 0.013, muzzle = "brake", hand = { 0.05, 0.05, -0.34, -0.16, "bomb", -0.01 }, mag = { kind = "box", z = -0.03, len = 0.07, w = 0.03, d = 0.09 }, stock = { kind = "solid", to = 0.42, mat = "bomb" }, sight = "scope", eye = 0.11, scopeOnly = true, bipod = -0.36 })
+long("G22", { bolt = true, rec = { 0.046, 0.07, -0.16, 0.18 }, body = "bomb", fur = "bomb", barrel = -0.86, r = 0.013, muzzle = "brake", hand = { 0.05, 0.05, -0.34, -0.16, "bomb", -0.01 }, mag = { kind = "box", z = -0.03, len = 0.07, w = 0.03, d = 0.09 }, stock = { kind = "solid", to = 0.42, mat = "bomb" }, sight = "scope", eye = 0.11, scopeOnly = true, bipod = -0.36 })
 long("MGL", { rec = { 0.03, 0.05, -0.02, 0.13 }, body = "dark", barrel = -0.42, r = 0.026, muzzle = "can", mag = { kind = "drum", z = -0.09, len = 0.078, w = 0.13, drop = -0.1, holes = 6 }, stock = { kind = "tube", to = 0.36 }, sight = "optic", eye = 0.12, scopeOnly = true, fore = -0.26 })
 -- six barrels round one axle, held low by a carrying handle
 A.SIGHT.Minigun = 0.13
@@ -383,6 +409,7 @@ local function hand(o)
 	local len, grip, slide, body, trim = o.len, o.grip, o.slide, o.body, o.trim
 	return function(M, _, V)
 		local top, low = PAINT[slide or "gunmetal"] or slide, PAINT[body or "dark"] or body
+		moving(M, "bolt")
 		M:mat(top)
 		cham(M, 0, 0.017, 0.05 - len, 0.05, 0.027, 0.031, 0.006)
 		M:mat("steel"):cyl(V(0, 0.018, 0.052 - len), V(0, 0.018, 0.04 - len), 0.0078, 0.0078, 12):box(V(0.0125, 0.024, -0.02), V(0.004, 0.012, 0.036))
@@ -390,12 +417,22 @@ local function hand(o)
 		for i = 0, 5 do -- slide serrations
 			M:box(V(0, 0.017, 0.04 - i * 0.0065), V(0.0285, 0.022, 0.0025))
 		end
+		moving(M, "hull")
 		M:mat(low)
 		cham(M, 0, -0.007, 0.056 - len, 0.052, 0.024, 0.02, 0.005)
 		M:box(V(0, -0.018, 0.09 - len), V(0.016, 0.008, 0.05)) -- rail for a lamp
 		M:prism({ { -0.012, -0.012 }, { 0.046, -0.012 }, { 0.05, -0.03 }, { 0.044 + grip * 0.24, -0.012 - grip }, { -0.006 + grip * 0.24, -0.016 - grip }, { -0.002, -0.05 } }, "x", -0.0145, 0.0145)
 		M:mat(if low == "gunDark" then "gunBody" else "gunDark"):prism({ { 0.004, -0.032 }, { 0.038, -0.032 }, { 0.036 + grip * 0.2, -0.006 - grip }, { 0.004 + grip * 0.2, -0.008 - grip } }, "x", -0.0162, 0.0162) -- grip panels
+		moving(M, "mag")
 		M:mat(trim or "gunAccent"):box(V(0, -0.017 - grip, 0.02 + grip * 0.24), V(0.03, 0.007, 0.054))
+		M:mat("gunBlack"):box(V(0, -0.03 - grip * 0.5, 0.02 + grip * 0.12), V(0.02, grip * 0.9, 0.03)) -- the magazine itself, inside the grip
+		if o.ext then
+			M:box(V(0, -0.034 - grip, 0.02 + grip * 0.28), V(0.024, 0.034, 0.046))
+		end
+		if o.loop then
+			M:mat("gunAccent"):box(V(0, -0.03 - grip, 0.02 + grip * 0.28), V(0.014, 0.026, 0.05))
+		end
+		moving(M, "hull")
 		M:mat("gunTop"):box(V(0, -0.045, -0.034), V(0.011, 0.005, 0.052)):box(V(0, -0.029, -0.059), V(0.011, 0.034, 0.005))
 		M:mat("steel"):box(V(0, -0.026, -0.022), V(0.006, 0.022, 0.006))
 		M:mat("gunBlack"):box(V(0, 0.036, 0.062 - len), V(0.004, 0.011, 0.011)):box(V(0.007, 0.036, 0.04), V(0.006, 0.011, 0.009)):box(V(-0.007, 0.036, 0.04), V(0.006, 0.011, 0.009))
@@ -408,12 +445,6 @@ local function hand(o)
 		elseif o.muzzle == "brake" then
 			M:mat("gunBlack"):box(V(0, 0.016, 0.03 - len), V(0.027, 0.03, 0.042))
 			M:mat("steel"):box(V(0, 0.018, 0.028 - len), V(0.029, 0.012, 0.01))
-		end
-		if o.ext then
-			M:mat("gunBlack"):box(V(0, -0.034 - grip, 0.02 + grip * 0.28), V(0.024, 0.034, 0.046))
-		end
-		if o.loop then
-			M:mat("gunAccent"):box(V(0, -0.03 - grip, 0.02 + grip * 0.28), V(0.014, 0.026, 0.05))
 		end
 		arms(M, V, V(0, -0.052, 0.03), V(-0.012, -0.066, 0.004))
 	end
@@ -428,6 +459,7 @@ pistol("Makarov", 0.16, 0.086)
 pistol("M9", 0.21, 0.1, "gunmetal", "gunmetal")
 pistol("P8", 0.19, 0.098)
 pistol("QSZ92", 0.19, 0.096)
+pistol("G18", 0.21, 0.104, "dark", "dark", "gunLime")
 pistol("DEagle", 0.26, 0.11, "steel", "gunPale")
 
 -- the hammer: a big wooden mallet head with steel faces, swung about the grip
@@ -480,6 +512,7 @@ end)
 local function tube(id, o)
 	A.SIGHT[id] = (o.eye or 0.09) + (if o.optic then 0.028 else 0.012)
 	A.BARREL[id] = o.from
+	A.ROUND[id] = o.warhead ~= nil
 	A.SIDE[id] = if o.optic then o.r + 0.03 else 0
 	R[id] = function(M, _, V)
 		local f, b, r = o.from, o.to, o.r
@@ -570,8 +603,17 @@ function A.of(packed: string)
 		return nil
 	end
 	local it = skin and Gear.ITEMS["skin:" .. skin]
-	k = { id = id, key = packed, recipe = R[id], sight = A.SIGHT[id] or 0.074, barrel = A.BARREL[id] or -0.6, side = A.SIDE[id] or 0, colors = it and it.colors }
+	k = { id = id, key = packed, recipe = R[id], sight = A.SIGHT[id] or 0.074, barrel = A.BARREL[id] or -0.6, side = A.SIDE[id] or 0, colors = it and it.colors, round = A.ROUND[id] }
 	local spec = SPEC[id]
+	-- the way of the left hand from the barrel to the magazine and back (studs)
+	k.reach = Vector3.new(0, -0.3, 0.3)
+	if spec and spec.pistol then
+		k.reach = Vector3.new(0.03, -spec.o.grip * 3, 0.1)
+	elseif spec and spec.o.mag then
+		local o, g = spec.o, spec.o.mag
+		local down = if g.kind == "belt" then 0.1 elseif g.kind == "tube" then 0.02 elseif g.kind == "helix" then 0.03 else (g.len or 0.1) * 0.7
+		k.reach = Vector3.new(0, -(o.rec[2] / 2 + down) * 3, (if g.kind == "tube" then o.rec[3] + 0.06 else g.z) * 3) - Vector3.new(0, (if o.hand then (o.hand[6] or 0.012) - o.hand[2] / 2 + 0.01 else -0.02) * 3, (o.fore or (o.rec[3] - 0.12)) * 3)
+	end
 	if spec and next(mods) then
 		local o = table.clone(spec.o)
 		if spec.pistol then

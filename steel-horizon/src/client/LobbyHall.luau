@@ -54,24 +54,26 @@ button({ Text = "CHANGE MODE", FontFace = Ui.HEAD, TextSize = if compact then 18
 end)
 
 -- step one: the modes
-local LOOK = { TeamDeathmatch = Color3.fromRGB(196, 48, 74), Domination = Color3.fromRGB(58, 112, 204), KingOfTheHill = Color3.fromRGB(206, 154, 24), SpawnSiege = Color3.fromRGB(196, 92, 34), Conquest = Color3.fromRGB(226, 142, 36), TeamBattle = Color3.fromRGB(204, 62, 58), CombinedArms = Color3.fromRGB(128, 92, 196), AirSuperiority = Color3.fromRGB(46, 142, 214), TankBattle = Color3.fromRGB(104, 138, 58), CTF = Color3.fromRGB(214, 84, 146), FreeRoam = Color3.fromRGB(38, 158, 138) }
-local cw, ch, cg = if compact then 250 else 268, if compact then 94 else 116, if compact then 8 else 16
+local LOOK = { TeamDeathmatch = Color3.fromRGB(196, 48, 74), Domination = Color3.fromRGB(58, 112, 204), KingOfTheHill = Color3.fromRGB(206, 154, 24), SpawnSiege = Color3.fromRGB(196, 92, 34), Conquest = Color3.fromRGB(226, 142, 36), TeamBattle = Color3.fromRGB(204, 62, 58), CombinedArms = Color3.fromRGB(128, 92, 196), AirSuperiority = Color3.fromRGB(46, 142, 214), TankBattle = Color3.fromRGB(104, 138, 58), CTF = Color3.fromRGB(214, 84, 146), FreeRoam = Color3.fromRGB(38, 158, 138), FreeForAll = Color3.fromRGB(222, 118, 30), Elimination = Color3.fromRGB(116, 60, 176), Rotation = Color3.fromRGB(30, 148, 168) }
+local cw, ch, cg = if compact then 250 else 268, if compact then 80 else 116, if compact then 8 else 16
 local top = if compact then 38 else 60
-local modes = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 50 else 90), Size = UDim2.fromOffset(cw * 4 + cg * 3, top + ch * 3 + cg * 2 + 40), Visible = false, Parent = stage })
+local ROWS = math.ceil(#Modes.ORDER / 4)
+local modes = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 50 else 90), Size = UDim2.fromOffset(cw * 4 + cg * 3, top + ROWS * (ch + cg) + 30), Visible = false, Parent = stage })
 text({ Text = "CHOOSE A GAME MODE", FontFace = Ui.HEAD, TextSize = if compact then 34 else 58, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, if compact then 32 else 48), Parent = modes })
 local cards = {}
 for i, id in Modes.ORDER do
 	local row, col = (i - 1) // 4, (i - 1) % 4
-	local shift = if row == 2 then (cw + cg) / 2 else 0 -- three in the last row, centred
+	local last = #Modes.ORDER - (ROWS - 1) * 4
+	local shift = if row == ROWS - 1 then (4 - last) * (cw + cg) / 2 else 0 -- the last row is centred
 	local b = button({ Text = "", BackgroundColor3 = LOOK[id], Position = UDim2.fromOffset(shift + col * (cw + cg), top + row * (ch + cg)), Size = UDim2.fromOffset(cw, ch), Parent = modes }, function()
 		changing = false
 		Net.Action:FireServer("Mode", id)
 	end)
-	text({ Text = Modes[id].name, FontFace = Ui.HEAD, TextSize = if compact then 25 else 30, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, if compact then 26 else 30), Parent = b })
-	text({ Text = Modes[id].desc, TextSize = if compact then 14 else 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(10, if compact then 36 else 42), Size = UDim2.new(1, -20, 0, if compact then 36 else 40), Parent = b })
+	text({ Text = Modes[id].name, FontFace = Ui.HEAD, TextSize = if compact then 22 else 30, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, if compact then 4 else 8), Size = UDim2.new(1, 0, 0, if compact then 24 else 30), Parent = b })
+	text({ Text = Modes[id].desc, TextSize = if compact then 13 else 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(10, if compact then 28 else 42), Size = UDim2.new(1, -20, 0, if compact then 32 else 40), Parent = b })
 	cards[id] = { b = b, note = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 14 else 15, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if compact then -4 else -7), Size = UDim2.new(1, 0, 0, if compact then 16 else 18), Parent = b }) }
 end
-local hint = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, top + ch * 3 + cg * 2 + 10), Size = UDim2.new(1, 0, 0, 26), Parent = modes })
+local hint = text({ Text = "", TextSize = if compact then 14 else 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, top + ROWS * (ch + cg) + (if compact then 0 else 2)), Size = UDim2.new(1, 0, 0, 26), Parent = modes })
 hint.BackgroundColor3, hint.BackgroundTransparency = Ui.PANEL, 0.15
 make("UICorner", { CornerRadius = UDim.new(0, 8), Parent = hint })
 
@@ -221,12 +223,18 @@ function L.update(dt: number, on: boolean, away: boolean?)
 	for id, c in cards do
 		local votes = match:GetAttribute("Pick" .. id) or 0
 		local now = if id == running then "ON NOW" else ""
+		if now == "" and votes == 0 then
+			c.note.Text = if Modes[id].block then "BLOCK MAPS" else "BIG MAPS, VEHICLES"
+			c.note.TextTransparency = 0.3
+			continue
+		end
+		c.note.TextTransparency = 0
 		c.note.Text = now .. (if now ~= "" and votes > 0 then "   " else "") .. (if votes > 0 then votes .. (if votes == 1 then " VOTE" else " VOTES") else "")
 	end
 	local n = { Volk = 0, Sokol = 0 }
 	for _, p in Players:GetPlayers() do
-		local s = p:GetAttribute("Side")
-		if s then
+		local s = p:GetAttribute("Corner")
+		if s and n[s] then
 			n[s] += 1
 		end
 	end

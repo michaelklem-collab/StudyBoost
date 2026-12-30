@@ -388,7 +388,7 @@ MT.__index = function(o, k)
 	elseif k == "FloorMaterial" then
 		return rawget(o, "_floor") or Enum.Material.Grass
 	elseif k == "MoveDirection" then
-		return Vector3.zero
+		return rawget(o, "_walk") or Vector3.zero
 	elseif k == "UserId" then
 		return 0
 	end
@@ -1282,6 +1282,8 @@ function E.side(server: boolean)
 			cache[path] = luau.load(luau.compile(src, { optimizationLevel = 1, debugLevel = 1 }), { debugName = path, environment = e, codegenEnabled = true, injectGlobals = true })()
 			if cache[path] == nil then
 				cache[path] = true
+			elseif path == "src/shared/Config" and E.first then
+				cache[path].FIRST = E.first
 			end
 		end
 		return cache[path]
@@ -1457,6 +1459,22 @@ function E.step(dt)
 	E.now += dt
 	pump()
 	local t0 = os.clock()
+	if E.legs then -- what Roblox's own control script does with W A S D and the jump key
+		local p = E.legs
+		local char = p and p.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			local down = E.down
+			local side, ahead = (down.D and 1 or 0) - (down.A and 1 or 0), (down.W and 1 or 0) - (down.S and 1 or 0)
+			local look = E.workspace.CurrentCamera.CFrame.LookVector
+			local fwd = Vector3.new(look.X, 0, look.Z).Unit
+			local dir = fwd * ahead + Vector3.new(-fwd.Z, 0, fwd.X) * side
+			hum:Move(if dir.Magnitude > 0.01 then dir.Unit else Vector3.zero)
+			if down.Space then
+				hum.Jump = true
+			end
+		end
+	end
 	for _, f in E.render do
 		spawn(f, dt)
 	end
@@ -1529,7 +1547,9 @@ function E.step(dt)
 	run.Heartbeat:Fire(dt)
 	E.tSim += os.clock() - t0
 end
+E.down = {}
 function E.key(code, down: boolean, kind)
+	E.down[code or kind] = down or nil
 	local i = { KeyCode = Enum.KeyCode[code or "Unknown"], UserInputType = Enum.UserInputType[kind or "Keyboard"], Position = Vector3.zero, Delta = Vector3.zero }
 	if down then
 		local processed = E.typing ~= nil

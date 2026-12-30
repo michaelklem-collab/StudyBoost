@@ -2,6 +2,7 @@
 -- cap and the movement guard, on the real server scripts.  lune run tools/test-modes [part]
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local only = process.args[1]
 local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")
@@ -179,6 +180,7 @@ if only == nil or only == "siege" then
 	check("a rifle scratches it", target.hp < hp and target.hp > hp - 40, hp - target.hp)
 	hp = target.hp
 	run(1)
+	Weapons.holding(boss, 2)
 	Weapons.infantryFire(boss, 2, head, (target.part.Position - head).Unit)
 	run(1)
 	check("a rocket hurts it", target.hp < hp - 300, hp - target.hp)

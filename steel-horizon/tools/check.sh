@@ -30,6 +30,10 @@ t="lune run tools"
 	for r in "1 6" "7 12" "13 18" "19 24" "25 99"; do echo "job foot-${r/ /-} $t/test-foot $r"; done
 	for b in "Countryside ground" "Coast ground" "Desert air" "Coast menu"; do echo "job base-${b/ /-} $t/test-base $b"; done
 	echo "job crash $t/test-crash"
+	echo "job arena $t/test-arena"
+	echo "job arena-foot $t/test-foot-arena"
+	echo "job arena-foot-solo $t/test-foot-arena FreeForAll SnowBase"
+	for b in "TeamDeathmatch CityWarfare" "CTF DesertFortress" "KingOfTheHill SnowBase" "FreeForAll IslandBattle" "Domination IndustrialWarzone" "Elimination CityWarfare" "Rotation DesertFortress"; do echo "job blocks-${b/ /-} $t/test-blocks $b 40"; done
 	echo "job damage $t/test-damage"
 	echo "job damage-nomesh env NOMESH=1 $t/test-damage"
 	echo "job match-conquest $t/test-match Conquest Countryside Su-35S 25"

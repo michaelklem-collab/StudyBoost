@@ -17,12 +17,12 @@ end
 -- weapons ---------------------------------------------------------------------------------
 -- slot: where it goes in the loadout
 G.CATEGORIES = {
-	{ id = "assault", name = "ASSAULT", slot = "primary", list = { { "AK74", 1, 0 }, { "M4A1", 3, 900 }, { "AKM", 5, 1200 }, { "QBZ95", 9, 1800 }, { "G36", 13, 2400 }, { "G3A3", 18, 3200 }, { "AK12", 23, 4200 }, { "HK416", 29, 5400 }, { "SCARH", 36, 7000 } } },
+	{ id = "assault", name = "ASSAULT", slot = "primary", list = { { "AK74", 1, 0 }, { "M4A1", 3, 900 }, { "AKM", 5, 1200 }, { "M16A4", 7, 1500 }, { "QBZ95", 9, 1800 }, { "G36", 13, 2400 }, { "G3A3", 18, 3200 }, { "AK12", 23, 4200 }, { "HK416", 29, 5400 }, { "SCARH", 36, 7000 } } },
 	{ id = "smg", name = "SUBMACHINE", slot = "primary", list = { { "MP5", 2, 700 }, { "Bizon", 11, 2200 }, { "MP7", 25, 4600 } } },
 	{ id = "lmg", name = "MACHINE GUNS", slot = "primary", list = { { "RPK", 6, 1500 }, { "M249", 15, 2800 }, { "PKM", 21, 3800 }, { "M240Foot", 30, 5600 }, { "MG3Foot", 38, 7600 }, { "Minigun", 60, 16000 } } },
 	{ id = "sniper", name = "SNIPER", slot = "primary", list = { { "SVD", 7, 1600 }, { "QBU88", 16, 3000 }, { "M110", 24, 4400 }, { "G22", 34, 6600 }, { "M82", 44, 9400 } } },
-	{ id = "shotgun", name = "SHOTGUNS", slot = "primary", list = { { "M1014", 4, 1000 }, { "Saiga12", 27, 5000 } } },
-	{ id = "pistol", name = "PISTOLS", slot = "sidearm", list = { { "Makarov", 1, 0 }, { "M9", 3, 500 }, { "P8", 8, 900 }, { "QSZ92", 14, 1300 }, { "DEagle", 26, 3600 } } },
+	{ id = "shotgun", name = "SHOTGUNS", slot = "primary", list = { { "M870", 2, 800 }, { "M1014", 4, 1000 }, { "Saiga12", 27, 5000 } } },
+	{ id = "pistol", name = "PISTOLS", slot = "sidearm", list = { { "Makarov", 1, 0 }, { "M9", 3, 500 }, { "P8", 8, 900 }, { "QSZ92", 14, 1300 }, { "G18", 20, 2400 }, { "DEagle", 26, 3600 } } },
 	{ id = "launcher", name = "LAUNCHERS", slot = "launcher", list = { { "RPG7", 1, 0 }, { "M72", 6, 1300 }, { "IglaS", 10, 2000 }, { "Pzf3", 14, 2600 }, { "CarlGustaf", 19, 3400 }, { "FIM92", 22, 3900 }, { "PF98", 28, 5200 }, { "MGL", 33, 6400 }, { "RPG29", 41, 8600 }, { "Javelin", 48, 11000 } } },
 	{ id = "explosive", name = "EXPLOSIVES", slot = "explosive", list = { { "Frag", 1, 0 }, { "Impact", 12, 1800 }, { "Satchel", 20, 3600 } } },
 	{ id = "melee", name = "MELEE", slot = "melee", list = { { "Knife", 1, 0 }, { "Spade", 7, 800 }, { "Machete", 17, 2000 }, { "Axe", 31, 4000 } } },
@@ -32,6 +32,18 @@ for _, c in G.CATEGORIES do
 	for _, e in c.list do
 		G.WEAPONS[e[1]] = item("weapon", e[1], W[e[1]].name, e[2], e[3], { slot = c.slot, category = c.id })
 	end
+end
+-- How rare a thing is follows from how long it takes to get: one glance at the colour tells
+G.RARITY = {
+	{ name = "COMMON", color = Color3.fromRGB(176, 186, 200) },
+	{ name = "UNCOMMON", color = Color3.fromRGB(92, 204, 104) },
+	{ name = "RARE", color = Color3.fromRGB(74, 150, 255) },
+	{ name = "EPIC", color = Color3.fromRGB(184, 98, 255) },
+	{ name = "LEGENDARY", color = Color3.fromRGB(255, 176, 46) },
+}
+function G.rarity(it): any
+	local p = it.price
+	return G.RARITY[if p < 700 then 1 elseif p < 1700 then 2 elseif p < 3800 then 3 elseif p < 7200 then 4 else 5]
 end
 G.SLOTS = { "primary", "launcher", "sidearm", "explosive", "melee" }
 G.SLOT_NAME = { primary = "PRIMARY", launcher = "LAUNCHER", sidearm = "SIDEARM", explosive = "EXPLOSIVE", melee = "MELEE" }

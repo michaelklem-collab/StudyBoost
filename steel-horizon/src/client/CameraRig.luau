@@ -88,8 +88,8 @@ function M.sight(at: Vector3, dir: Vector3, upv: Vector3, fov: number, dt: numbe
 	apply(CFrame.lookAt(at, at + dir, upv), fov, dt)
 end
 
-function M.foot(head: Vector3, yaw: number, pitch: number, dt: number, zoom: boolean, bob: Vector3, zoomFov: number?)
-	apply(CFrame.new(head) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.new(bob), if zoom then (zoomFov or 42) else Settings.get("fov") + 4, dt)
+function M.foot(head: Vector3, yaw: number, pitch: number, dt: number, zoom: boolean, bob: Vector3, zoomFov: number?, lean: number?)
+	apply(CFrame.new(head) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.new(bob) * CFrame.Angles(0, 0, lean or 0), if zoom then (zoomFov or 42) else Settings.get("fov") + 4, dt)
 end
 
 function M.behind(target: Vector3, yaw: number, pitch: number, dist: number, dt: number, ignore)

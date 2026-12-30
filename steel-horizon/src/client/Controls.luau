@@ -17,7 +17,7 @@ C.device = if Settings.touch then "touch" else "keyboard"
 C.enabled = false -- gameplay input on; menus switch it off
 C.stick = Vector2.zero -- touch virtual stick, written by the touch layer
 C.touchThrottle = nil
-C.touchFire, C.touchBrake, C.touchZoom, C.touchLaunch, C.touchSprint = false, false, false, false, false
+C.touchFire, C.touchBrake, C.touchZoom, C.touchLaunch, C.touchSprint, C.touchJump = false, false, false, false, false, false
 C.launch, C.jump, C.airbrake, C.wheel = false, false, false, 0
 
 local handlers = {}
@@ -39,10 +39,11 @@ C.DEFAULT = {
 	Exit = { K.X, K.ButtonSelect }, Enter = { K.E, K.ButtonX }, Reload = { K.R, K.ButtonL3 }, Map = { K.M, K.DPadRight }, Lock = { K.T, K.DPadLeft }, Engine = { K.I },
 	Scores = { K.Tab }, Instructor = { K.N }, Menu = { K.P, K.ButtonStart }, Seat = { K.J }, Streak = { K.K, K.ButtonL1 },
 	Fire = { K.Unknown, K.ButtonR2 }, Aim = { K.Unknown, K.ButtonL2 }, Up = { K.LeftShift, K.ButtonR1 }, Down = { K.LeftControl, K.ButtonL1 }, Brake = { K.B }, Look = { K.C },
+	Crouch = { K.C, K.ButtonR3 },
 }
 -- what the settings list, in order: {action, what it does}
 C.NAMES = {
-	{ "Fire", "Fire" }, { "Aim", "Aim, gunner's sight" }, { "Up", "Sprint, throttle up, climb" }, { "Down", "Throttle down, descend" }, { "Enter", "Get in and out, throw grenade" }, { "Reload", "Reload, repair, turn a piece" },
+	{ "Fire", "Fire" }, { "Aim", "Aim, gunner's sight" }, { "Up", "Sprint, throttle up, climb" }, { "Crouch", "Crouch, slide out of a sprint" }, { "Down", "Throttle down, descend" }, { "Enter", "Get in and out, throw grenade" }, { "Reload", "Reload, repair, turn a piece" },
 	{ "Flares", "Melee attack, flares, smoke screen" }, { "Lock", "Emote, next piece, laser point" }, { "Streak", "Killstreak" }, { "NextWeapon", "Next weapon" }, { "Weapon1", "Weapon 1" }, { "Weapon2", "Weapon 2" }, { "Weapon3", "Weapon 3" }, { "Weapon4", "Weapon 4, hammer" }, { "Weapon5", "Weapon 5" },
 	{ "Gear", "Grenade, landing gear" }, { "Flaps", "Smoke grenade, flaps" }, { "Exit", "Get out, bail out" }, { "Camera", "Change the view" }, { "Look", "Look around freely" }, { "Brake", "Airbrake, wheel brakes" }, { "Seat", "Take the controls" }, { "Engine", "Engines on and off" }, { "Instructor", "Flight assistant" }, { "Map", "Map" }, { "Scores", "Scoreboard" }, { "Menu", "Menu" },
 }
@@ -99,6 +100,7 @@ end
 C.load(nil)
 -- i: 1 keyboard, 2 gamepad. An action that had the key takes the old one in exchange.
 local FIXED = { [K.W] = true, [K.A] = true, [K.S] = true, [K.D] = true, [K.Space] = true, [K.ButtonA] = true, [K.Escape] = true, [K.Slash] = true, [K.Thumbstick1] = true, [K.Thumbstick2] = true, [K.Unknown] = true }
+local TWICE = { StreakDown = true, CrouchLook = true, CrouchCamera = true, CrouchDown = true }
 function C.rebind(name: string, i: number, k): boolean
 	local pad = string.match(k.Name, "^Button") ~= nil or string.match(k.Name, "^DPad") ~= nil
 	if FIXED[k] or pad ~= (i == 2) then
@@ -109,8 +111,8 @@ function C.rebind(name: string, i: number, k): boolean
 		return true
 	end
 	for other, b in C.BINDS do
-		-- L1 does two jobs from the start: one on foot, one at the controls
-		if other ~= name and b[i] == k and not ((name == "Streak" and other == "Down") or (name == "Down" and other == "Streak")) then
+		-- some keys do two jobs from the start: one on foot, one at the controls
+		if other ~= name and b[i] == k and not (TWICE[name .. other] or TWICE[other .. name]) then
 			b[i] = old
 		end
 	end
@@ -168,6 +170,9 @@ UserInputService.InputBegan:Connect(function(i, processed)
 	for _, name in (byKey[i.KeyCode] or {}) :: { string } do
 		C.emit(name, true)
 	end
+	if i.KeyCode == K.LeftControl then -- most people reach for this one
+		C.emit("Crouch", true)
+	end
 end)
 UserInputService.InputEnded:Connect(function(i)
 	held[i.KeyCode] = nil
@@ -178,6 +183,9 @@ UserInputService.InputEnded:Connect(function(i)
 	end
 	for _, name in (byKey[i.KeyCode] or {}) :: { string } do
 		C.emit(name, false)
+	end
+	if i.KeyCode == K.LeftControl then
+		C.emit("Crouch", false)
 	end
 	if i.KeyCode == K.Thumbstick1 then
 		pad.l = Vector2.zero
@@ -244,7 +252,7 @@ function C.poll(dt: number)
 	C.move = if m.Magnitude > 1 then m.Unit else m
 	C.rudder = key(K.E) - key(K.Q)
 	C.lift = (if down("Up") or C.touchSprint then 1 else 0) - (if down("Down") then 1 else 0)
-	C.jump = held[K.Space] == true or held[K.ButtonA] == true or C.touchBrake
+	C.jump = held[K.Space] == true or held[K.ButtonA] == true or C.touchBrake or C.touchJump
 	C.launch = held[K.Space] == true or held[K.ButtonA] == true or C.touchLaunch
 	C.fire = held.lmb == true or trigger("Fire") or C.touchFire
 	C.zoom = held.rmb == true or trigger("Aim") or C.touchZoom

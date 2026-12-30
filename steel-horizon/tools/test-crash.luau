@@ -3,6 +3,7 @@
 -- lune run tools/test-crash
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local me = E.addPlayer("Tester", 101)
 local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")

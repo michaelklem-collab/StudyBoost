@@ -1,6 +1,7 @@
 -- Lobby, fair teams, unlocks, saving and Robux purchases, on the real server scripts.
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 local server = E.side(true)
 local Builder = server.require("src/server/MapBuilder")
 function Builder.terrain() end

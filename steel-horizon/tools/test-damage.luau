@@ -2,6 +2,7 @@
 -- vehicle is really gone, and can fight the damage.  lune run tools/test-damage
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 E.noMesh = process.env.NOMESH ~= nil
 local me = E.addPlayer("Tester", 101)
 local server = E.side(true)

@@ -312,6 +312,10 @@ end
 
 local function resetStats()
 	for _, p in Players:GetPlayers() do
+		Profile.begin(p)
+		for _, n in { "Run", "BestRun", "Heads", "LastStreak" } do
+			p:SetAttribute(n, 0)
+		end
 		for _, n in { "Score", "Kills", "Deaths", "Assists" } do
 			p:SetAttribute(n, 0)
 			local ls = p:FindFirstChild("leaderstats")
@@ -379,6 +383,11 @@ local POINTS = { jet = 150, heli = 140, tank = 130, ifv = 100, apc = 80, boat = 
 -- info: {weapon, head, support (a called-in strike), vehicle, hurt = {[player] = when}, foot}
 local function credit(kp, points: number, why: string, info)
 	bump(kp, "Kills")
+	kp:SetAttribute("Run", (kp:GetAttribute("Run") or 0) + 1)
+	kp:SetAttribute("BestRun", math.max(kp:GetAttribute("BestRun") or 0, kp:GetAttribute("Run")))
+	if info.head then
+		kp:SetAttribute("Heads", (kp:GetAttribute("Heads") or 0) + 1)
+	end
 	local bonus = 0
 	if not info.support then -- strikes do not feed the next strike
 		local n = Streaks.count(kp)
@@ -423,6 +432,8 @@ for _, w in WDefs do
 end
 local function lost(player)
 	bump(player, "Deaths")
+	player:SetAttribute("LastStreak", player:GetAttribute("Run") or 0)
+	player:SetAttribute("Run", 0)
 	Streaks.died(player)
 	if not M.mode.free then
 		Profile.stat(player, "deaths")
@@ -943,6 +954,8 @@ function M.requestSpawn(player, id, point, air)
 	end
 	if M.mode.arena then
 		respawnAt[player] = now() + 3
+		player:SetAttribute("Stay", nil)
+		player:SetAttribute("Choice", id) -- the next time the same again
 		Infantry.spawn(player, M.arenaSpot(side), { kit = id, arena = true })
 		return
 	end
@@ -1036,7 +1049,7 @@ local function whereIs(player)
 	if rec and not rec.dead then
 		return rec.root.Position, rec.root.AssemblyLinearVelocity.Magnitude, rec
 	end
-	local char = player.Character
+	local char = (player :: any).Character
 	local root = char and char.PrimaryPart
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if root and hum and hum.Health > 0 then
@@ -1309,7 +1322,7 @@ function M.care(dt: number)
 				heal(hum, char.PrimaryPart)
 			end
 		elseif not p:GetAttribute("Stay") and M.canSpawn(p) then
-			task.spawn(M.requestSpawn, p, "infantry")
+			task.spawn(M.requestSpawn, p, p:GetAttribute("Choice") or "infantry")
 		end
 	end
 	for _, bot in Weapons.soldiers do
@@ -1581,7 +1594,7 @@ function M.otherMap(modeId: string): string
 			table.insert(list, id)
 		end
 	end
-	if Modes[modeId].arena and math.random() < 0.6 then -- the block maps a little more often
+	if Modes[modeId].block and math.random() < 0.6 then -- the block maps a little more often
 		for i = #list, 1, -1 do
 			if not Maps[list[i]].voxel then
 				table.remove(list, i)
@@ -1687,7 +1700,7 @@ function M.ranks()
 		return if M.mode.solo and a[4] ~= b[4] then a[4] > b[4] else a[3] > b[3]
 	end)
 	local out = {}
-	for i = 1, math.min(#list, 12) do
+	for i = 1, math.min(#list, 24) do
 		local e = list[i]
 		out[i] = string.format("%s;%s;%d;%d;%d", e[1], e[2], e[3], e[4], e[5])
 	end
@@ -1710,12 +1723,13 @@ function M.payday(win)
 				Profile.stat(p, "wins")
 			end
 			Net.Event:FireClient(p, "Toast", (if side == win then "Victory bonus: " else "Battle bonus: ") .. n .. " credits")
+			Net.Event:FireClient(p, "Summary", Profile.summary(p, side == win))
 		end
 	end
 end
 
 function M.run()
-	local modeId, mapId = "TeamDeathmatch", "CityWarfare"
+	local modeId, mapId = Config.FIRST[1], Config.FIRST[2]
 	if game.PrivateServerId ~= "" then
 		modeId, mapId = "FreeRoam", "Airbase" -- private servers open in the sandbox
 	end
@@ -1821,6 +1835,9 @@ function M.second(dt)
 	M.stock()
 	M.publishSlots()
 	M.unstick()
+	if M.live then
+		M.ranks() -- the scoreboard
+	end
 	minute += dt
 	if minute >= 60 then
 		minute = 0

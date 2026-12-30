@@ -32,6 +32,7 @@ local Config = {
 	RESTOCK = 10, -- seconds until the next one stands ready on the base
 	RESERVED = 45, -- seconds a vehicle chosen on the deploy screen waits for that player
 	ROUND_TIME = 20 * 60,
+	FIRST = { "TeamDeathmatch", "CityWarfare" }, -- the first battle of a new server
 	INTERMISSION = 25,
 	NET_HZ = 20,
 	TREE_SEED = 4127,

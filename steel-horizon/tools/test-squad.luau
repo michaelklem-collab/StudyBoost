@@ -2,6 +2,7 @@
 -- can build, mend and break.  lune run tools/test-squad [Map]
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 E.noMesh = true
 local me = E.addPlayer("Builder", 101)
 local foe = E.addPlayer("Foe", 102)
@@ -224,6 +225,12 @@ for i, p in Build.LIST do
 	stand(field + V3.new((i % 4) * 34 - 51, 0, math.floor(i / 4) * 34 - 51))
 	full()
 	local e = build(p.id, char.PrimaryPart.Position + V3.new(0, -5, -12))
+	for _, d in { V3.new(9, 0, 0), V3.new(-9, 0, 0), V3.new(0, 0, 9) } do -- the rockets above have left holes in the field
+		if not e then
+			stand(field + V3.new((i % 4) * 34 - 51, 0, math.floor(i / 4) * 34 - 51) + d)
+			e = build(p.id, char.PrimaryPart.Position + V3.new(0, -5, -12))
+		end
+	end
 	check("build: " .. p.name, e ~= nil and me:GetAttribute("Supplies") <= 220 - p.cost + 8, (select(2, Build.aim(p, eye(), (char.PrimaryPart.Position + V3.new(0, -5, -12) - eye()).Unit, 0, { char }))))
 end
 local all = #Works.built

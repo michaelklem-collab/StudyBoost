@@ -16,6 +16,11 @@ local FALLBACK = {
 	cannon30 = { "Rocket shot.wav", 1.7, 0.8 }, cannon125 = { "impact_explosion_03.ogg", 1.25, 1.4 }, missile = { "Rocket whoosh 01.wav", 0.8, 1 }, explosion = { "impact_explosion_03.ogg", 0.85, 1.6 }, explosion_far = { "impact_explosion_03.ogg", 0.4, 1 },
 	wind = { "action_falling.ogg", 0.5, 0.35 }, rain = { "action_falling.ogg", 1.5, 0.25 }, birds = { "", 1, 0 }, radio_static = { "volume_slider.ogg", 0.6, 0.5 }, rwr_search = { "electronicpingshort.wav", 1, 0.35 }, rwr_lock = { "electronicpingshort.wav", 1.8, 0.5 },
 	stall = { "electronicpingshort.wav", 0.7, 0.5 }, rifle = { "Rocket shot.wav", 2.4, 0.6 }, glass = { "glassbreak.wav", 1, 1 }, sonic_boom = { "impact_explosion_03.ogg", 0.55, 2 }, thunder = { "impact_explosion_03.ogg", 0.28, 1.6 },
+	-- the fourth number cuts a long file short
+	step = { "action_footsteps_plastic.ogg", 1.15, 0.7, 0.16 }, land = { "action_jump_land.ogg", 1, 0.9 }, jump = { "action_jump.ogg", 1.1, 0.6 }, slide = { "action_falling.ogg", 1.7, 0.5, 0.55 },
+	mag_out = { "switch.wav", 0.8, 0.7 }, mag_in = { "switch.wav", 1.15, 0.9 }, bolt = { "clickfast.wav", 0.55, 0.9 }, shell = { "clickfast.wav", 0.75, 0.8 }, pump = { "switch.wav", 0.6, 0.8 },
+	spawn = { "electronicpingshort.wav", 1.5, 0.5 }, kill = { "bell.ogg", 1.25, 0.6 }, headshot = { "bell.ogg", 1.8, 0.7 }, count = { "electronicpingshort.wav", 1, 0.5 }, capture = { "victory.wav", 1.3, 0.5, 1.2 },
+	block = { "impact_explosion_03.ogg", 2.3, 0.35, 0.4 }, reward = { "victory.wav", 1.5, 0.6, 1.4 },
 	flare = { "Rocket whoosh 01.wav", 1.9, 0.5 }, launcher = { "Rocket shot.wav", 0.7, 0.9 }, click = { "clickfast.wav", 1, 0.4 }, tick = { "volume_slider.ogg", 1.6, 0.3 }, hit = { "volume_slider.ogg", 2.4, 0.5 },
 }
 local ALIAS = { flare = "missile", launcher = "cannon125" }
@@ -54,6 +59,16 @@ local function configure(s, name: string, vol: number?, pitch: number?)
 		v *= fb[3]
 	end
 	s.PlaybackSpeed, s.Volume = p, v
+	local cut = id == 0 and fb[4]
+	if cut then
+		local mine = os.clock()
+		s:SetAttribute("Began", mine)
+		task.delay(cut, function()
+			if s:GetAttribute("Began") == mine then
+				s:Stop()
+			end
+		end)
+	end
 	return p, v
 end
 

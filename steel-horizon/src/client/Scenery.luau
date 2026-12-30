@@ -224,7 +224,7 @@ function N.update(dt: number, cam: Vector3)
 	local range = math.clamp(math.sqrt(budget) * 36, 480, 1800)
 	local cx, cz = math.floor(cam.X / C), math.floor(cam.Z / C)
 	-- one chunk of work per frame keeps this invisible in the profiler
-	for _ = 1, 14 do
+	for _ = 1, if w.voxel then 0 else 14 do
 		cursor = cursor % #offsets + 1
 		local o = offsets[cursor]
 		if o[3] * C * C < range * range then
@@ -363,6 +363,9 @@ function N.horizon()
 		p:Destroy()
 	end
 	table.clear(ringParts)
+	if N.world.voxel then
+		return -- the server has built what lies round a block map
+	end
 	Factory.probe()
 	if not Factory.meshes then
 		return

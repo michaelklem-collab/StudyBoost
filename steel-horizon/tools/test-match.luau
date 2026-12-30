@@ -2,6 +2,7 @@
 -- lune run tools/test-match [mode] [map] [vehicle] [seconds]
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 E.noMesh = process.env.NOMESH ~= nil -- NOMESH=1: a published game without the Mesh API
 local Snap = require("./snapshot")
 local shots, dir = {}, process.env.SNAP_DIR -- SNAP="3,20" SNAP_DIR=out dumps the view at those seconds (0 = deploy screen)

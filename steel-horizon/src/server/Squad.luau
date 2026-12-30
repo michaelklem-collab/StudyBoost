@@ -292,7 +292,7 @@ local function look(bot)
 		bot.aimAt = now + 0.5 + math.random() * 0.7 -- nobody shoots the instant he sees you
 	end
 	bot.target, bot.near = t, if t == foot then near else fd
-	if world.voxel and tube and tube.kind ~= "missile" and foot and near > 34 and bot.tubes > 0 and now > bot.tubeAt and math.random() < 0.25 then
+	if world.voxel and tube and tube.kind ~= "missile" and foot and near > 34 and bot.tubes > 1 and now > bot.tubeAt and math.random() < 0.1 then
 		bot.shot = foot -- a rocket for a man, and for the wall behind him
 	end
 	if not t and Match.mode.siege then -- nobody about: work on the generators
@@ -318,7 +318,7 @@ local function fire(bot, now)
 	local from = bot.head.Position
 	if s and s.root.Parent and not s.dead then -- launcher
 		local w = bot.tube
-		bot.shot, bot.tubeAt, bot.tubes, bot.busy = nil, now + 11 + math.random() * 8, bot.tubes - 1, now + 1.6
+		bot.shot, bot.tubeAt, bot.tubes, bot.busy = nil, now + (if world.voxel then 26 + math.random() * 20 else 11 + math.random() * 8), bot.tubes - 1, now + 1.6
 		bot.Character:SetAttribute("Held", bot.kit.arms[2])
 		local rel = s.root.Position - from
 		if w.kind == "missile" then
@@ -350,6 +350,11 @@ local function fire(bot, now)
 	end
 	if bot.mag <= 0 then
 		bot.mag, bot.next = w.mag, now + w.reload
+		local char = bot.Character
+		char:SetAttribute("Loading", true) -- everybody sees him change the magazine
+		task.delay(w.reload, function()
+			char:SetAttribute("Loading", nil)
+		end)
 		return
 	end
 	bot.burst = (bot.burst or math.random(3, 6)) - 1

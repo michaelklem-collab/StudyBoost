@@ -3,6 +3,7 @@
 -- lune run tools/test-foot <first> <last>    kits by number;  without numbers: the damage part
 local process = require("@lune/process")
 local E = require("./engine")
+E.first = { "Conquest", "Countryside" } -- the terrain below stands for that map
 E.noMesh = process.env.NOMESH ~= nil
 local me = E.addPlayer("Tester", 101)
 local foe = E.addPlayer("Foe", 102)
@@ -162,6 +163,7 @@ end
 me:SetAttribute("Side", "Volk")
 local function shoot(slot, at, tid)
 	local h = head.CFrame.Position
+	Weapons.holding(me, slot)
 	Weapons.infantryFire(me, slot, h, (at - h).Unit, tid)
 	run(1.6)
 end
@@ -230,6 +232,7 @@ local jet = Vehicles.spawn("Su-25", "Sokol", CF.new(base + V3.new(0, 260, -620))
 jet.root.Anchored = true
 hp = jet.hp
 local h = head.CFrame.Position
+Weapons.holding(me, 2)
 Weapons.infantryFire(me, 2, h, (jet.root.Position - h).Unit, jet.id)
 run(5)
 check("a Stinger finds its jet", jet.dead or jet.hp < hp * 0.95, string.format("%d -> %d", hp, jet.hp))

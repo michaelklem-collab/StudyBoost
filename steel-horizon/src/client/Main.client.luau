@@ -35,6 +35,7 @@ local TacMap = require(C.TacMap)
 local Touch = require(C.Touch)
 local Armory = require(C.Armory)
 local Victory = require(C.Victory)
+local Fallen = require(C.Fallen)
 local Strikes = require(C.Strikes)
 local Builds = require(C.Builds)
 local Music = require(C.Music)
@@ -94,7 +95,8 @@ local function theatre()
 		TacMap.load(Scenery.world)
 		Strikes.clear()
 		Victory.stop()
-		Victory.spawns = Showroom.spawns()
+		Victory.spawns, Victory.world = Showroom.spawns(), Scenery.world
+		Fallen.clear()
 	end
 end
 theatre()
@@ -239,6 +241,13 @@ function on.Eject(id)
 	end
 end
 on.Launch, on.Hurt, on.Hit, on.Kill, on.Points, on.Toast, on.Radio = Hud.launch, Hud.hurt, Hud.hit, Hud.kill, Hud.points, Hud.toast, Hud.radio
+function on.Kill(killer, kteam, victim, ...)
+	Hud.kill(killer, kteam, victim, ...)
+	if killer == me.DisplayName and kteam == me:GetAttribute("Side") and victim ~= killer then
+		Fallen.got(victim)
+	end
+end
+on.Death, on.Leg, on.Summary = Fallen.death, Hud.leg, Menu.summary
 function on.Toast(s)
 	Hud.toast(s)
 	Menu.notice(s)
@@ -294,6 +303,9 @@ function shots.Shots(list)
 			local quiet = s[1] < 0 -- a suppressor: no flash, and only heard close by
 			local w = Fx.weapon(math.abs(s[1]))
 			local v = View.byId(s[2])
+			if not quiet then
+				Hud.heard(s[3], s[6])
+			end
 			Fx.tracer(w, s[3], s[4], if v then { v.model } else {})
 			if quiet then
 				Audio.at("click", s[3], 0.5, 0.8, 110)
@@ -346,6 +358,7 @@ end)
 local lostAt, lostPos, lostYaw = -100, nil, 0
 local wasSeat, slowAt, wasLobby = nil, 0, false
 local endTune = false
+local staying = false -- the server knows that he is still choosing his weapons
 local function frame(dt: number)
 	if match:GetAttribute("Phase") == "Live" and Factory.pending() == 0 then
 		Settings.sample(dt)
@@ -387,12 +400,22 @@ local function frame(dt: number)
 	elseif Soldier.active() then
 		mode = "foot"
 		Showroom.hide()
+	elseif Scenery.world and Scenery.world.voxel then -- block maps: straight back into it, unless he wants to look at his kit
+		mode = if Fallen.choosing and phase == "Live" and not me:GetAttribute("Out") then "menu" else "limbo"
 	elseif not me:GetAttribute("Alive") and os.clock() - lostAt > 4.2 then
 		mode = "menu"
 	else
 		mode = "limbo"
 	end
 	local live = phase == "Live"
+	if mode == "foot" or me:GetAttribute("Lobby") or not live then
+		Fallen.choosing = false
+	end
+	local stay = me:GetAttribute("Alive") ~= true and (Fallen.choosing or Menu.modal ~= nil or mode == "armory")
+	if stay ~= staying then
+		staying = stay
+		Net.Action:FireServer("Stay", stay)
+	end
 	Controls.enabled = live and Menu.modal == nil and (mode == "vehicle" or mode == "foot")
 	Controls.poll(dt)
 	if mode ~= "lobby" then -- there Roblox's own camera steers the mouse
@@ -428,7 +451,9 @@ local function frame(dt: number)
 		Showroom.render(dt)
 	elseif mode ~= "lobby" then
 		Soldier.stop()
-		if lostPos then -- stay with the wreck for a moment
+		if me:GetAttribute("Out") and Fallen.watch(dt) then
+			lostPos = nil
+		elseif lostPos then -- stay with the wreck for a moment
 			lostYaw += dt * 0.12
 			Camera.behind(lostPos, lostYaw, -0.32, 90, dt, {})
 		else
@@ -448,6 +473,7 @@ local function frame(dt: number)
 	Sky.update(dt)
 	Audio.update(dt)
 	Cockpit.update(dt)
+	Fallen.update(live and mode == "limbo" and Menu.modal == nil)
 	Hud.update(dt, if live and (mode == "vehicle" or mode == "foot") then mode else "none")
 	Menu.update(dt, if inLobby then "lobby" else mode)
 	-- the music follows the battle: calm in the menus, fast for the last ninety seconds

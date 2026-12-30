@@ -143,6 +143,8 @@ tap("Flares", "MELEE", 60, -290, -236, FOOT + TOOL)
 tap("Lock", "EMOTE", 50, -366, -222, FOOT)
 tap("Streak", "STRIKE", 60, -52, -356, FOOT + AIR + GROUND, nil, "Rewards")
 flip("touchSprint", "RUN", 60, -366, -150, FOOT + TOOL)
+hold("touchJump", "JUMP", 82, -198, -76, FOOT + TOOL)
+tap("Crouch", "CROUCH", 60, -366, -76, FOOT + TOOL)
 tap("Reload", "TURN", 60, -52, -214, TOOL)
 tap("Lock", "PIECE", 66, -286, -152, TOOL)
 tap("Exit", "REMOVE", 60, -204, -246, TOOL)
@@ -162,6 +164,12 @@ function T.update(mode: string)
 	local on = mode ~= "none" and mode ~= "lobby" and Controls.enabled
 	gui.Enabled = on
 	GuiService.TouchControlsEnabled = mode == "foot" or mode == "lobby"
+	-- Roblox's own jump button lies under FIRE: on foot there is one of our own
+	local pad = me:FindFirstChildOfClass("PlayerGui") and me.PlayerGui:FindFirstChild("TouchGui")
+	local leap = pad and pad:FindFirstChild("JumpButton", true)
+	if leap then
+		leap.Visible = mode == "lobby"
+	end
 	if not on then
 		return
 	end

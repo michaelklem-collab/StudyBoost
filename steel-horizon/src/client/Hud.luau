@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local WDefs = require(Shared.Defs.Weapons)
 local Modes = require(Shared.Defs.Modes)
+local Maps = require(Shared.Defs.Maps)
 local Gear = require(Shared.Defs.Gear)
 local Streaks = require(Shared.Defs.Streaks)
 local Progress = require(Shared.Defs.Progress)
@@ -85,7 +86,7 @@ H.soldier = nil :: any -- filled by Soldier
 H.ping, H.beep, H.pull = 0, 0, 0
 
 local function teamColor(side): Color3
-	return if side == "Volk" then VOLK elseif side == "Sokol" then SOKOL else BONE
+	return if side == "Volk" then VOLK elseif side == "Sokol" then SOKOL elseif side then AMBER else BONE
 end
 H.teamColor = teamColor
 local function relation(side): Color3
@@ -93,9 +94,38 @@ local function relation(side): Color3
 end
 
 -- events ------------------------------------------------------------------------------
-function H.kill(killer, kteam, victim, vteam, weapon, what)
-	table.insert(feed, 1, { killer, kteam, victim, vteam, weapon, what, os.clock() })
+local got = nil :: any -- my last elimination, in big letters
+function H.kill(killer, kteam, victim, vteam, weapon, what, head)
+	local field = Maps[match:GetAttribute("Map") or ""]
+	local note = if what == "Infantry" and field and field.voxel then "" else "  " .. what -- there everybody is on foot
+	table.insert(feed, 1, { killer, kteam, victim, vteam, weapon .. (if head then "  HEAD" else ""), note, os.clock() })
 	feed[7] = nil
+	if killer == me.DisplayName and kteam == me:GetAttribute("Side") and victim ~= killer then
+		local n = if got and os.clock() - got.t < 4 then got.n + 1 else 1
+		got = { name = victim, head = head, t = os.clock(), n = n, what = what }
+		Audio.ui("hit", 0.8, if head then 1.9 else 1.55)
+	end
+end
+-- teammates on foot, for the maps
+local mates, matesAt = {}, 0
+function H.friends(): { BasePart }
+	if os.clock() > matesAt then
+		matesAt = os.clock() + 0.4
+		table.clear(mates)
+		local side = me:GetAttribute("Side")
+		for _, p in Players:GetPlayers() do
+			local at = p ~= me and p:GetAttribute("Side") == side and p:GetAttribute("Alive") and p.Character and p.Character.PrimaryPart
+			if at then
+				table.insert(mates, at)
+			end
+		end
+		for _, m in CollectionService:GetTagged("SoldierBot") do
+			if m:GetAttribute("Side") == side and m.PrimaryPart then
+				table.insert(mates, m.PrimaryPart)
+			end
+		end
+	end
+	return mates
 end
 function H.points(n: number, why: string)
 	table.insert(notes, 1, { n, why, os.clock() })
@@ -109,7 +139,7 @@ end
 function H.hit(dmg: number, note, killed: boolean)
 	hitT, hitKind, hitKill = os.clock(), note, killed == true
 	if dmg > 0 or note then
-		Audio.ui("hit", if killed then 0.9 else 0.45, if note == "ricochet" then 0.6 elseif killed then 0.8 else 1.2)
+		Audio.ui("hit", if killed then 0.9 else 0.45, if note == "ricochet" then 0.6 elseif killed then 0.8 elseif note == "head" then 1.7 else 1.2)
 	end
 end
 -- what broke, in words. Own damage reads down the left of the sight, hits you made on the right.
@@ -200,6 +230,13 @@ function H.radio(key: string, ...)
 	end
 end
 
+-- shots heard from the other side: { place, when }. They show on the scope for a moment.
+H.noise = {} :: { any }
+function H.heard(at: Vector3, side: string?)
+	if side and side ~= me:GetAttribute("Side") and #H.noise < 24 then
+		table.insert(H.noise, { at, os.clock() })
+	end
+end
 -- what the strikes have marked on the ground: {pos, name, side, till}
 H.strikes = {}
 local level = nil :: any
@@ -244,7 +281,20 @@ local function score(W: number)
 	end
 	local cx = W / 2
 	local free = mode == "FreeRoam"
-	if not free then
+	local def = Modes.on(mode, match:GetAttribute("Map"), match:GetAttribute("Leg"))
+	local left = clock((match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow())
+	if def and def.solo then -- mine, the clock, and whoever leads
+		local mine, best = me:GetAttribute("Kills") or 0, match:GetAttribute("TopScore") or 0
+		local ahead = match:GetAttribute("TopSide") == me:GetAttribute("Side")
+		G:rect(cx - 193, 11, 386, 44, INK)
+		G:rect(cx - 190, 14, 140, 38, rgb(70, 96, 178))
+		G:rect(cx + 50, 14, 140, 38, if ahead then rgb(38, 158, 98) else rgb(196, 122, 24))
+		G:text(cx - 180, 33, "YOU", 15, BONE, 0, Canvas.HEAD)
+		G:text(cx - 60, 33, mine .. " / " .. def.target, 20, BONE, 1, Canvas.HEAD)
+		G:text(cx, 33, left, 21, BONE, 0.5, Canvas.BOLD)
+		G:text(cx + 58, 33, tostring(best), 20, BONE, 0, Canvas.HEAD)
+		G:text(cx + 184, 33, if ahead then "YOU LEAD" else string.sub(match:GetAttribute("TopName") or "", 1, 11), 13, BONE, 1, Canvas.BOLD)
+	elseif not free then
 		local v, s = match:GetAttribute("ScoreVolk") or 0, match:GetAttribute("ScoreSokol") or 0
 		-- a fat coloured block for each side with the clock between them
 		G:rect(cx - 173, 11, 346, 44, INK)
@@ -254,7 +304,25 @@ local function score(W: number)
 		G:text(cx + 160, 34, "BLUE", 15, BONE, 1, Canvas.HEAD)
 		G:text(cx - 58, 34, tostring(v), 21, BONE, 1, Canvas.HEAD)
 		G:text(cx + 58, 34, tostring(s), 21, BONE, 0, Canvas.HEAD)
-		G:text(cx, 33, clock((match:GetAttribute("EndsAt") or 0) - workspace:GetServerTimeNow()), 21, BONE, 0.5, Canvas.BOLD)
+		if def and def.legs then -- the clock of this round, and a lamp for every round won
+			local wait = (match:GetAttribute("LegEndsAt") or 0) - workspace:GetServerTimeNow()
+			G:text(cx, 33, clock(wait), 21, if wait < 10 then AMBER else BONE, 0.5, Canvas.BOLD)
+			for i, side in { "Volk", "Sokol" } do
+				local won = match:GetAttribute("Wins" .. side) or 0
+				for j = 1, def.wins do
+					local x = if i == 1 then cx - 178 - (def.wins - j + 1) * 17 else cx + 178 + j * 17
+					G:rect(x - 7, 26, 14, 14, INK, 0.2)
+					G:rect(x - 5, 28, 10, 10, if j <= won then (if i == 1 then VOLK else SOKOL) else DIM, if j <= won then 0 else 0.7)
+				end
+			end
+			G:text(cx, if #H.zones() > 0 then 104 else 72, string.upper(def.part or ""), 14, AMBER, 0.5, Canvas.HEAD)
+		else
+			G:text(cx, 33, left, 21, BONE, 0.5, Canvas.BOLD)
+			if def and def.lives then
+				G:text(cx - 110, 66, "LIVES", 12, DIM, 0.5, Canvas.BOLD)
+				G:text(cx + 110, 66, "LIVES", 12, DIM, 0.5, Canvas.BOLD)
+			end
+		end
 	end
 	local list = H.zones()
 	local n = #list
@@ -271,8 +339,7 @@ local function score(W: number)
 			G:rect(x - 13, 91, 26 * abs(p), 3, if p > 0 then VOLK else SOKOL)
 		end
 	end
-	local def = Modes[mode]
-	if def and def.hill then
+	if def and def.hill and match:GetAttribute("HillUntil") and not def.legs then
 		local wait = (match:GetAttribute("HillUntil") or 0) - workspace:GetServerTimeNow()
 		G:text(cx + 24, 72, "MOVES IN " .. clock(wait), 12, if wait < 10 then AMBER else BONE, 0, Canvas.BOLD)
 	end
@@ -293,7 +360,7 @@ local function score(W: number)
 	for i, side in { "Volk", "Sokol" } do
 		local st = match:GetAttribute("Flag" .. side)
 		if st then
-			G:text(cx + (if i == 1 then -154 else 154), 62, "STANDARD " .. string.upper(st), 11, if st == "home" then DIM else AMBER, if i == 1 then 0 else 1)
+			G:text(cx + (if i == 1 then -154 else 154), 62, "FLAG " .. string.upper(st), 11, if st == "home" then DIM else AMBER, if i == 1 then 0 else 1)
 		end
 	end
 end
@@ -308,19 +375,21 @@ local function edge(p: Vector2, front: boolean, W: number, HH: number, m: number
 end
 
 local function objectives(W, HH, from: Vector3)
+	local near = Modes.on(match:GetAttribute("Mode") or "", match:GetAttribute("Map"))
+	near = near and near.arena -- block maps: marks low over the ground, and always there
 	for _, z in zones do
 		local pos = z:GetAttribute("Position")
-		local p, front = proj(pos + Vector3.new(0, 34, 0))
+		local p, front = proj(pos + Vector3.new(0, if near then 9 else 34, 0))
 		local x, y, off = edge(p, front, W, HH, 46)
 		local dist = (pos - from).Magnitude
 		local owner = z:GetAttribute("Owner")
 		local c = if owner then relation(owner) else BONE
-		if not off or dist > 260 then
+		if not off or dist > (if near then 18 else 260) then
 			local a = if off then 0.55 else clamp(dist / 9000, 0.05, 0.5)
 			G:diamond(x, y, 9, 2, c, a)
 			G:text(x, y, z.Name, 11, c, 0.5, Canvas.BOLD, a)
 			if not off then
-				G:text(x, y + 18, string.format("%.1f km", dist / 1000), 11, c, 0.5, Canvas.MONO, a + 0.1)
+				G:text(x, y + 18, if near then string.format("%d m", dist / 3) else string.format("%.1f km", dist / 1000), 11, c, 0.5, Canvas.MONO, a + 0.1)
 			end
 		end
 	end
@@ -365,7 +434,7 @@ local function objectives(W, HH, from: Vector3)
 	for _, side in { "Volk", "Sokol" } do
 		local pos = match:GetAttribute("Flag" .. side .. "Pos")
 		if pos and match:GetAttribute("Flag" .. side) then
-			local p, front = proj(pos + Vector3.new(0, 26, 0))
+			local p, front = proj(pos + Vector3.new(0, if near then 9 else 26, 0))
 			local x, y = edge(p, front, W, HH, 46)
 			local c = relation(side)
 			G:line(x - 6, y - 12, x - 6, y + 12, 2, c)
@@ -541,6 +610,33 @@ local function scope(x: number, y: number, r: number, own, heading: number, rang
 		G:text(px, py, z.Name, 11, if owner then relation(owner) else BONE, 0.5, Canvas.BOLD)
 	end
 	local side = me:GetAttribute("Side")
+	if range < 400 then -- block maps: teammates, and everybody who has just fired
+		for _, m in H.friends() do
+			local px, py, dd = plot(m.Position)
+			if dd <= 1 then
+				G:dot(px, py, 3, rgb(110, 184, 255))
+			end
+		end
+		for i = #H.noise, 1, -1 do
+			local q = H.noise[i]
+			local age = os.clock() - q[2]
+			if age > 1.6 then
+				table.remove(H.noise, i)
+			else
+				local px, py, dd = plot(q[1])
+				if dd <= 1.3 then
+					G:dot(px, py, 3.5, RED, age / 1.6)
+				end
+			end
+		end
+		for _, s in { "Volk", "Sokol" } do
+			local pos = match:GetAttribute("Flag" .. s) and match:GetAttribute("Flag" .. s .. "Pos")
+			if pos then
+				local px, py = plot(pos)
+				G:rect(px - 4, py - 4, 8, 7, relation(s))
+			end
+		end
+	end
 	for v in View.list do
 		if v.id ~= 0 and not v.down and (v.model:GetAttribute("Pilot") or 0) ~= 0 and (v.pos - own).Magnitude > 1 then
 			local friend = v.team == side
@@ -1229,6 +1325,14 @@ local function meter(W, HH)
 	G:rect(lx + 44, ly - 3, (lw - 44) * (if need > 0 then clamp(into / need, 0, 1) else 1), 6, AMBER)
 end
 
+-- the next rules of a Rotation battle, or its last word
+function H.leg(won: string?, _leg, part: string?, goal: string?)
+	local mine = me:GetAttribute("Side")
+	local first = if won == nil or won == "Draw" then "" elseif won == mine then "ROUND WON.  " else "ROUND LOST.  "
+	H.banner = { if part then string.upper(part) else "LAST ROUND", first .. (goal or ""), os.clock() }
+	Audio.ui("capture", 0.6)
+end
+
 local function infantry(W, HH, s)
 	local cx, cy = W / 2, HH / 2
 	if s.chute then
@@ -1314,8 +1418,19 @@ local function infantry(W, HH, s)
 			G:text(cx, cy + 46, "NO TARGET", 13, DIM, 0.5, Canvas.BOLD)
 		end
 	end
-	if s.reloading then
-		G:text(cx, cy + 46, "RELOADING", 13, AMBER, 0.5, Canvas.BOLD)
+	if s.reloading and not b then -- how far it is, and how this weapon is loaded
+		G:text(cx, cy + 42, s.style or "RELOADING", 12, AMBER, 0.5, Canvas.BOLD)
+		G:rect(cx - 47, cy + 53, 94, 8, INK, 0.3)
+		if w.load == "shell" then
+			local n = w.mag
+			for i = 1, n do
+				G:rect(cx - 45 + (i - 1) * 90 / n, cy + 55, 90 / n - 1.5, 4, if i <= s.mag then AMBER else DIM, if i <= s.mag then 0 else 0.6)
+			end
+		else
+			G:rect(cx - 45, cy + 55, 90 * (s.progress or 0), 4, AMBER)
+		end
+	elseif not b and s.mag <= 0 and s.reserve <= 0 then
+		G:text(cx, cy + 46, "NO AMMUNITION", 13, RED, 0.5, Canvas.BOLD)
 	end
 	local hp = clamp(s.health / 100, 0, 1)
 	local hy = HH - (if Settings.touch then 44 else 48)
@@ -1359,7 +1474,8 @@ local function infantry(W, HH, s)
 	end
 	local cam = workspace.CurrentCamera.CFrame
 	compass(W, 112, heading(cam.LookVector), BONE)
-	scope(112, HH - 118, 82, cam.Position, heading(cam.LookVector), 1000, BONE)
+	local here = Modes.on(match:GetAttribute("Mode") or "", match:GetAttribute("Map"))
+	scope(112, HH - 118, 82, cam.Position, heading(cam.LookVector), if here and here.arena then 110 else 1000, BONE)
 end
 
 -- the big moments: a reward for a streak, a new level
@@ -1412,7 +1528,7 @@ local function overlay(W, HH)
 		local y = (if Settings.touch then 100 else 30) + (i - 1) * 21
 		local a = clamp((now - f[7] - 6.5) / 1.5, 0, 1)
 		local x = W - 28
-		local vt = f[3] .. "  " .. f[6]
+		local vt = f[3] .. f[6]
 		G:text(x, y, vt, 13, relation(f[4]), 1, Canvas.MONO, a)
 		local w1 = #vt * 7.9 + 12
 		local mid = "[" .. f[5] .. "]"
@@ -1465,14 +1581,24 @@ local function overlay(W, HH)
 	if now - hitT < 0.32 then
 		local cx, cy = W / 2, HH / 2
 		local k = (now - hitT) / 0.32
-		local c = if hitKill then RED elseif hitKind == "ricochet" then DIM else BONE
+		local c = if hitKill then RED elseif hitKind == "ricochet" then DIM elseif hitKind == "head" then AMBER else BONE
 		local r0, r1 = 9 + k * 5, 18 + k * 6
 		for a = 0, 3 do
 			local t = math.pi / 4 + a * math.pi / 2
-			G:line(cx + cos(t) * r0, cy + sin(t) * r0, cx + cos(t) * r1, cy + sin(t) * r1, if hitKill then 3 else 2, c, k * k)
+			G:line(cx + cos(t) * r0, cy + sin(t) * r0, cx + cos(t) * r1, cy + sin(t) * r1, if hitKill or hitKind == "head" then 3 else 2, c, k * k)
 		end
 		if hitKind == "ricochet" or hitKind == "shield" then
 			G:text(cx, cy + 40, if hitKind == "shield" then "SPAWN PROTECTION" else "RICOCHET", 12, DIM, 0.5, Canvas.BOLD, k * k)
+		end
+	end
+	if got and now - got.t < 1.9 and now >= got.t then
+		local t = now - got.t
+		local a = clamp((t - 1.5) / 0.4, 0, 1)
+		local y = HH * 0.6
+		local many = ({ "", "DOUBLE KILL", "TRIPLE KILL", "QUAD KILL" })[got.n] or got.n .. " IN A ROW"
+		G:text(W / 2, y, (if got.what == "Infantry" then "ELIMINATED  " else "DESTROYED  ") .. got.name, 17 * (1 + 0.5 * max(0, 1 - t * 7)), BONE, 0.5, Canvas.HEAD, a)
+		if got.head or got.n > 1 then
+			G:text(W / 2, y + 21, (if got.head then "HEADSHOT" else "") .. (if got.head and got.n > 1 then "   " else "") .. many, 14, AMBER, 0.5, Canvas.BOLD, a)
 		end
 	end
 	if hurtFrom and hurtT > 0.02 then
