@@ -37,6 +37,7 @@ local Streaks = require(Services.Streaks)
 local Turrets = require(Services.Turrets)
 local Guard = require(Services.Guard)
 local Squad = require(Services.Squad)
+local Boards = require(Services.Boards)
 function Match.botKill(name, side)
 	Squad.credit(name, side, true)
 end
@@ -132,6 +133,7 @@ end
 function handlers.Vote(player, what, i)
 	Match.castVote(player, what, i)
 end
+handlers.Daily, handlers.Boards = Profile.claim, Boards.ask
 function handlers.Streak(player, id, at)
 	Streaks.call(player, id, at)
 end
@@ -242,3 +244,4 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 Match.start()
+Boards.start()

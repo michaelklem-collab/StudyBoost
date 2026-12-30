@@ -104,6 +104,7 @@ function H.kill(killer, kteam, victim, vteam, weapon, what, head)
 		local n = if got and os.clock() - got.t < 4 then got.n + 1 else 1
 		got = { name = victim, head = head, t = os.clock(), n = n, what = what }
 		Audio.ui("hit", 0.8, if head then 1.9 else 1.55)
+		Audio.ui(if head then "headshot" else "kill", 0.55, 1 + math.min(n - 1, 5) * 0.09)
 	end
 end
 -- teammates on foot, for the maps
@@ -1325,6 +1326,15 @@ local function meter(W, HH)
 	G:rect(lx + 44, ly - 3, (lw - 44) * (if need > 0 then clamp(into / need, 0, 1) else 1), 6, AMBER)
 end
 
+-- achievements, missions: one after the other, in the place of the banner
+local waiting = {}
+function H.news(title: string, note: string)
+	table.insert(waiting, { title, note })
+	if #waiting > 6 then
+		table.remove(waiting, 1)
+	end
+end
+
 -- the next rules of a Rotation battle, or its last word
 function H.leg(won: string?, _leg, part: string?, goal: string?)
 	local mine = me:GetAttribute("Side")
@@ -1480,8 +1490,12 @@ end
 
 -- the big moments: a reward for a streak, a new level
 local function moments(W, HH)
-	local b = H.banner
 	local now = os.clock()
+	if #waiting > 0 and (not H.banner or now - H.banner[3] > 3.4) then
+		local n = table.remove(waiting, 1)
+		H.banner = { n[1], n[2], now }
+	end
+	local b = H.banner
 	if b and now - b[3] < 4.5 then
 		local t = now - b[3]
 		local a = clamp(t - 3.8, 0, 0.7) / 0.7

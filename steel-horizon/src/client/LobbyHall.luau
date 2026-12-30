@@ -19,6 +19,7 @@ local Settings = require(script.Parent.Settings)
 local Menu = require(script.Parent.Menu)
 local Wallet = require(script.Parent.Wallet)
 local Controls = require(script.Parent.Controls)
+local Career = require(script.Parent.Career)
 local L = {} :: any
 local me = Players.LocalPlayer
 local match = ReplicatedStorage:WaitForChild("Match")
@@ -84,7 +85,9 @@ end
 link("MAIN MENU", function()
 	home = true
 end, 1)
-link("ARMORY", Menu.armory, 2)
+link("ARMORY", function()
+	Menu.armory()
+end, 2)
 link("SETTINGS", Menu.settings, 3)
 
 -- the main menu
@@ -92,24 +95,41 @@ local main = make("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0,
 do
 	local y = if compact then 22 else 90
 	text({ Text = Config.TITLE, FontFace = Ui.HEAD, TextSize = if compact then 66 else 118, TextColor3 = Ui.AMBER, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 200, 0, if compact then 60 else 104), Parent = main })
-	local w = if compact then 300 else 430
+	local w = if compact then 372 else 540
+	local function page(fn, ...)
+		local arg = { ... }
+		return function()
+			fn(table.unpack(arg))
+		end
+	end
+	-- PLAY across the whole width, everything else two in a row
 	local items = {
 		{ "PLAY", function()
 			home = false
 		end },
-		{ "ARMORY", Menu.armory },
-		{ "STORE", Menu.shop },
+		{ "ARMORY", page(Menu.armory, "weapons") },
+		{ "INVENTORY", page(Menu.armory, "inventory") },
+		{ "DAILY REWARDS", page(Menu.career, "rewards") },
+		{ "STATISTICS", page(Menu.armory, "record") },
+		{ "LEADERBOARDS", page(Menu.career, "boards") },
+		{ "SHOP", Menu.shop },
 		{ "SETTINGS", Menu.settings },
 		{ "HOW TO PLAY", Menu.manual },
 	}
 	local at = y + (if compact then 128 else 214)
+	local gapX = if compact then 9 else 14
 	for i, e in items do
 		local h = if i == 1 then (if compact then 72 else 112) else if compact then 46 else 68
-		local b = button({ Name = "Main" .. i, Text = e[1], FontFace = Ui.HEAD, TextSize = if i == 1 then (if compact then 54 else 88) else if compact then 28 else 42, TextColor3 = if i == 1 then Ui.INK else Ui.BONE, BackgroundColor3 = if i == 1 then Ui.AMBER else Ui.PANEL, Position = UDim2.fromOffset(0, at), Size = UDim2.fromOffset(w, h), Parent = main }, e[2])
+		local right = i > 1 and i % 2 == 1
+		local b = button({ Name = "Main" .. i, Text = e[1], FontFace = Ui.HEAD, TextSize = if i == 1 then (if compact then 54 else 88) else if compact then 22 else 32, TextColor3 = if i == 1 then Ui.INK else Ui.BONE, BackgroundColor3 = if i == 1 then Ui.AMBER else Ui.PANEL, Position = UDim2.fromOffset(if right then (w + gapX) / 2 else 0, at), Size = UDim2.fromOffset(if i == 1 then w else (w - gapX) / 2, h), Parent = main }, e[2])
 		if i == 1 then
 			L.play = b
+		elseif e[1] == "DAILY REWARDS" then -- something to fetch
+			L.gift = make("Frame", { BackgroundColor3 = Ui.RED, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(if compact then 16 else 24, if compact then 16 else 24), Visible = false, Parent = b }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 		end
-		at += h + (if compact then 9 else 14)
+		if i == 1 or right then
+			at += h + gapX
+		end
 	end
 	local card = make("Frame", { BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.2, Position = UDim2.fromOffset(0, y + (if compact then 66 else 120)), Size = UDim2.fromOffset(w, if compact then 52 else 78), Parent = main }, { make("UICorner", { CornerRadius = UDim.new(0, 12) }) })
 	L.level = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 17 else 25, Position = UDim2.fromOffset(14, if compact then 6 else 9), Size = UDim2.new(1, -28, 0, if compact then 20 else 28), Parent = card })
@@ -183,7 +203,7 @@ function L.update(dt: number, on: boolean, away: boolean?)
 		local eye = (AT * CFrame.new(8 + math.sin(t) * 16, 9 + math.cos(t * 0.7) * 3, 2)).Position
 		cam.CameraType = Enum.CameraType.Scriptable
 		cam.FieldOfView = 60
-		cam.CFrame = CFrame.lookAt(eye, (AT * CFrame.new(34, 9, -56)).Position) -- the buttons cover the left side
+		cam.CFrame = CFrame.lookAt(eye, (AT * CFrame.new(30, 9, -56)).Position) -- the buttons cover the left side
 		cam.Focus = cam.CFrame * CFrame.new(0, 0, -20)
 	elseif hum then
 		if body ~= hum then
@@ -257,6 +277,7 @@ function L.update(dt: number, on: boolean, away: boolean?)
 	local lv, into, need = Progress.at(Wallet.xp)
 	L.level.Text = "LEVEL " .. lv .. (if compact then "" else "   " .. Progress.rank(lv))
 	L.purse.Text = Wallet.comma(Wallet.credits) .. " CREDITS"
+	L.gift.Visible = Career.waiting()
 	L.xp.Size = UDim2.fromScale(if lv >= Progress.MAX then 1 else into / need, 1)
 end
 

@@ -71,6 +71,16 @@ function W.strike(part, damage: number, killer, pos: Vector3, w): boolean
 	return true
 end
 
+-- whatever breaks in here is this player's work (missions, achievements)
+local function wreck(killer, f, ...)
+	local was = Destruction.broke
+	f(...)
+	local n = Destruction.broke - was
+	if n > 0 and killer and typeof(killer.player) == "Instance" then
+		Profile.stat(killer.player, "blocks", n)
+	end
+end
+
 -- writes down who is hurting this man, for the kill feed
 local function blame(hum, weapon: string, killer, head: boolean?, from: Vector3?)
 	hum:SetAttribute("From", from)
@@ -135,7 +145,7 @@ function W.blast(pos: Vector3, radius: number, power: number, killer, weapon: st
 			W.strike(t.part, power * (1 - math.clamp(dist / radius, 0, 1)) * (if weapon == "Satchel charge" then 2.4 else 1), killer, pos, nil)
 		end
 	end
-	Destruction.blast(pos, radius, power)
+	wreck(killer, Destruction.blast, pos, radius, power)
 end
 Vehicles.blast = W.blast
 
@@ -192,7 +202,7 @@ local function resolve(p, hit, vel)
 			local mat = hit.Material.Name
 			table.insert(impacts, { hit.Position, hit.Normal, if mat == "Water" then "water" elseif part:IsA("Terrain") then "dirt" else (if part.Material == Enum.Material.Glass then "glass" else "concrete"), w.size or 0.3 })
 			if not part:IsA("Terrain") and not W.strike(part, w.dmg, p.killer, hit.Position, w) then
-				Destruction.hit(part, w.dmg * (if w.pen > 200 then 2.2 else 1), dir * 14, hit.Position)
+				wreck(p.killer, Destruction.hit, part, w.dmg * (if w.pen > 200 then 2.2 else 1), dir * 14, hit.Position)
 			end
 		end
 	end
@@ -511,7 +521,7 @@ local function stepMissiles(dt)
 					Net.Event:FireClient(m.player, "Hit", dealt, nil, rec.dead or rec.down)
 				end
 			elseif not W.strike(hit.Instance, w.dmg, m.killer, hit.Position, w) then
-				Destruction.hit(hit.Instance, w.dmg, m.dir * 20, hit.Position)
+				wreck(m.killer, Destruction.hit, hit.Instance, w.dmg, m.dir * 20, hit.Position)
 			end
 			endMissile(m, hit.Position, hit.Normal, rec)
 			continue
@@ -628,7 +638,7 @@ function W.arm(player, kitId: string?)
 		s.w[i] = w
 		s.mag[i], s.reserve[i], s.cool[i], s.ready[i] = if w then w.mag else 0, if w then w.reserve else 0, 0, 0
 		if w then
-			s.held[i] = Gear.pack(id, mods, own.skins[id])
+			s.held[i] = Gear.pack(id, mods, own.skins[id], own.charm)
 			table.insert(packed, s.held[i])
 		end
 		player:SetAttribute("Mag" .. i, s.mag[i])
@@ -1006,7 +1016,7 @@ function W.melee(player, origin, dir)
 				Vehicles.damage(rec, w.dmg * 0.15, { pos = hit.Position, dir = dir, pen = w.pen, killer = killerOf(nil, player), weapon = w.name })
 			end
 		elseif not W.strike(hit.Instance, w.dmg, killerOf(nil, player), hit.Position, w) then
-			Destruction.hit(hit.Instance, w.dmg * 0.6, dir * 10, hit.Position)
+			wreck(killerOf(nil, player), Destruction.hit, hit.Instance, w.dmg * 0.6, dir * 10, hit.Position)
 		end
 		Net.Event:FireAllClients("Clang", hit.Position, rec ~= nil)
 	end

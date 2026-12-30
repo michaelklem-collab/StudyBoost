@@ -8,7 +8,7 @@ local task_ = require("@lune/task")
 local db = roblox.getReflectionDatabase()
 local Vector3, CFrame, Vector2, Color3 = roblox.Vector3, roblox.CFrame, roblox.Vector2, roblox.Color3
 local UDim2, UDim = roblox.UDim2, roblox.UDim
-local E = { errors = {}, warnings = {}, now = 0, counts = {}, sent = {}, terrain = 0, realStart = os.clock() }
+local E = { errors = {}, warnings = {}, now = 0, epoch = os.time(), counts = {}, sent = {}, terrain = 0, realStart = os.clock() }
 
 -- names newer than the bundled reflection database, checked by hand against the current docs
 local NEWER = { ProcessReceipt = "MarketplaceService", ImageContent = "ImageLabel", LocalTransparencyModifier = "BasePart" }
@@ -665,7 +665,7 @@ function methods:GetService(n)
 	return s
 end
 function methods:GetServerTimeNow()
-	return 1000 + E.now
+	return E.epoch + E.now
 end
 function methods:GetTagged(t)
 	local out = {}
@@ -703,6 +703,40 @@ function methods:GetDataStore(name)
 		end
 		return v
 	end }
+end
+-- ordered stores: whole numbers by key, read back from the top
+E.boards = {}
+function methods:GetOrderedDataStore(name)
+	local s = E.boards[name] or {}
+	E.boards[name] = s
+	return {
+		SetAsync = function(_, key, v)
+			task.wait(0.05)
+			assert(not E.storeFails, "data store is down")
+			assert(type(key) == "string" and v % 1 == 0 and v >= 0, "bad value for an ordered store")
+			s[key] = v
+		end,
+		GetSortedAsync = function(_, up, size)
+			task.wait(0.05)
+			assert(not E.storeFails, "data store is down")
+			local list = {}
+			for k, v in s do
+				table.insert(list, { key = k, value = v })
+			end
+			table.sort(list, function(a, b)
+				return if up then a.value < b.value else a.value > b.value
+			end)
+			while #list > size do
+				table.remove(list)
+			end
+			return { GetCurrentPage = function()
+				return list
+			end }
+		end,
+	}
+end
+function methods:GetNameFromUserIdAsync(id)
+	return "Player" .. id
 end
 E.prompts = {}
 function methods:PromptProductPurchase(player, id)

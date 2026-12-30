@@ -380,7 +380,7 @@ local WEIGHT = { jet = 1, heli = 1, tank = 1, ifv = 0.8, apc = 0.6, boat = 0.8, 
 local POINTS = { jet = 150, heli = 140, tank = 130, ifv = 100, apc = 80, boat = 110, car = 40, infantry = 30 }
 
 -- An elimination: points, the career figures, the streak, and something for everyone who helped.
--- info: {weapon, head, support (a called-in strike), vehicle, hurt = {[player] = when}, foot}
+-- info: {at (where a soldier fell), weapon, head, support (a called-in strike), vehicle, hurt = {[player] = when}, foot}
 local function credit(kp, points: number, why: string, info)
 	bump(kp, "Kills")
 	kp:SetAttribute("Run", (kp:GetAttribute("Run") or 0) + 1)
@@ -392,6 +392,12 @@ local function credit(kp, points: number, why: string, info)
 	if not info.support then -- strikes do not feed the next strike
 		local n = Streaks.count(kp)
 		bonus = math.min(n - 1, 5) * Progress.STREAK_BONUS
+	end
+	if info.at then
+		local effect = Profile.loadoutOf(kp).effect
+		if effect ~= "none" then
+			Net.Event:FireAllClients("Finish", effect, info.at, kp:GetAttribute("Side"))
+		end
 	end
 	if info.head then
 		bonus += 10
@@ -476,7 +482,8 @@ Infantry.onDied = function(player, hum)
 	local kp = kname and Players:FindFirstChild(kname)
 	Net.Event:FireAllClients("Kill", if kp then kp.DisplayName else hum:GetAttribute("KillerBot"), if kp then kp:GetAttribute("Side") else hum:GetAttribute("KillerSide"), player.DisplayName, player:GetAttribute("Side"), hum:GetAttribute("Weapon") or "Lost", "Infantry", hum:GetAttribute("Head"))
 	if kp and kp ~= player then
-		credit(kp, POINTS.infantry, "Soldier down", { weapon = hum:GetAttribute("Weapon"), head = hum:GetAttribute("Head"), support = hum:GetAttribute("Support"), blade = BLADES[hum:GetAttribute("Weapon")] })
+		local at = player.Character and player.Character.PrimaryPart
+		credit(kp, POINTS.infantry, "Soldier down", { at = at and at.Position, weapon = hum:GetAttribute("Weapon"), head = hum:GetAttribute("Head"), support = hum:GetAttribute("Support"), blade = BLADES[hum:GetAttribute("Weapon")] })
 	end
 	assists(Weapons.hurt[hum], kp, player:GetAttribute("Side"), Progress.ASSIST.foot)
 	M.loss(player:GetAttribute("Side"), WEIGHT.infantry, if kp then kp:GetAttribute("Side") else hum:GetAttribute("KillerSide"))
@@ -510,7 +517,7 @@ function M.footLost(bot, hum)
 	local kp = kname and Players:FindFirstChild(kname)
 	Net.Event:FireAllClients("Kill", if kp then kp.DisplayName else hum:GetAttribute("KillerBot"), if kp then kp:GetAttribute("Side") else hum:GetAttribute("KillerSide"), bot.Name, bot.team, hum:GetAttribute("Weapon") or "Lost", "Infantry", hum:GetAttribute("Head"))
 	if kp and kp:GetAttribute("Side") ~= bot.team then
-		credit(kp, POINTS.infantry, "Soldier down", { weapon = hum:GetAttribute("Weapon"), head = hum:GetAttribute("Head"), support = hum:GetAttribute("Support"), blade = BLADES[hum:GetAttribute("Weapon")] })
+		credit(kp, POINTS.infantry, "Soldier down", { at = bot.root.Position, weapon = hum:GetAttribute("Weapon"), head = hum:GetAttribute("Head"), support = hum:GetAttribute("Support"), blade = BLADES[hum:GetAttribute("Weapon")] })
 	end
 	assists(Weapons.hurt[hum], kp, bot.team, Progress.ASSIST.foot)
 	M.dropFlag(bot)
@@ -1075,6 +1082,7 @@ local function tickFlags()
 					M.award(f.by, 400, "Flag captured")
 					Profile.stat(f.by, "objectives")
 					Net.Event:FireAllClients("Radio", "flag_captured", OTHER[side])
+					Net.Event:FireAllClients("Captured", home.home, OTHER[side])
 					flagState(side, "home", f.home, nil)
 					publish()
 				end
@@ -1204,6 +1212,7 @@ local function tickZones(dt)
 			if taker and z.owner ~= taker then
 				setOwner(z, taker)
 				Net.Event:FireAllClients("Radio", "sector_taken", taker, z.name)
+				Net.Event:FireAllClients("Captured", z.cf.Position, taker)
 				for _, p in here do
 					if p:GetAttribute("Side") == taker then
 						M.award(p, 200, if M.mode.hill then "Hill taken" else "Sector " .. z.id .. " captured")

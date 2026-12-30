@@ -36,6 +36,8 @@ local Touch = require(C.Touch)
 local Armory = require(C.Armory)
 local Victory = require(C.Victory)
 local Fallen = require(C.Fallen)
+local Finish = require(C.Finish)
+local Career = require(C.Career)
 local Strikes = require(C.Strikes)
 local Builds = require(C.Builds)
 local Music = require(C.Music)
@@ -248,6 +250,19 @@ function on.Kill(killer, kteam, victim, ...)
 	end
 end
 on.Death, on.Leg, on.Summary = Fallen.death, Hud.leg, Menu.summary
+on.Finish, on.Feat, on.Boards = Finish.play, Career.reached, Career.boards
+function on.Back(pos, side, id)
+	Finish.spawn(pos, side)
+	if id == me.UserId then
+		Audio.ui("spawn", 0.5, 1)
+	else
+		Audio.at("spawn", pos, 0.4, 1.1, 120)
+	end
+end
+function on.Captured(pos, side)
+	Finish.capture(pos, side)
+	Audio.at("capture", pos, 0.9, if side == me:GetAttribute("Side") then 1 else 0.7, 700)
+end
 function on.Toast(s)
 	Hud.toast(s)
 	Menu.notice(s)
@@ -469,6 +484,8 @@ local function frame(dt: number)
 	Strikes.update()
 	Builds.update(dt)
 	Fx.update(dt)
+	Finish.update(dt)
+	Career.update(dt)
 	Scenery.update(dt, at)
 	Sky.update(dt)
 	Audio.update(dt)

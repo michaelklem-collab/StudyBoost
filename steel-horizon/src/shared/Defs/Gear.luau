@@ -182,6 +182,30 @@ emote("pushups", "Push-ups", nil, 1200, 8, true)
 emote("sit", "Take five", 11, 600, 20, true)
 G.EMOTE_SLOTS = 4
 
+-- what happens where an enemy goes down, for everybody to see
+item("effect", "none", "Nothing", 1, 0)
+item("effect", "confetti", "Confetti", 4, 500)
+item("effect", "cubes", "Block burst", 9, 900)
+item("effect", "bubbles", "Bubbles", nil, 900)
+item("effect", "stars", "Seeing stars", nil, 1200)
+item("effect", "coins", "Coin shower", nil, 1600)
+item("effect", "bolt", "Lightning", 17, 2000)
+item("effect", "rocket", "Fireworks", 28, 3400)
+item("effect", "ghost", "Ghost", nil, 2800)
+item("effect", "crown", "Crowned", nil, 18000, { feat = { "best", 3 } })
+-- a little something that hangs from the weapon
+item("charm", "none", "Nothing", 1, 0)
+item("charm", "cube", "Lucky cube", 2, 300)
+item("charm", "tag", "Dog tags", 7, 600)
+item("charm", "star", "Star", 12, 900)
+item("charm", "duck", "Rubber duck", nil, 1100)
+item("charm", "die", "Die", nil, 1100)
+item("charm", "bomb", "Little bomb", nil, 1400)
+item("charm", "heart", "Heart", 19, 1500)
+item("charm", "target", "Bullseye", nil, 9000, { feat = { "heads", 2 } })
+item("charm", "wreck", "Wrecking ball", nil, 9000, { feat = { "blocks", 2 } })
+item("charm", "cup", "Golden cup", nil, 24000, { feat = { "wins", 3 } })
+
 -- vehicle paint: base coat and the patches of the pattern, laid over the original scheme
 local function paint(id, name, level, price, base, ...)
 	item("paint", id, name, level, price, { base = base, patches = { ... } })
@@ -202,7 +226,7 @@ G.UPGRADES = {
 	{ id = "gun", name = "Loading gear", text = "7% faster fire per step", step = 0.07 },
 }
 G.STEPS = 3
-G.STYLE = { skin = true, outfit = true, hat = true, emote = true, paint = true } -- what the style pack covers
+G.STYLE = { skin = true, outfit = true, hat = true, emote = true, paint = true, effect = true, charm = true } -- what the style pack covers
 G.UPGRADE = {}
 for _, u in G.UPGRADES do
 	G.UPGRADE[u.id] = u
@@ -242,15 +266,15 @@ end
 
 -- loadout ------------------------------------------------------------------------------------------
 function G.fresh()
-	return { primary = "AK74", launcher = "RPG7", sidearm = "Makarov", explosive = "Frag", melee = "Knife", mods = {}, skins = {}, outfit = "field", hat = "helmet", emotes = { "wave", "salute" }, paints = {} }
+	return { primary = "AK74", launcher = "RPG7", sidearm = "Makarov", explosive = "Frag", melee = "Knife", mods = {}, skins = {}, outfit = "field", hat = "helmet", emotes = { "wave", "salute" }, paints = {}, effect = "none", charm = "none" }
 end
 
--- "AK74/dot.can.ext.fore/ember"
-function G.pack(id: string, mods, skinId: string?): string
+-- "AK74/dot.can.ext.fore/ember/duck"
+function G.pack(id: string, mods, skinId: string?, charm: string?): string
 	local m = mods or {}
-	return id .. "/" .. (m.sight or "") .. "." .. (m.muzzle or "") .. "." .. (m.mag or "") .. "." .. (m.grip or "") .. "/" .. (skinId or "")
+	return id .. "/" .. (m.sight or "") .. "." .. (m.muzzle or "") .. "." .. (m.mag or "") .. "." .. (m.grip or "") .. "/" .. (skinId or "") .. (if charm and charm ~= "none" then "/" .. charm else "")
 end
-function G.unpack(s: string): (string, any, string?)
+function G.unpack(s: string): (string, any, string?, string?)
 	local a = string.split(s, "/")
 	local mods = {}
 	local m = string.split(a[2] or "", ".")
@@ -259,7 +283,7 @@ function G.unpack(s: string): (string, any, string?)
 			mods[g] = m[i]
 		end
 	end
-	return a[1], mods, if a[3] and a[3] ~= "" then a[3] else nil
+	return a[1], mods, if a[3] and a[3] ~= "" then a[3] else nil, a[4]
 end
 
 -- Whatever was stored, or sent by a client, becomes a loadout that makes sense. has(key) says
@@ -298,6 +322,11 @@ function G.clean(raw, has: ((string) -> boolean)?)
 	end
 	if type(raw.outfit) == "string" and own("outfit:" .. raw.outfit) then
 		out.outfit = raw.outfit
+	end
+	for _, k in { "effect", "charm" } do
+		if type(raw[k]) == "string" and own(k .. ":" .. raw[k]) then
+			out[k] = raw[k]
+		end
 	end
 	if type(raw.hat) == "string" and own("hat:" .. raw.hat) then
 		out.hat = raw.hat

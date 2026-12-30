@@ -115,10 +115,10 @@ run(1.5)
 
 if part == "menus" then
 	-- main menu ---------------------------------------------------------------------------
-	check("the main menu is the first thing", find("Lobby", "PLAY") ~= nil and find("Lobby", "ARMORY") ~= nil and find("Lobby", "STORE") ~= nil and find("Lobby", "SETTINGS") ~= nil)
+	check("the main menu is the first thing", find("Lobby", "PLAY") ~= nil and find("Lobby", "ARMORY") ~= nil and find("Lobby", "SHOP") ~= nil and find("Lobby", "SETTINGS") ~= nil)
 	check("with level and credits", shows("Lobby", "LEVEL 1") and shows("Lobby", "CREDITS"))
 	snap("ui-main")
-	press("Lobby", "STORE")
+	press("Lobby", "SHOP")
 	check("the store opens", Menu.modal ~= nil and shows("Menu", "PASSES"))
 	Menu.modal()
 	press("Lobby", "HOW TO PLAY")
@@ -216,7 +216,7 @@ if part == "menus" then
 	run(1)
 	check("tank painted", Wallet.loadout.paints["T-55A"] == "tiger", Wallet.loadout.paints["T-55A"])
 	snap("ui-vehicle")
-	press("Armory", "TabRECORD")
+	press("Armory", "TabSTATISTICS")
 	check("the record", shows("Armory", "Eliminations per loss") and shows("Armory", "RECRUIT"))
 	snap("ui-record")
 	press("Armory", "Back")

@@ -20,6 +20,7 @@ function W.set(p)
 	end
 	W.xp, W.loadout, W.up, W.stats, W.arms, W.prefs = p.xp or 0, p.loadout, p.up or {}, p.stats or {}, p.arms or {}, p.prefs
 	W.style = p.style
+	W.career = p.career or { feats = {}, login = { 0, 0 } }
 	gear = {}
 	for _, key in p.gear or {} do
 		gear[key] = true
@@ -27,11 +28,12 @@ function W.set(p)
 	W.version += 1
 end
 W.xp, W.up, W.stats, W.arms = 0, {}, {}, {}
+W.career = { feats = {}, login = { 0, 0 } } :: any
 W.loadout = nil :: any
 -- an item of the armoury: reached by level, bought, or part of the style pack
 function W.has(key: string): boolean
 	local it = Gear.ITEMS[key]
-	return it ~= nil and (W.free or it.price == 0 or gear[key] == true or (it.level ~= nil and it.level <= (Progress.at(W.xp))) or (W.style == true and Gear.STYLE[it.kind] == true))
+	return it ~= nil and (W.free or it.price == 0 or gear[key] == true or (it.level ~= nil and it.level <= (Progress.at(W.xp))) or (W.style == true and Gear.STYLE[it.kind] == true) or (it.feat ~= nil and ((W.career.feats or {})[it.feat[1]] or 0) >= it.feat[2]))
 end
 -- steps of an upgrade of one vehicle: "armour", "engine", "gun"
 function W.steps(id: string): { [string]: number }

@@ -25,6 +25,9 @@ local Controls = require(script.Parent.Controls)
 local Settings = require(script.Parent.Settings)
 local Wallet = require(script.Parent.Wallet)
 local Audio = require(script.Parent.Audio)
+local Handling = require(script.Parent.Handling)
+local Finish = require(script.Parent.Finish)
+local Career = require(Shared.Defs.Career)
 local A = { drag = 0 } :: any
 local me = Players.LocalPlayer
 local make, text, button = Ui.make, Ui.text, Ui.button
@@ -54,11 +57,11 @@ local purse = text({ Text = "", FontFace = Ui.BOLD, TextSize = if compact then 1
 button({ Name = "Back", Text = "BACK", FontFace = Ui.HEAD, TextSize = if compact then 22 else 30, TextColor3 = INK, BackgroundColor3 = AMBER, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -P, 0, if compact then 8 else 18), Size = UDim2.fromOffset(if compact then 84 else 130, if compact then 36 else 50), Parent = stage }, function()
 	A.close()
 end)
-local TABS = { { "weapons", "WEAPONS" }, { "soldier", "SOLDIER" }, { "emotes", "EMOTES" }, { "vehicles", "VEHICLES" }, { "record", "RECORD" } }
+local TABS = { { "weapons", "WEAPONS" }, { "soldier", "SOLDIER" }, { "emotes", "EMOTES" }, { "extras", "EXTRAS" }, { "vehicles", "VEHICLES" }, { "inventory", "INVENTORY" }, { "record", "STATISTICS" } }
 local tabBar = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(P, if compact then 48 else 88), Size = UDim2.fromOffset(800, if compact then 28 else 38), Parent = stage }, { Ui.list("Horizontal", 8) })
 local tabs = {}
 for i, t in TABS do
-	tabs[t[1]] = button({ Name = "Tab" .. t[2], Text = t[2], TextSize = if compact then 15 else 18, LayoutOrder = i, Size = UDim2.fromOffset(if compact then 100 else 140, if compact then 28 else 38), Parent = tabBar }, function()
+	tabs[t[1]] = button({ Name = "Tab" .. t[2], Text = t[2], TextSize = if compact then 14 else 17, LayoutOrder = i, Size = UDim2.fromOffset(if compact then 92 else 130, if compact then 28 else 38), Parent = tabBar }, function()
 		tab, try, ask = t[1], nil, nil
 		A.build()
 	end)
@@ -93,11 +96,14 @@ local function head(parent, s: string, note: string?)
 	end
 end
 -- one line: name on the left, state on the right
-local function entry(parent, name: string, label: string, state: string, color: Color3, on: boolean, fn, note: string?)
+local function entry(parent, name: string, label: string, state: string, color: Color3, on: boolean, fn, note: string?, rarity: any?)
 	order += 1
 	local tall = note ~= nil
 	local b = button({ Name = name, Text = "", BackgroundColor3 = if on then AMBER else PANEL, BackgroundTransparency = if on then 0 else 0.25, LayoutOrder = order, Size = UDim2.new(1, -10, 0, if tall then (if compact then 40 else 50) else if compact then 30 else 40), Parent = parent }, fn)
-	text({ Text = label, FontFace = Ui.BOLD, TextSize = if compact then 15 else 19, TextColor3 = if on then INK else BONE, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(12, if tall then (if compact then 3 else 5) else 0), Size = UDim2.new(1, -130, 0, if tall then (if compact then 18 else 23) else if compact then 30 else 40), Parent = b })
+	if rarity then -- one look at the colour says how rare it is
+		make("Frame", { BackgroundColor3 = rarity.color, Position = UDim2.new(0, 4, 0, 7), Size = UDim2.new(0, 4, 1, -14), Parent = b }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	end
+	text({ Text = label, FontFace = Ui.BOLD, TextSize = if compact then 15 else 19, TextColor3 = if on then INK else BONE, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(if rarity then 16 else 12, if tall then (if compact then 3 else 5) else 0), Size = UDim2.new(1, -130, 0, if tall then (if compact then 18 else 23) else if compact then 30 else 40), Parent = b })
 	if note then
 		text({ Text = note, TextSize = if compact then 12 else 14, TextColor3 = if on then INK else DIM, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(12, if compact then 20 else 27), Size = UDim2.new(1, -110, 0, 18), Parent = b })
 	end
@@ -162,7 +168,7 @@ local function worn(): string
 	elseif it and it.kind == "mod" then
 		mods[it.group] = it.mod
 	end
-	return Gear.pack(weapon, mods, skin)
+	return Gear.pack(weapon, mods, skin, if tab == "extras" and it and it.kind == "charm" then it.id elseif Gear.WEAPONS[weapon].slot == "explosive" or Gear.WEAPONS[weapon].slot == "melee" then nil else mine.charm)
 end
 
 local function bars(d, base)
@@ -211,18 +217,21 @@ function BUILD.weapons()
 							mine[c.slot] = e[1]
 						end)
 					end
-				end)
+				end, nil, Gear.rarity(Gear.ITEMS[key]))
 			end
 		end
 	end
 	local _, mods = Gear.unpack(worn())
+	local rare = Gear.rarity(Gear.WEAPONS[weapon])
 	head(panel, string.upper(WDefs[weapon].name))
+	order += 1
+	text({ Text = rare.name .. "   " .. Handling.style(WDefs[weapon]), FontFace = Ui.BOLD, TextSize = if compact then 13 else 16, TextColor3 = rare.color, LayoutOrder = order, Size = UDim2.new(1, -10, 0, 20), Parent = panel })
 	bars(Gear.tune(weapon, mods), WDefs[weapon])
 	local key = "weapon:" .. weapon
 	local on = mine[slot] == weapon
 	local s = status(key, on)
 	order += 1
-	local kills = Wallet.arms[weapon] or 0
+	local kills = Wallet.arms[WDefs[weapon].name] or 0
 	button({ Name = "Equip", Text = if on then "EQUIPPED" elseif s == "OWNED" then "EQUIP" elseif ask == key then s else "UNLOCK  " .. s, FontFace = Ui.HEAD, TextSize = if compact then 22 else 29, TextColor3 = if on then DIM else INK, BackgroundColor3 = if on then LINE elseif s == "OWNED" then GREEN else AMBER, LayoutOrder = order, Size = UDim2.new(1, -10, 0, if compact then 38 else 52), Parent = panel }, function()
 		if not on then
 			use(key, function()
@@ -230,9 +239,14 @@ function BUILD.weapons()
 			end)
 		end
 	end)
-	if kills > 0 then
+	do -- how well he knows this weapon
+		local l, from, goal = Career.mastery(kills)
 		order += 1
-		text({ Text = Wallet.comma(kills) .. " eliminations with it", TextSize = if compact then 13 else 16, TextColor3 = DIM, LayoutOrder = order, Size = UDim2.new(1, -10, 0, 22), Parent = panel })
+		local f = make("Frame", { BackgroundTransparency = 1, LayoutOrder = order, Size = UDim2.new(1, -10, 0, if compact then 36 else 46), Parent = panel })
+		text({ Text = "MASTERY " .. l, FontFace = Ui.HEAD, TextSize = if compact then 16 else 21, TextColor3 = AMBER, Size = UDim2.new(0.5, 0, 0, if compact then 20 else 26), Parent = f })
+		text({ Text = if l >= #Career.MASTERY then Wallet.comma(kills) .. " eliminations" else kills .. " / " .. goal .. "   +" .. Career.masteryPay(l + 1), TextSize = if compact then 13 else 16, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, 0, 0, if compact then 20 else 26), Parent = f })
+		local bar = make("Frame", { BackgroundColor3 = LINE, Position = UDim2.new(0, 0, 1, if compact then -12 else -15), Size = UDim2.new(1, 0, 0, if compact then 7 else 9), Parent = f })
+		make("Frame", { BackgroundColor3 = AMBER, Size = UDim2.fromScale(if l >= #Career.MASTERY then 1 else math.clamp((kills - from) / (goal - from), 0, 1), 1), Parent = bar })
 	end
 	for _, g in Gear.GROUPS do
 		if Gear.takes(weapon, g.id) then
@@ -356,6 +370,120 @@ function BUILD.emotes()
 				A.show, try = id, nil
 			end
 		end)
+	end
+end
+-- kill effects and weapon charms
+local FEAT = { "I", "II", "III", "IV", "V" }
+local function gift(it): string?
+	return if it.feat then Career.FEAT[it.feat[1]].name .. " " .. FEAT[it.feat[2]] .. " brings it for nothing" else nil
+end
+function BUILD.extras()
+	head(list, "KILL EFFECTS", "What everybody sees where you eliminate somebody. Looks only.")
+	kindList(list, "effect", function(id)
+		return mine.effect == id
+	end, function(id)
+		mine.effect = id
+	end, gift)
+	head(panel, "CHARMS", "It hangs from your weapons and swings as you move.")
+	kindList(panel, "charm", function(id)
+		return mine.charm == id
+	end, function(id)
+		mine.charm = id
+	end, gift)
+end
+
+-- everything that is yours, by kind; a click puts it on
+local KIND = {
+	{ "weapon", "Weapons" }, { "mod", "Attachments" }, { "skin", "Weapon skins" }, { "outfit", "Uniforms" }, { "hat", "Headgear" },
+	{ "emote", "Emotes" }, { "effect", "Kill effects" }, { "charm", "Charms" }, { "paint", "Vehicle paint" },
+}
+local bag = "weapon"
+function BUILD.inventory()
+	head(list, "INVENTORY", "Everything you own. Pick a shelf.")
+	local shelves = {}
+	for _, it in Gear.ITEMS do
+		local s = shelves[it.kind] or { have = {}, all = 0 }
+		shelves[it.kind] = s
+		s.all += 1
+		if Wallet.has(it.key) then
+			table.insert(s.have, it)
+		end
+	end
+	for _, k in KIND do
+		local s = shelves[k[1]]
+		entry(list, "Shelf" .. k[1], k[2], #s.have .. " / " .. s.all, GREEN, bag == k[1], function()
+			bag, try, ask = k[1], nil, nil
+			A.build()
+		end)
+	end
+	local owned, every = 0, 0
+	for _, id in Defs.ORDER do
+		every += 1
+		owned += if Wallet.owns(id) then 1 else 0
+	end
+	entry(list, "ShelfVehicles", "Vehicles", owned .. " / " .. every, GREEN, false, function()
+		tab, try, ask = "vehicles", nil, nil
+		A.build()
+	end)
+	local w = mine.primary
+	local have = shelves[bag].have
+	table.sort(have, function(a, b)
+		return if a.price ~= b.price then a.price > b.price else a.id < b.id
+	end)
+	for _, k in KIND do
+		if k[1] == bag then
+			head(panel, string.upper(k[2]), if bag == "skin" or bag == "mod" then "For your " .. WDefs[w].name elseif bag == "paint" then "For your " .. Defs[vehicle].name else nil)
+		end
+	end
+	for _, it in have do
+		local id, on, set = it.id, false, nil
+		if bag == "weapon" then
+			on = mine[it.slot] == id
+			set = function()
+				mine[it.slot] = id
+				weapon, category = id, it.category
+			end
+		elseif bag == "mod" then
+			if not Gear.takes(w, it.group) then
+				continue
+			end
+			on = (mine.mods[w] or {})[it.group] == it.mod
+			set = function()
+				local m = mine.mods[w] or {}
+				m[it.group] = if on then nil else it.mod
+				mine.mods[w] = if next(m) then m else nil
+			end
+		elseif bag == "skin" then
+			on = mine.skins[w] == id
+			set = function()
+				mine.skins[w] = if on then nil else id
+			end
+		elseif bag == "paint" then
+			on = mine.paints[vehicle] == id
+			set = function()
+				mine.paints[vehicle] = if on then nil else id
+			end
+		elseif bag == "emote" then
+			on = table.find(mine.emotes, id) ~= nil
+			set = function()
+				if on and #mine.emotes > 1 then
+					table.remove(mine.emotes, table.find(mine.emotes, id))
+				elseif not on then
+					if #mine.emotes >= Gear.EMOTE_SLOTS then
+						table.remove(mine.emotes)
+					end
+					table.insert(mine.emotes, id)
+				end
+			end
+		else
+			on = mine[bag] == id
+			set = function()
+				mine[bag] = id
+			end
+		end
+		entry(panel, it.key, it.name, if on then "ON" else "USE", if on then GREEN else AMBER, on, function()
+			use(it.key, set)
+		end, nil, Gear.rarity(it))
 	end
 end
 function BUILD.vehicles()
@@ -512,7 +640,7 @@ local function put()
 	local side = me:GetAttribute("Side") or "Volk"
 	local it = try and Gear.ITEMS[try]
 	local key, make_
-	if tab == "weapons" then
+	if tab == "weapons" or tab == "extras" then
 		local id = worn()
 		key = "w" .. id
 		make_ = function()
@@ -544,7 +672,7 @@ local function put()
 			return { dummy = dummy, destroy = dummy.destroy }
 		end
 	else
-		local look = { outfit = if it and it.kind == "outfit" then it.id else mine.outfit, hat = if it and it.kind == "hat" then it.id else mine.hat, held = Gear.pack(mine.primary, mine.mods[mine.primary], mine.skins[mine.primary]) }
+		local look = { outfit = if it and it.kind == "outfit" then it.id else mine.outfit, hat = if it and it.kind == "hat" then it.id else mine.hat, held = Gear.pack(mine.primary, mine.mods[mine.primary], mine.skins[mine.primary], mine.charm) }
 		key = "s" .. look.outfit .. look.hat .. look.held .. side
 		make_ = function()
 			local f = Victory.figure(side, look, AT * CFrame.new(0, 3, 0))
@@ -621,10 +749,18 @@ function A.render(dt: number)
 		A.build()
 	end
 	put()
+	local it = try and Gear.ITEMS[try]
 	A.drag *= 0.92
 	t += dt * 0.4 + A.drag * 6
 	local shift = (RW - LW) / 2 / Ui.REF.X -- the free space between the columns is a little left of the middle
-	if tab == "weapons" then
+	if tab == "extras" then -- the chosen effect, again and again
+		local id = if it and it.kind == "effect" then it.id else mine.effect
+		if id ~= "none" and os.clock() - (A.played or 0) > (if A.playing == id then 3.4 else 0) then
+			A.played, A.playing = os.clock(), id
+			Finish.play(id, (AT * CFrame.new(0, 29, -9)).Position, me:GetAttribute("Side") or "Volk")
+		end
+	end
+	if tab == "weapons" or tab == "extras" then
 		local at = AT * CFrame.new(0, 30, 0)
 		local size = 4
 		if stand and stand.parts then
@@ -649,7 +785,6 @@ function A.render(dt: number)
 	else
 		local f = stand and stand.figure
 		if f and f.Parent then
-			local it = try and Gear.ITEMS[try]
 			if tab == "emotes" then
 				Emotes.play(f, if it and it.kind == "emote" then it.id else A.show or mine.emotes[1])
 			else

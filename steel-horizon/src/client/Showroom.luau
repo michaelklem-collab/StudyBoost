@@ -76,7 +76,7 @@ local function hang(d, at: CFrame)
 		local l = Wallet.loadout or Gear.fresh()
 		arms = {}
 		for i, slot in { "primary", "launcher", "sidearm" } do
-			arms[i] = Gear.pack(l[slot], l.mods[l[slot]], l.skins[l[slot]])
+			arms[i] = Gear.pack(l[slot], l.mods[l[slot]], l.skins[l[slot]], l.charm)
 		end
 		boom, frags = l.explosive, Gear.COUNT[l.explosive]
 		put(Gear.pack(l.melee, nil, l.skins[l.melee]), 0.2, -2.05)

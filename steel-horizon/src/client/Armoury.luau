@@ -590,6 +590,61 @@ R.Smoke = function(M, _, V)
 	M:mat("steel"):cyl(V(0, 0.045, 0), V(0, 0.07, 0), 0.011, 0.009, 10):box(V(0.013, 0.03, 0), V(0.004, 0.07, 0.012))
 end
 
+-- charms: a short chain on the left side, and what hangs from it (h: the lower end of the chain)
+local CHARM = {}
+function CHARM.cube(M, V, h)
+	M:mat("gunAccent"):box(h + V(0, -0.02, 0), V(0.034, 0.034, 0.034))
+	M:mat("white"):box(h + V(-0.0175, -0.02, 0), V(0.002, 0.016, 0.016)):box(h + V(0, -0.02, 0.0175), V(0.016, 0.016, 0.002))
+end
+function CHARM.tag(M, V, h)
+	M:mat("steel"):box(h + V(0, -0.026, 0), V(0.004, 0.05, 0.028)):box(h + V(-0.007, -0.03, 0.008), V(0.004, 0.05, 0.028))
+end
+function CHARM.star(M, V, h)
+	local p = {}
+	for i = 0, 9 do
+		local a, r = i / 10 * math.pi * 2, if i % 2 == 0 then 0.034 else 0.015
+		table.insert(p, { h.Z + math.sin(a) * r, h.Y - 0.032 + math.cos(a) * r })
+	end
+	M:mat("yellow"):prism(p, "x", h.X - 0.006, h.X + 0.006)
+end
+function CHARM.duck(M, V, h)
+	M:mat("yellow"):ball(h + V(0, -0.044, 0.004), 0.021, 0.019, 0.029, 12):ball(h + V(0, -0.017, -0.014), 0.0165, 0.0165, 0.0165, 12)
+	M:mat("gunRed"):box(h + V(0, -0.019, -0.034), V(0.017, 0.006, 0.014))
+	M:mat("gunBlack"):ball(h + V(-0.014, -0.012, -0.021), 0.0036, 0.0036, 0.0036, 6):ball(h + V(0.014, -0.012, -0.021), 0.0036, 0.0036, 0.0036, 6)
+end
+function CHARM.die(M, V, h)
+	M:mat("white"):box(h + V(0, -0.021, 0), V(0.036, 0.036, 0.036))
+	M:mat("gunRed")
+	for _, q in { { -0.01, -0.01 }, { 0.01, -0.01 }, { 0, 0 }, { -0.01, 0.01 }, { 0.01, 0.01 } } do
+		M:box(h + V(-0.0185, -0.021 + q[1], q[2]), V(0.002, 0.0065, 0.0065))
+	end
+	M:box(h + V(0, -0.021, 0.0185), V(0.009, 0.009, 0.002))
+end
+function CHARM.bomb(M, V, h)
+	M:mat("gunBlack"):ball(h + V(0, -0.032, 0), 0.023, 0.023, 0.023, 14):cyl(h + V(0, -0.012, 0), h + V(0, -0.002, 0), 0.008, 0.008, 10)
+	M:mat("lampRed"):ball(h + V(0, 0.003, 0.004), 0.005, 0.005, 0.005, 8)
+end
+function CHARM.heart(M, V, h)
+	M:mat("lampRed"):ball(h + V(0, -0.016, -0.011), 0.009, 0.0145, 0.0145, 12):ball(h + V(0, -0.016, 0.011), 0.009, 0.0145, 0.0145, 12)
+	M:prism({ { h.Z - 0.0245, h.Y - 0.021 }, { h.Z + 0.0245, h.Y - 0.021 }, { h.Z, h.Y - 0.052 } }, "x", h.X - 0.008, h.X + 0.008)
+end
+function CHARM.target(M, V, h)
+	for i, m in { "gunRed", "white", "gunRed" } do
+		local r = 0.034 - (i - 1) * 0.012
+		M:mat(m):cyl(h + V(-0.004 - i * 0.0012, -0.034, 0), h + V(0.004 + i * 0.0012, -0.034, 0), r, r, 16)
+	end
+end
+function CHARM.wreck(M, V, h)
+	M:mat("steel"):ball(h + V(0, -0.045, 0), 0.024, 0.024, 0.024, 14)
+	M:mat("gunBlack"):cyl(h + V(0, 0, 0), h + V(0, -0.024, 0), 0.0035, 0.0035, 8):cyl(h + V(0, -0.028, 0), h + V(0, -0.022, 0), 0.011, 0.009, 10)
+end
+function CHARM.cup(M, V, h)
+	M:mat("yellow"):lathe(h + V(0, -0.056, 0), V(0, 1, 0), { { 0, 0.019 }, { 0.006, 0.019 }, { 0.01, 0.006 }, { 0.022, 0.006 }, { 0.03, 0.02 }, { 0.052, 0.024 }, { 0.052, 0.019 }, { 0.034, 0.012 } }, 14)
+	for _, s in { -1, 1 } do
+		M:bar(h + V(0, -0.01, s * 0.022), h + V(0, -0.016, s * 0.035), 0.005, 0.005):bar(h + V(0, -0.016, s * 0.035), h + V(0, -0.028, s * 0.018), 0.005, 0.005)
+	end
+end
+
 -- What somebody holds, as the server names it ("AK74/dot.can../ember"): how to build it, where
 -- its sights and muzzle are, and the colours of its skin.
 local known = {}
@@ -598,7 +653,7 @@ function A.of(packed: string)
 	if k then
 		return k
 	end
-	local id, mods, skin = Gear.unpack(packed)
+	local id, mods, skin, charm = Gear.unpack(packed)
 	if not R[id] then
 		return nil
 	end
@@ -638,6 +693,23 @@ function A.of(packed: string)
 			k.barrel -= if mods.muzzle == "can" then 0.16 else 0
 		end
 		k.recipe = spec.make(o)
+	end
+	local hung = charm and CHARM[charm]
+	if hung then
+		local rec = spec and spec.o.rec
+		local x, y, z = 0.05, -0.02, 0.06
+		if rec then
+			x, y, z = rec[1] / 2 + 0.008, -rec[2] * 0.12, rec[4] - 0.045
+		end
+		local bare = k.recipe
+		k.hang = Vector3.new(-x, y, z) * 3 -- where it swings
+		k.recipe = function(M, P, V)
+			bare(M, P, V)
+			moving(M, "charm")
+			M:mat("steel"):ball(V(-x + 0.003, y, z), 0.006, 0.006, 0.006, 8):cyl(V(-x, y, z), V(-x - 0.004, y - 0.03, z), 0.0022, 0.0022, 6)
+			hung(M, V, V(-x - 0.006, y - 0.03, z))
+			moving(M, "hull")
+		end
 	end
 	known[packed] = k
 	return k

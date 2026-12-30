@@ -18,6 +18,8 @@ local Gear = require(Shared.Defs.Gear)
 local Kits = require(Shared.Defs.Kits)
 local Progress = require(Shared.Defs.Progress)
 local Store = require(script.Parent.Store)
+local Career = require(script.Parent.Career)
+local CareerRules = require(Shared.Defs.Career)
 local P = {}
 
 local LOCK_TTL = 150 -- seconds a silent server keeps its claim
@@ -42,10 +44,10 @@ local function key(player): string
 	return "p_" .. player.UserId
 end
 local function fresh()
-	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, perks = {}, receipts = {}, xp = 0, gear = {}, loadout = Gear.fresh(), up = {}, stats = {}, arms = {}, prefs = {} }
+	return { v = 1, credits = Shop.START, owned = {}, tokens = {}, perks = {}, receipts = {}, xp = 0, gear = {}, loadout = Gear.fresh(), up = {}, stats = {}, arms = {}, prefs = {}, career = Career.clean(nil), wk = { 0, 0 } }
 end
 -- career figures that are kept
-local STATS = { "kills", "deaths", "assists", "headshots", "melee", "vehicles", "objectives", "battles", "wins", "streaks", "best", "built", "minutes" }
+local STATS = { "kills", "deaths", "assists", "headshots", "melee", "vehicles", "objectives", "battles", "wins", "streaks", "best", "built", "minutes", "blocks", "missions", "mastery", "days" }
 local ISSTAT = {}
 for _, k in STATS do
 	ISSTAT[k] = true
@@ -101,6 +103,10 @@ local function clean(raw): any
 		end
 	end
 	d.prefs = P.cleanPrefs(raw.prefs)
+	d.career = Career.clean(raw.career)
+	if type(raw.wk) == "table" then -- eliminations of one week: {week, how many}
+		d.wk = { int(raw.wk[1]), int(raw.wk[2]) }
+	end
 	return d
 end
 
@@ -139,7 +145,7 @@ function P.push(player)
 	for id in s.data.gear do
 		table.insert(gear, id)
 	end
-	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip") or P.free(player), arsenal = perk(s, "arsenal"), style = perk(s, "style"), free = P.free(player), xp = s.data.xp, gear = gear, loadout = P.loadoutOf(player), up = s.data.up, stats = s.data.stats, arms = s.data.arms, prefs = s.data.prefs })
+	Net.Event:FireClient(player, "Profile", { credits = s.data.credits, owned = owned, tokens = s.data.tokens, ready = s.ready, temp = s.temp, vip = perk(s, "vip") or P.free(player), arsenal = perk(s, "arsenal"), style = perk(s, "style"), free = P.free(player), xp = s.data.xp, gear = gear, loadout = P.loadoutOf(player), up = s.data.up, stats = s.data.stats, arms = s.data.arms, prefs = s.data.prefs, career = s.data.career })
 	local level = Progress.at(s.data.xp)
 	if player:GetAttribute("Level") ~= level then
 		player:SetAttribute("Level", level)
@@ -179,7 +185,7 @@ function P.has(player, k: string): boolean
 	if not s then
 		return false
 	end
-	if s.data.gear[k] or (it.level and Progress.at(s.data.xp) >= it.level) or (Gear.STYLE[it.kind] and perk(s, "style")) then
+	if s.data.gear[k] or (it.level and Progress.at(s.data.xp) >= it.level) or (Gear.STYLE[it.kind] and perk(s, "style")) or Career.has(s, it.feat) then
 		return true
 	end
 	if it.kind == "weapon" then
@@ -294,6 +300,7 @@ local function load(player)
 		end
 		return
 	end
+	Career.catchUp(player, s)
 	P.push(player)
 	for _, pass in Shop.PASSES do
 		if pass.pass > 0 then
@@ -393,6 +400,38 @@ function P.xp(player, amount: number)
 	pushSoon(player, s)
 end
 
+-- fixed sums, for missions and the like: no bonus on top
+Career.pay = function(player, credits: number, xp: number)
+	local s = live[player]
+	if s then
+		s.data.credits = math.min(s.data.credits + credits, 1e9)
+		if s.battle then
+			s.battle.credits += credits
+		end
+		s.dirty = true
+		P.xp(player, xp)
+		pushSoon(player, s)
+	end
+end
+function P.claim(player)
+	local s = live[player]
+	if s and s.ready and Career.claim(player, s) then
+		pushSoon(player, s)
+	end
+end
+-- the figures for the leaderboards
+local function figures(s)
+	if not s.ready or s.temp then
+		return nil
+	end
+	local _, week = CareerRules.now(os.time())
+	return { kills = s.data.stats.kills or 0, wins = s.data.stats.wins or 0, xp = s.data.xp, week = if s.data.wk[1] == week then s.data.wk[2] else 0 }
+end
+function P.figures(player)
+	return live[player] and figures(live[player])
+end
+P.onLeave = nil :: any
+
 -- career figures; "best" keeps the highest, everything else adds up
 function P.stat(player, id: string, n: number?)
 	local s = live[player]
@@ -400,12 +439,18 @@ function P.stat(player, id: string, n: number?)
 		local was = s.data.stats[id] or 0
 		s.data.stats[id] = if id == "best" then math.max(was, n or 0) else was + (n or 1)
 		s.dirty = true
+		if id == "kills" then
+			local _, week = CareerRules.now(os.time())
+			s.data.wk = { week, (if s.data.wk[1] == week then s.data.wk[2] else 0) + 1 }
+		end
+		Career.count(player, s, id, n or 1)
 	end
 end
 function P.weaponKill(player, name: string)
 	local s = live[player]
 	if s and #name < 40 then
 		s.data.arms[name] = (s.data.arms[name] or 0) + 1
+		Career.kill(player, s, name)
 	end
 end
 
@@ -661,6 +706,10 @@ function P.start()
 	Players.PlayerRemoving:Connect(function(player)
 		local s = live[player]
 		live[player] = nil
+		local v = s and figures(s)
+		if v and P.onLeave then
+			task.spawn(P.onLeave, player, v)
+		end
 		if s then
 			for i = 1, 4 do
 				if save(player, s, true) or s.lost or not s.ready then

@@ -154,6 +154,9 @@ function Q.add(corner: string)
 		think = math.random() * 0.4, acc = 0, born = os.clock(), side = if math.random() < 0.5 then -1 else 1, skill = 0.7 + math.random() * 0.5, stuck = 0, fails = 0, feel = 0,
 	}
 	list[m] = bot
+	if world and world.voxel then
+		Net.Event:FireAllClients("Back", root.Position, side, 0)
+	end
 	hum.Died:Once(function()
 		if list[m] ~= bot then
 			return

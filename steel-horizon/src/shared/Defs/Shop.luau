@@ -32,7 +32,7 @@ Shop.PACKS = {
 Shop.PASSES = {
 	{ id = "vip", name = "VIP", text = "Double credits from every battle, for ever", product = 0, pass = 0, robux = 249 },
 	{ id = "arsenal", name = "Full arsenal", text = "Unlocks every vehicle, now and in every later update", product = 0, pass = 0, robux = 1299 },
-	{ id = "style", name = "Style pack", text = "Every skin, paint, uniform, hat and emote, now and later. Looks only", product = 0, pass = 0, robux = 349 },
+	{ id = "style", name = "Style pack", text = "Every skin, paint, uniform, hat, emote, charm and effect. Looks only", product = 0, pass = 0, robux = 349 },
 } :: { { id: string, name: string, text: string, product: number, pass: number, robux: number } }
 
 -- Everything that is for sale. key: how the game calls it; name: what the product has to be

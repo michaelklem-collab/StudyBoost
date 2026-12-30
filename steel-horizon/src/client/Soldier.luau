@@ -36,6 +36,7 @@ local yaw, pitch = 0, 0
 local slot = 1
 local cool, kick, sway, ads = 0, 0, Vector3.zero, 0
 local reloadT, loadFrom, dry = 0, 0, false -- seconds left, rounds at the start, was it empty
+local charm, charmV = Vector3.zero, Vector3.zero
 local tapAt = 0 -- when the trigger was last pulled
 local climb, spray, queue = 0, 0, 0 -- recoil still to settle, shots in a row, rounds left of a burst
 local held, heldParts = nil, {}
@@ -1008,8 +1009,16 @@ function I.render(dt: number)
 		off = CFrame.new(0.85 - sweep * 1.15, -0.62 + sweep * 0.2, -1.75 - sweep * 0.5) * CFrame.Angles(-0.7 - sweep * 0.75, 0.9 * sweep, 0.2 + sweep * 0.9)
 	end
 	heldAt = off
+	-- the charm lags behind: a little pendulum, pushed by turning, running and firing
+	local push = Vector3.new(-sway.Y * 5 + kick * 0.5 + Motion.speed * 0.006, 0, sway.X * 6 + bob.X * 3)
+	charmV += ((push - charm) * 90 - charmV * 5) * math.min(dt, 1 / 30)
+	charm += charmV * math.min(dt, 1 / 30)
+	local swing = CFrame.Angles(math.clamp(charm.X, -0.9, 0.9), 0, math.clamp(charm.Z, -0.5, 0.7))
 	for _, p in heldParts do
 		local own = nodes and stab > 0.42 and not tossing and nodes[p.node]
+		if p.node == "charm" and model.hang then
+			own = CFrame.new(model.hang) * swing * CFrame.new(-model.hang)
+		end
 		p.part.CFrame = cam * off * (if own then own * p.offset else p.offset)
 		p.part.LocalTransparencyModifier = if (state.scoped and stab > 0.42) or (p.node == "round" and state.mag <= 0 and (reloadT <= 0 or not there)) then 1 else 0
 	end

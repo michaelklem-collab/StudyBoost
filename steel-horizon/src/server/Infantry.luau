@@ -121,6 +121,9 @@ function I.spawn(player: Player, cf: CFrame, opts)
 	Weapons.arm(player, opts.kit)
 	Weapons.holding(player, 1)
 	player:SetAttribute("Alive", true)
+	if opts.arena then
+		Net.Event:FireAllClients("Back", cf.Position + Vector3.new(0, 3, 0), player:GetAttribute("Side"), player.UserId)
+	end
 	hum.Died:Once(function()
 		I.ragdoll(char)
 		player:SetAttribute("Alive", false)

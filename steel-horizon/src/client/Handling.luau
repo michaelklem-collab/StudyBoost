@@ -33,7 +33,7 @@ end
 
 -- how a weapon is loaded, for the text on the screen
 function H.style(w): string
-	return if w.load == "shell" then "SHELL BY SHELL" elseif w.kind == "missile" then "NEW MISSILE" elseif w.hold == "tube" then "NEW ROCKET" elseif w.mag >= 100 then "NEW BELT" else "NEW MAGAZINE"
+	return if (w.mag or 0) < 2 and w.hold ~= "tube" then "" elseif w.load == "shell" then "SHELL BY SHELL" elseif w.kind == "missile" then "NEW MISSILE" elseif w.hold == "tube" then "NEW ROCKET" elseif w.mag >= 100 then "NEW BELT" else "NEW MAGAZINE"
 end
 
 -- p: 0 to 1 through the reload; dry: the last round was gone. Returns the movement of the whole

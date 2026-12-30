@@ -24,6 +24,7 @@ local Armory = require(script.Parent.Armory)
 local Victory = require(script.Parent.Victory)
 local Fallen = require(script.Parent.Fallen)
 local Progress = require(Shared.Defs.Progress)
+local Career = require(script.Parent.Career)
 local Shop = require(Shared.Defs.Shop)
 local Gear = require(Shared.Defs.Gear)
 local M = {}
@@ -61,6 +62,8 @@ local function window(title, w, h)
 	M.modal = close
 	return body, close
 end
+Career.window = window
+M.career = Career.open
 
 local function clock(s: number): string
 	s = math.max(0, math.ceil(s))
@@ -327,9 +330,9 @@ function M.shopSetup()
 	end)
 end
 
-function M.armory()
+function M.armory(tab: any)
 	closeModal()
-	Armory.open()
+	Armory.open(if type(tab) == "string" then tab else nil) -- as a click it brings the button
 end
 
 -- shop ---------------------------------------------------------------------------------------
@@ -383,7 +386,7 @@ function M.notice(s: string)
 	noticeLabel.Text = s
 	noticeUntil = os.clock() + 4.5
 end
-Armory.notice = M.notice
+Armory.notice, Career.notice = M.notice, M.notice
 function M.unlocked(id: string)
 	Hud.toast(Defs[id].name .. " unlocked")
 	M.notice(Defs[id].name .. " unlocked!")
