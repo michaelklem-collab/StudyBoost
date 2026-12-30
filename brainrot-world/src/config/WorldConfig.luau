@@ -31,6 +31,20 @@ end
 W.BANK = CFrame.new(0, 0, -33)
 W.GATE = CFrame.new(0, 3.5, -50) * CFrame.Angles(0, math.pi, 0) -- in front of the gate, looking in
 
+-- the catwalk in front of the machine: a carpet from one curtain to the other
+W.CATWALK, W.CATWALK_L, W.CATWALK_T = V3(0, 1.5, 14), 58, 40
+local STOP = 5 -- seconds in the middle, looking at the audience
+-- where somebody is t seconds after stepping out
+function W.catwalk(t: number): (CFrame, number?)
+	local half = (W.CATWALK_T - STOP) / 2
+	local x = if t < half then -W.CATWALK_L * (1 - t / half) elseif t < half + STOP then 0 else W.CATWALK_L * (t - half - STOP) / half
+	local p = W.CATWALK + V3(x, 0, 0)
+	if x == 0 then
+		return CFrame.lookAt(p, p + V3(0, 0, 1))
+	end
+	return CFrame.lookAt(p, p + V3(1, 0, 0)), t * 1.4
+end
+
 W.ARENA = V3(0, 1, 92) -- where giants land: right in the fountain
 W.STAR_REACH = 16
 -- the i-th falling star of a Rainbow World: where it lands on the plaza
@@ -149,6 +163,29 @@ for _, w in W.WORLDS do
 	w.RACE = { gates = list }
 	for i = 1, #list - 1 do
 		w.PROPS["gate" .. i] = { list[i].X - w.O.X, list[i].Z - w.O.Z, if i == 1 then 16 else 10 }
+	end
+end
+
+-- a pier at every lake: x and z of its end, over the water. And three nests in every world
+W.NESTS = {}
+for _, id in W.WORLD_ORDER do
+	local w = W.WORLDS[id]
+	local p = w.POND
+	w.PIER = { x = p[1], z = p[2] + p[3] - 14, long = 24 }
+	w.PIER_AT = w.O + V3(w.PIER.x, 3, w.PIER.z + 3) -- where somebody stands to fish
+	w.FLOAT = w.O + V3(w.PIER.x, 1.6, w.PIER.z - 13)
+	w.PROPS.pier = { w.PIER.x, w.PIER.z + w.PIER.long, 15 }
+	for i = 1, 3 do
+		local a = math.rad(i * 120 + (if id == "Meadow" then 40 else 75))
+		for k = 0, 60 do -- the first free spot
+			local r, b = 118 + i * 14 + (if k % 2 == 0 then k else -k) * 1.6, a + k * 0.05
+			local x, z = math.sin(b) * r, math.cos(b) * r
+			if r < 215 and clear(w, x, z, 14) then
+				w.PROPS["nest" .. i] = { x, z, 12 }
+				table.insert(W.NESTS, { at = V3(w.O.X + x, W.height(w.O.X + x, w.O.Z + z), w.O.Z + z), world = id })
+				break
+			end
+		end
 	end
 end
 

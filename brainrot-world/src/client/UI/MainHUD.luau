@@ -17,6 +17,8 @@ local Ui = require(client.Ui)
 local World = require(client.WorldController)
 local EventView = require(client.EventView)
 local Rewards = require(script.Parent.RewardsUI)
+local Find = require(script.Parent.FindUI)
+local FindView = require(client.FindView)
 local H: any = { open = nil } -- open(name) is set by the UIController
 local gui, stage = Ui.screen("MainHUD", 10)
 local _, over = Ui.screen("Messages", 90) -- above every window
@@ -51,9 +53,9 @@ State.watch({ "Coins", "Income", "Level", "XP", "XPNeed", "Goo", "Spark", "Stard
 end)
 
 -- bottom: the big buttons -------------------------------------------------------------------------------
-local BUTTONS = { { "Travel", "GO TO", Ui.BLUE }, { "Collection", "BAG", Ui.ORANGE }, { "Fusion", "FUSION", Ui.PINK }, { "Encyclopedia", "INDEX", Ui.GREEN }, { "Rewards", "GIFTS", Ui.YELLOW:Lerp(Ui.ORANGE, 0.35) }, { "Settings", "MORE", Ui.SOFT } }
+local BUTTONS = { { "Travel", "GO TO", Ui.BLUE }, { "Find", "PETS", Ui.RED:Lerp(Ui.PINK, 0.35) }, { "Collection", "BAG", Ui.ORANGE }, { "Fusion", "FUSION", Ui.PINK }, { "Encyclopedia", "INDEX", Ui.GREEN }, { "Rewards", "GIFTS", Ui.YELLOW:Lerp(Ui.ORANGE, 0.35) }, { "Settings", "MORE", Ui.SOFT } }
 local small, big, tall = if Ui.touch then 96 else 104, if Ui.touch then 124 else 140, if Ui.touch then 56 else 60
-local width = small * 5 + big + 10 * 5
+local width = small * 6 + big + 10 * 6
 local dock = make("Frame", { Name = "Dock", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = at(width, tall + 14), Parent = stage })
 local x = 0
 for _, q in BUTTONS do
@@ -64,10 +66,12 @@ for _, q in BUTTONS do
 	end)
 	x += w + 10
 end
-local ready = Ui.chip(dock, small * 2 + 20 + big - 40, -8, 50, "", Ui.RED, 13)
+local ready = Ui.chip(dock, small * 3 + 30 + big - 40, -8, 50, "", Ui.RED, 13)
 ready.Parent.Visible = false
-local gift = Ui.chip(dock, small * 4 + big + 40 - 20, 2, 28, "", Ui.RED, 14)
+local gift = Ui.chip(dock, small * 5 + big + 50 - 20, 2, 28, "", Ui.RED, 14)
 gift.Parent.Visible = false
+local pets = Ui.chip(dock, small * 2 + 10 - 20, 2, 28, "", Ui.GREEN, 14)
+pets.Parent.Visible = false
 
 -- where to go -------------------------------------------------------------------------------------------
 local menu = Ui.frame({ Name = "TravelMenu", Visible = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.5, -width / 2, 1, -tall - 24), Size = at(204, 290), BackgroundColor3 = Ui.PANEL, Parent = stage }, 18, 4)
@@ -175,6 +179,9 @@ function H.gain(res)
 	if #out > 0 then
 		H.note(table.concat(out, "   "), Ui.YELLOW)
 	end
+	if res.egg ~= nil then
+		H.note(if res.egg then "You won a STAR EGG! Walk to hatch it." else "You won a Star Egg, but you already carry 3 eggs.", if res.egg then Ui.PINK else Ui.ORANGE)
+	end
 	H.extra(res)
 end
 
@@ -248,6 +255,8 @@ local function showNews()
 	end
 	local n = Rewards.waiting()
 	gift.Parent.Visible, gift.Text = n > 0, tostring(n)
+	local p = Find.waiting()
+	pets.Parent.Visible, pets.Text = p > 0, tostring(p)
 end
 
 -- the next step: worked out from what the player already has -----------------------------------------------------
@@ -282,6 +291,18 @@ function H.canFuse(r): boolean
 	return State.get("Level") >= r.RequiredLevel and State.get("Coins") >= EventConfig.cost(r) and not missing(r)
 end
 local PORTAL, LAB = W.PORTALS.Meadow.Position + Vector3.new(0, 14, 0), W.LAB.Position + Vector3.new(0, 10, 20)
+function H.nest(): Vector3? -- the closest nest with an egg in it
+	local char = game:GetService("Players").LocalPlayer.Character
+	local r = char and char.PrimaryPart
+	local best, far
+	for i, n in W.NESTS do
+		local d = if r then (r.Position - n.at).Magnitude else 0
+		if FindView.nestWait(i) == 0 and n.world == "Meadow" and (not best or d < far) then
+			best, far = n.at + Vector3.new(0, 12, 0), d
+		end
+	end
+	return best
+end
 local function nextStep(d): (string?, Vector3?)
 	local plot = W.PLOTS[State.get("Plot")]
 	local bank = plot and (plot * W.BANK).Position + Vector3.new(0, 17, 0)
@@ -289,6 +310,8 @@ local function nextStep(d): (string?, Vector3?)
 	local r = H.pair(State.get("Level"))
 	if d.stats.caught == 0 then
 		return if away then "Walk up to a creature and hold E to make friends." else "Walk into the portal to Meme Meadows.", if away then nil else PORTAL
+	elseif Find.waiting() > 0 then
+		return "Something is waiting for you! Open PETS.", nil
 	elseif d.stats.fused == 0 then
 		if not r then
 			return "Make more friends. Try to get a Captain Biscuit and a Toasty Tim!", if away then nil else PORTAL
@@ -304,6 +327,12 @@ local function nextStep(d): (string?, Vector3?)
 		return "There is room in your park. Put more creatures there!", nil
 	elseif r and H.canFuse(r) then
 		return "You can make " .. (if d.recipes[r.RecipeId] then CreatureConfig[r.OutputCreature].Name else "something new") .. ". Go to the lab!", if away then nil else LAB
+	elseif d.stats.hatched == 0 and #d.eggs == 0 then
+		return "Find an egg! There are nests in Meme Meadows.", if away then H.nest() else PORTAL
+	elseif d.stats.fished == 0 then
+		return "Go fishing! There is a pier at the lake in Meme Meadows.", if away then W.WORLDS.Meadow.PIER_AT + Vector3.new(0, 8, 0) else PORTAL
+	elseif d.stats.bought == 0 and State.get("Coins") >= 200 then
+		return "Look at the CATWALK on the plaza. You can buy creatures there!", if away then nil else W.CATWALK + Vector3.new(0, 14, 0)
 	elseif d.buddy == "" then
 		return "Choose a BUDDY in your bag. You can ride it!", nil
 	elseif d.stats.races == 0 then

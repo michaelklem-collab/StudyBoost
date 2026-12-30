@@ -36,7 +36,7 @@ function P.new(props, opts)
 		v.model = Instance.new("Model")
 		v.rig = Rig.new(id, v.model, 1, if shadow then function()
 			return DARK, "SmoothPlastic", 0
-		end else MutationConfig.paint(skin))
+		end else MutationConfig.paint(skin), shadow or (Ui.touch and not opts.alive))
 		v.model.Parent = frame
 		local h = v.rig.height
 		local d = math.max(h, 5.6, v.rig.recipe.wide * 1.7) * (opts.zoom or 1) / 1.2 * (if opts.alive then 3.05 else 2.7)

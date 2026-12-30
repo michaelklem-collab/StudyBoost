@@ -183,6 +183,8 @@ local function release(player, uid: string)
 			return false, "That creature is not yours."
 		elseif c.lock then
 			return false, "It is locked. Unlock it first."
+		elseif CreatureConfig[c.id].Kind == "Trophy" then
+			return false, "You won this one. It stays with you!"
 		end
 		Data.take(d, uid)
 		local pay = EconomyConfig.RELEASE[CreatureConfig[c.id].Rarity]

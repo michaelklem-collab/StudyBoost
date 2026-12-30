@@ -327,5 +327,26 @@ for _, o in E.workspace:GetDescendants() do
 	parts += if o:IsA("BasePart") then 1 else 0
 end
 print("  parts in the world: " .. parts)
-ok(parts < 12000, "not too many parts", parts)
+for _, f in E.workspace:GetChildren() do
+	local n = 0
+	for _, o in f:GetDescendants() do
+		n += if o:IsA("BasePart") then 1 else 0
+	end
+	if n > 150 then
+		print("    " .. f.Name .. " " .. n)
+	end
+end
+ok(parts < 13500, "not too many parts", parts)
+-- the three places are so far apart that only one of them is ever on a screen
+local function inside_(...)
+	local n = 0
+	for _, name in { ... } do
+		for _, o in E.workspace[name]:GetDescendants() do
+			n += if o:IsA("BasePart") then 1 else 0
+		end
+	end
+	return n
+end
+ok(inside_("MainHub", "PlayerPlots", "Catwalk", "FusionLaboratory", "Creatures") < (if touch then 6000 else 6500), "not too many parts at home", inside_("MainHub", "PlayerPlots", "Catwalk", "FusionLaboratory", "Creatures"))
+ok(inside_("MemeMeadows", "Grass", "Creatures") < 5000 and inside_("CandyCatastrophe", "Grass", "Creatures") < 5000, "nor in a dimension", inside_("CandyCatastrophe", "Grass", "Creatures"))
 B.finish("play" .. (if touch then " (phone)" else ""))

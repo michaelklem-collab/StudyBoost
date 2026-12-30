@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local W = require(ReplicatedStorage.Config.WorldConfig)
 local CreatureConfig = require(ReplicatedStorage.Config.CreatureConfig)
 local EconomyConfig = require(ReplicatedStorage.Config.EconomyConfig)
+local FindConfig = require(ReplicatedStorage.Config.FindConfig)
 local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
 local Rig = require(ReplicatedStorage.Shared.Rig)
 local Creatures = require(ReplicatedStorage.Shared.Creatures)
@@ -19,9 +20,11 @@ local function most(): number
 	return if State.touch then (if fast then 9 else 14) else (if fast then 14 else 28)
 end
 local NEAR, FAR = if State.touch then 170 else 240, 1.15
+local CLOSE = 85
 local units = {} -- [part] = unit
 V.units = units
 V.onPrompt = nil -- function(unit) when somebody made friends with a wild one
+V.onBuy = nil -- function(unit) when somebody wants the one on the catwalk
 
 -- one model for all of them, so that a single highlight can draw the dark line round everybody
 local folder = Instance.new("Model")
@@ -56,7 +59,7 @@ end
 
 local function tag(u, height: number, title: string, sub: string, color: Color3)
 	local g = Instance.new("BillboardGui")
-	g.Name = "Name"
+	g.Name = "Name_"
 	g.Size, g.StudsOffsetWorldSpace, g.MaxDistance, g.LightInfluence = UDim2.fromOffset(190, 46), Vector3.new(0, height + 1.8, 0), 75, 0
 	g.Adornee = u.anchor
 	Ui.text({ Text = title, FontFace = Ui.HEAD, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 26), Parent = g })
@@ -73,7 +76,9 @@ local function build(u)
 	local info = CreatureConfig[u.id]
 	u.model = Instance.new("Model")
 	u.model.Name = u.id
-	u.rig = Rig.new(u.id, u.model, u.scale, MutationConfig.paint(u.skin))
+	-- the small things on them only from close by, and never on phones
+	u.lite = State.touch or (u.far or 0) > CLOSE
+	u.rig = Rig.new(u.id, u.model, u.scale, MutationConfig.paint(u.skin), u.lite)
 	u.rig.phase = u.phase
 	u.anchor = Instance.new("Part")
 	u.anchor.Name, u.anchor.Size, u.anchor.Transparency = "Anchor", Vector3.one, 1
@@ -88,13 +93,22 @@ local function build(u)
 	else
 		tag(u, u.rig.height, MutationConfig.title(info.Name, u.skin), if u.kind == "Wild" then (if u.skin then "SHINY " else "") .. string.upper(info.Rarity) else info.Rarity .. "  +" .. info.Coins .. "/s", if u.skin then MutationConfig[u.skin].Color else CreatureConfig.COLOR[info.Rarity])
 	end
-	if u.kind == "Wild" then
+	if u.kind == "Walker" then -- the price tag
+		local price = FindConfig.price(u.id)
+		local g = u.model.Name_
+		g.Size, g.StudsOffsetWorldSpace, g.MaxDistance = UDim2.fromOffset(200, 84), Vector3.new(0, u.rig.height + 2.6, 0), 130
+		local f = Ui.frame({ Name = "Price", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 48), Size = UDim2.fromOffset(136, 32), BackgroundColor3 = Ui.INK, Parent = g }, 12, 3)
+		u.price = Ui.text({ Name = "N", Text = State.short(price) .. " COINS", FontFace = Ui.HEAD, TextSize = 20, TextColor3 = if State.get("Coins") >= price then Ui.GREEN else Ui.RED, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = f })
+	end
+	if u.kind == "Wild" or u.kind == "Walker" then
+		local wild = u.kind == "Wild"
 		local q = Instance.new("ProximityPrompt")
-		q.Name, q.ObjectText, q.ActionText = "Friend", info.Name, "Make friends"
-		q.HoldDuration, q.MaxActivationDistance, q.RequiresLineOfSight = EconomyConfig.HOLD[info.Rarity], 15, false
+		q.Name, q.ObjectText, q.ActionText = if wild then "Friend" else "Buy", info.Name, if wild then "Make friends" else "Buy for " .. State.short(FindConfig.price(u.id)) .. " coins"
+		q.HoldDuration, q.MaxActivationDistance, q.RequiresLineOfSight = if wild then EconomyConfig.HOLD[info.Rarity] else 0.5, 15, false
 		q.Triggered:Connect(function()
-			if V.onPrompt then
-				V.onPrompt(u)
+			local f = if wild then V.onPrompt else V.onBuy
+			if f then
+				f(u)
 			end
 		end)
 		q.Parent = u.anchor
@@ -104,7 +118,7 @@ local function build(u)
 end
 
 local function track(kind: string, part)
-	local u = { kind = kind, part = part, phase = math.random() * 10, scale = if kind == "Statue" then 1.7 else 1.15, due = 0, act = 3 + math.random() * 8 }
+	local u: any = { kind = kind, part = part, phase = math.random() * 10, scale = if kind == "Statue" then 1.7 else 1.15, due = 0, act = 3 + math.random() * 8 }
 	units[part] = u
 	local function read()
 		local id = part:GetAttribute("Creature")
@@ -118,6 +132,25 @@ local function track(kind: string, part)
 			return cf, hop
 		end
 		part:GetAttributeChangedSignal("Uid"):Connect(read)
+	elseif kind == "Walker" then
+		u.scale = 1.25
+		u.at = function()
+			local t = workspace:GetServerTimeNow() - (part:GetAttribute("Born") or 0)
+			if t > W.CATWALK_T then
+				u.gone = true
+				drop(u)
+			end
+			local cf, hop = W.catwalk(math.clamp(t, 0, W.CATWALK_T))
+			if not hop and not u.posed and u.rig then -- in the middle: a pose for the audience
+				u.posed = true
+				u.rig:act()
+			end
+			return cf, hop
+		end
+		part:GetAttributeChangedSignal("Uid"):Connect(function()
+			u.posed = false
+			read()
+		end)
 	else
 		-- statues look at the spawn, creatures in a park at its gate
 		local cf = if kind == "Statue" then CFrame.lookAt(part.Position, Vector3.new(W.SPAWN.X, part.Position.Y, W.SPAWN.Z)) else part.CFrame
@@ -128,6 +161,9 @@ local function track(kind: string, part)
 		part:GetAttributeChangedSignal("Skin"):Connect(read)
 	end
 	u.where = function()
+		if kind == "Walker" then
+			return W.catwalk(math.clamp(workspace:GetServerTimeNow() - (part:GetAttribute("Born") or 0), 0, W.CATWALK_T)).Position
+		end
 		return part.Position
 	end
 	read()
@@ -211,7 +247,7 @@ function V.start()
 	for _, p in Players:GetPlayers() do
 		buddy(p)
 	end
-	for _, kind in { "Wild", "Spot", "Statue" } do
+	for _, kind in { "Wild", "Spot", "Statue", "Walker" } do
 		CollectionService:GetInstanceAddedSignal(kind):Connect(function(p)
 			track(kind, p)
 		end)
@@ -225,6 +261,13 @@ function V.start()
 			track(kind, p)
 		end
 	end
+	State.watch({ "Coins" }, function()
+		for _, u in units do
+			if u.kind == "Walker" and u.rig and u.price then
+				u.price.TextColor3 = if State.get("Coins") >= FindConfig.price(u.id) then Ui.GREEN else Ui.RED
+			end
+		end
+	end)
 	local order = {}
 	local since = 1
 	local frame = 0
@@ -261,9 +304,12 @@ function V.start()
 			if u.gone or not u.id then
 				continue
 			end
-			if not u.rig and not built then
+			if not built and (not u.rig or (u.lite and not State.touch and u.far < CLOSE - 10)) then
 				built = true
+				local act = u.rig and u.rig.special
+				drop(u)
 				build(u)
+				u.rig.special = act
 			end
 			if u.rig then
 				u.due += dt
@@ -275,6 +321,10 @@ function V.start()
 						u.rig:act()
 					end
 					local cf, hop = u.at(u.due)
+					if not u.rig then -- its walk is over
+						u.due = 0
+						continue
+					end
 					table.insert(parts, u.anchor)
 					table.insert(cfs, cf)
 					local list = u.rig:pose(cf, workspace:GetServerTimeNow() % 10000, u.due, hop)

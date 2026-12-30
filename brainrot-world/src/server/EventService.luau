@@ -8,6 +8,7 @@ local Config = ReplicatedStorage.Config
 local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
 local EventConfig = require(Config.EventConfig)
+local FindConfig = require(Config.FindConfig)
 local MutationConfig = require(Config.MutationConfig)
 local W = require(Config.WorldConfig)
 local Creatures = require(script.Parent.CreatureService)
@@ -45,7 +46,11 @@ local function stop(won: boolean?)
 					if won then
 						Rewards.bump(d, "event")
 					end
-					return true, Rewards.pay(d, EventConfig.giantPay(EconomyConfig.level(d.xp), won == true))
+					local pay = Rewards.pay(d, EventConfig.giantPay(EconomyConfig.level(d.xp), won == true))
+					if won then
+						pay.egg = Data.egg(d, "Star")
+					end
+					return true, pay
 				end)
 				if ok then
 					res.won, res.hits = won == true, n
@@ -155,7 +160,11 @@ local function star(player, i: number)
 		if mine.n + 1 == 5 then
 			Rewards.bump(d, "event")
 		end
-		return true, Rewards.pay(d, EventConfig.starPay(i, (EconomyConfig.level(d.xp))))
+		local pay = Rewards.pay(d, EventConfig.starPay(i, (EconomyConfig.level(d.xp))))
+		if mine.n + 1 == FindConfig.STARS then
+			pay.egg = Data.egg(d, "Star")
+		end
+		return true, pay
 	end)
 	if ok then
 		mine[i] = true

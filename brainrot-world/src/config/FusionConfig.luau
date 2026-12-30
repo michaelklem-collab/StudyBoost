@@ -34,6 +34,10 @@ F.LIST = {
 	{ RecipeId = "magmadrake", InputCreatureA = "Dragon", InputCreatureB = "Volcano", OutputCreature = "Magmadrake", RequiredLevel = 11, RequiredMaterials = { Goo = 20, Stardust = 9 }, CoinCost = 7000, ResultDescription = "Black scales, glowing cracks, very hot." },
 	{ RecipeId = "mechadrake", InputCreatureA = "Dragon", InputCreatureB = "Robot", OutputCreature = "MechaDrake", RequiredLevel = 11, RequiredMaterials = { Spark = 22, Stardust = 9 }, CoinCost = 7000, ResultDescription = "A dragon of steel with blades of light." },
 	{ RecipeId = "galaxicorn", InputCreatureA = "Unicorn", InputCreatureB = "Star", OutputCreature = "Galaxicorn", RequiredLevel = 12, RequiredMaterials = { Spark = 15, Goo = 15, Stardust = 12 }, CoinCost = 9000, ResultDescription = "A unicorn made of the night sky." },
+	{ RecipeId = "camperella", InputCreatureA = "Lumaca", InputCreatureB = "Turtle", OutputCreature = "Camperella", RequiredLevel = 5, RequiredMaterials = { Goo = 8, Spark = 8 }, CoinCost = 900, ResultDescription = "A turtle with a kitchen and flower boxes." },
+	{ RecipeId = "magufo", InputCreatureA = "Gufetto", InputCreatureB = "Ghost", OutputCreature = "Magufo", RequiredLevel = 8, RequiredMaterials = { Goo = 12, Stardust = 4 }, CoinCost = 2200, ResultDescription = "An owl ghost with a hat full of stars." },
+	{ RecipeId = "gelatotto", InputCreatureA = "Fenicotto", InputCreatureB = "IceCream", OutputCreature = "Gelatotto", RequiredLevel = 9, RequiredMaterials = { Goo = 14, Stardust = 5 }, CoinCost = 2800, ResultDescription = "A flamingo in a glass, with cream on top." },
+	{ RecipeId = "cometella", InputCreatureA = "Volpina", InputCreatureB = "Star", OutputCreature = "Cometella", RequiredLevel = 11, RequiredMaterials = { Spark = 18, Stardust = 9 }, CoinCost = 6500, ResultDescription = "A fox with five tails full of stars." },
 }
 
 local byPair, byOutput = {}, {}

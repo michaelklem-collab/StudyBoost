@@ -218,6 +218,53 @@ function H.portal(parent: Instance, cf: CFrame, title: string, color: Color3, to
 	end
 end
 
+-- the catwalk: a red carpet between two booths with curtains
+local function catwalk()
+	local f = K.folder("Catwalk")
+	local mid, L = W.CATWALK, W.CATWALK_L
+	local deep = Color3.fromRGB(206, 30, 66)
+	part(f, "box", V3(L * 2 + 14, 0.5, 15), CF(mid + V3(0, -0.28, 0)), C.yellow, { Name = "Edge" })
+	part(f, "box", V3(L * 2 + 14, 0.6, 13), CF(mid + V3(0, -0.28, 0)), C.red, { Name = "Carpet" })
+	part(f, "tube", V3(12.4, 0.64, 12.4), CF(mid + V3(0, -0.28, 0)), C.yellow, { CanCollide = false })
+	part(f, "tube", V3(11, 0.68, 11), CF(mid + V3(0, -0.28, 0)), deep, { CanCollide = false })
+	for i = 0, 4 do -- a star for the ones who stop there
+		part(f, "box", V3(1.5, 0.1, 4.6), CF(mid + V3(0, 0.1, 0)) * A(0, rad(i * 72), 0) * CF(0, 0, 2), C.yellow, { ghost = true, CastShadow = false })
+	end
+	for x = -L + 8, L - 8, 7.5 do
+		for s = -1, 1, 2 do
+			local c = ({ C.white, C.yellow, C.cyan })[math.floor((x + L) / 7.5) % 3 + 1]
+			part(f, "ball", V3(1.1, 1.1, 1.1), CF(mid + V3(x, 0.1, s * 7.4)), c, { mat = "Neon", ghost = true, CastShadow = false, Name = "Bulb" })
+		end
+	end
+	for s = -1, 1, 2 do
+		local b = CF(mid + V3(s * (L + 3), 0, 0))
+		for z = -1, 1, 2 do
+			for x = -1, 1, 2 do
+				part(f, "tube", V3(1.3, 14, 1.3), b * CF(x * 6, 7, z * 7.6), C.yellow)
+			end
+			for i = 0, 3 do -- curtains, held back
+				part(f, "tube", V3(1.7, 11 - i * 0.9, 1.7), b * CF(s * -5.6, 7.6 + i * 0.4, z * (6.6 - i * 1.1)), if i % 2 == 0 then deep else C.red, { ghost = true })
+			end
+		end
+		for i = -3, 3 do -- the back wall
+			part(f, "tube", V3(2.2, 13, 2.2), b * CF(s * 5.6, 6.5, i * 2), if i % 2 == 0 then deep else C.red, { ghost = true })
+		end
+		for i = 0, 6 do -- a striped roof
+			part(f, "box", V3(2.1, 1.4, 17), b * CF(-6 + i * 2, 14.6, 0), if i % 2 == 0 then C.red else C.white)
+		end
+		for i = 0, 4 do
+			part(f, "ball", V3(3.4, 2.6, 1.2), b * CF(-5.6 + i * 2.8, 13.6, 8.6), if i % 2 == 0 then C.white else C.red, { ghost = true, CastShadow = false })
+		end
+		part(f, "box", V3(20, 5.4, 1.2), b * CF(0, 18, 7.6), C.ink)
+		part(f, "box", V3(21.4, 6.8, 0.8), b * CF(0, 18, 7.2), C.yellow, { mat = "Neon" })
+		K.big(f, b * CF(0, 18, 8.3), 20, 5.4, "CATWALK", 3.7, C.yellow)
+		local top = part(f, "ball", V3(3, 3, 3), b * CF(0, 23, 7.4), C.yellow, { mat = "Neon", ghost = true, CastShadow = false })
+		K.glow(top, C.yellow, 30, 1.4)
+		local puff = part(f, "box", V3(1, 6, 10), b * CF(s * -5, 5, 0), C.white, { Transparency = 1, ghost = true, CastShadow = false })
+		K.emitter(puff, { Rate = 5, Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(1, 3), Size = NumberSequence.new(0.9, 0), Color = ColorSequence.new(Color3.fromRGB(255, 236, 140)), LightEmission = 0.8, SpreadAngle = Vector2.new(180, 180) })
+	end
+end
+
 local function plots()
 	local f = K.folder("PlayerPlots")
 	for i, at in W.PLOTS do
@@ -296,6 +343,7 @@ end
 function H.build()
 	island()
 	lab()
+	catwalk()
 	plots()
 	local f = K.folder("DimensionPortals")
 	H.portal(f, W.PORTALS.Meadow, "MEME MEADOWS", Color3.fromRGB(110, 255, 140), "Meadow")

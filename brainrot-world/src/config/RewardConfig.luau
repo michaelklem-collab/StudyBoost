@@ -19,6 +19,9 @@ R.QUESTS = {
 	{ Id = "medal", Kind = "medal", Need = 1, Level = 3, Text = "Win a silver or gold medal", Coins = 320, XP = 100, Stardust = 1 },
 	{ Id = "event", Kind = "event", Need = 1, Level = 2, Text = "Help beat a giant or catch 5 falling stars", Coins = 260, XP = 90, Stardust = 1 },
 	{ Id = "bounce", Kind = "bounce", Need = 3, Text = "Fly up to the islands 3 times", Coins = 100, XP = 35, Goo = 3 },
+	{ Id = "hatch", Kind = "hatch", Need = 1, Level = 2, Text = "Hatch an egg", Coins = 220, XP = 80, Spark = 4 },
+	{ Id = "fish", Kind = "fish", Need = 5, Level = 2, Text = "Pull 5 things out of a lake", Coins = 160, XP = 60, Goo = 4 },
+	{ Id = "buy", Kind = "buy", Need = 1, Level = 3, Text = "Buy a creature on the catwalk", Coins = 200, XP = 70, Spark = 4 },
 }
 R.QUEST = {}
 for _, q in R.QUESTS do

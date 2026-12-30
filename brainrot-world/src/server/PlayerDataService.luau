@@ -13,9 +13,11 @@ local RunService = game:GetService("RunService")
 local Config = ReplicatedStorage.Config
 local CreatureConfig = require(Config.CreatureConfig)
 local EconomyConfig = require(Config.EconomyConfig)
+local FindConfig = require(Config.FindConfig)
 local FusionConfig = require(Config.FusionConfig)
 local MutationConfig = require(Config.MutationConfig)
 local RewardConfig = require(Config.RewardConfig)
+local WorldConfig = require(Config.WorldConfig)
 local P = {}
 
 local STORE, VERSION = "BrainrotWorld_v1", 1
@@ -63,7 +65,11 @@ local function fresh()
 		quests = {}, -- three of {id, n}
 		daily = { day = 0, streak = 0 }, -- the last day a gift was taken, days since 1970
 		gifts = { day = 0, secs = 0, got = 0 }, -- today: seconds played, gifts taken
-		stats = { caught = 0, fused = 0, orbs = 0, earned = 0, quests = 0, races = 0, bonks = 0, stars = 0 },
+		eggs = {}, -- up to three of {k = kind, m = metres walked with it}
+		nests = {}, -- ["2"] = when that nest has an egg again
+		trophies = {}, -- [creature id] = true
+		dry = 0, -- things fished since the last creature
+		stats = { caught = 0, fused = 0, orbs = 0, earned = 0, quests = 0, races = 0, bonks = 0, stars = 0, bought = 0, hatched = 0, fished = 0 },
 		prefs = { music = true, sound = true, nice = true },
 	}
 end
@@ -151,6 +157,23 @@ local function clean(raw)
 	end
 	d.daily = { day = int(tab("daily").day), streak = int(tab("daily").streak) }
 	d.gifts = { day = int(tab("gifts").day), secs = int(tab("gifts").secs), got = int(tab("gifts").got, 0, #RewardConfig.GIFTS) }
+	for _, e in tab("eggs") do
+		if type(e) == "table" and FindConfig.EGG[e.k] and #d.eggs < FindConfig.EGGS_MAX then
+			table.insert(d.eggs, { k = e.k, m = if type(e.m) == "number" and e.m == e.m then math.clamp(e.m, 0, FindConfig.EGG[e.k].Need) else 0 })
+		end
+	end
+	for i = 1, #WorldConfig.NESTS do
+		local t = tab("nests")[tostring(i)]
+		if t then
+			d.nests[tostring(i)] = int(t)
+		end
+	end
+	for id in FindConfig.TROPHY do
+		if tab("trophies")[id] == true then
+			d.trophies[id] = true
+		end
+	end
+	d.dry = int(raw.dry, 0, FindConfig.SURE)
 	for k in d.stats do
 		d.stats[k] = int(tab("stats")[k])
 	end
@@ -186,6 +209,9 @@ local function wrong(d, before): string?
 	end
 	if d.buddy ~= "" and not d.creatures[d.buddy] then
 		return "buddy"
+	end
+	if #d.eggs > FindConfig.EGGS_MAX then
+		return "too many eggs"
 	end
 	local used = {}
 	for i, uid in d.spots do
@@ -268,6 +294,13 @@ function P.take(d, uid: string) -- out of the bag and out of the park
 		end
 	end
 end
+function P.egg(d, kind: string): boolean -- one more egg, if there is room for it
+	if #d.eggs >= FindConfig.EGGS_MAX then
+		return false
+	end
+	table.insert(d.eggs, { k = kind, m = 0 })
+	return true
+end
 function P.count(t): number
 	local n = 0
 	for _ in t do
@@ -301,10 +334,13 @@ function P.push(player)
 	for _, m in EconomyConfig.MATERIALS do
 		player:SetAttribute(m, d.mats[m])
 	end
+	for i = 1, FindConfig.EGGS_MAX do
+		player:SetAttribute("Egg" .. i, d.eggs[i] and math.floor(d.eggs[i].m))
+	end
 	-- the bigger lists only when something in them has changed
 	if s.shown ~= d then
 		s.shown = d
-		ReplicatedStorage.Remotes.Sync:FireClient(player, { creatures = d.creatures, seen = d.seen, recipes = d.recipes, slots = d.slots, spots = d.spots, miles = d.miles, stats = d.stats, prefs = d.prefs, buddy = d.buddy, shiny = d.shiny, race = d.race, quests = d.quests, daily = d.daily, giftsGot = d.gifts.got, temp = s.temp })
+		ReplicatedStorage.Remotes.Sync:FireClient(player, { creatures = d.creatures, seen = d.seen, recipes = d.recipes, slots = d.slots, spots = d.spots, miles = d.miles, stats = d.stats, prefs = d.prefs, buddy = d.buddy, shiny = d.shiny, race = d.race, quests = d.quests, daily = d.daily, giftsGot = d.gifts.got, eggs = d.eggs, nests = d.nests, trophies = d.trophies, dry = d.dry, temp = s.temp })
 	end
 end
 function P.data(player)
@@ -317,6 +353,22 @@ function P.fill(player, amount: number, limit: number)
 	if s and s.ready and not s.busy and amount > 0 and s.data.bank < limit then
 		s.data.bank = math.min(limit, s.data.bank + amount)
 		s.dirty = true
+	end
+end
+
+-- metres walked: every egg gets them
+function P.walked(player, metres: number)
+	local s = live[player]
+	if not (s and s.ready and not s.busy) or metres <= 0 then
+		return
+	end
+	for i, e in s.data.eggs do
+		local need = FindConfig.EGG[e.k].Need
+		if e.m < need then
+			e.m = math.min(need, e.m + metres)
+			s.dirty = true
+			player:SetAttribute("Egg" .. i, math.floor(e.m))
+		end
 	end
 end
 

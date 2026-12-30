@@ -5,7 +5,7 @@ local CreatureConfig = require(ReplicatedStorage.Config.CreatureConfig)
 local EconomyConfig = require(ReplicatedStorage.Config.EconomyConfig)
 local FusionConfig = require(ReplicatedStorage.Config.FusionConfig)
 local MutationConfig = require(ReplicatedStorage.Config.MutationConfig)
-local W_ = require(ReplicatedStorage.Config.WorldConfig)
+local FindConfig = require(ReplicatedStorage.Config.FindConfig)
 local client = script.Parent.Parent
 local Preview = require(client.Preview)
 local State = require(client.State)
@@ -27,7 +27,7 @@ local fill = Ui.frame({ Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GREE
 local barText = Ui.text({ Name = "T", Text = "", TextSize = 16, TextXAlignment = MID, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = bar, outline = true })
 
 local filter, search = "All", ""
-local FILTERS = { { "All", "ALL", 62 }, { "Wild", "WILD", 72 }, { "Fusion", "FUSIONS", 100 }, { "Found", "FOUND", 86 }, { "Missing", "MISSING", 100 } }
+local FILTERS = { { "All", "ALL", 62 }, { "Wild", "WILD", 72 }, { "Fusion", "FUSIONS", 94 }, { "Brainrot", "BRAINROTS", 116 }, { "Found", "FOUND", 78 }, { "Missing", "MISSING", 92 } }
 local chips = {}
 local x = 16
 for _, q in FILTERS do
@@ -86,7 +86,13 @@ local function recipes(id: string): (string, string)
 	for _, q in FusionConfig.PARTNERS[id] or {} do
 		table.insert(list, if d.recipes[q.RecipeId] then "+ " .. known(FusionConfig.partner(q, id)) .. " = " .. CreatureConfig[q.OutputCreature].Name else "+ ??? = ???   (level " .. q.RequiredLevel .. ")")
 	end
-	return "FUSES WITH", table.concat(list, "\n")
+	-- how to get it, and then everything it can be mixed with
+	local title, how = FindConfig.how(id)
+	if #list > 0 then
+		table.insert(list, 1, "Fuses with:")
+	end
+	table.insert(list, 1, how)
+	return title, table.concat(list, "\n")
 end
 
 local cards = {}
@@ -104,7 +110,7 @@ function M.show()
 	local list, key = {}, {}
 	for _, info in CreatureConfig.LIST do
 		local found = d.seen[info.Id] ~= nil
-		local fits = filter == "All" or filter == info.Kind or (filter == "Found" and found) or (filter == "Missing" and not found)
+		local fits = filter == "All" or filter == info.Kind or (filter == "Brainrot" and info.Brainrot) or (filter == "Found" and found) or (filter == "Missing" and not found)
 		if search ~= "" then
 			fits = fits and ((found and string.find(string.lower(info.Name), search, 1, true) ~= nil) or string.find(string.lower(info.Rarity), search, 1, true) ~= nil)
 		end
@@ -161,7 +167,7 @@ function M.show()
 	pic.BackgroundColor3 = if found then color:Lerp(Ui.WHITE, 0.55) else Ui.SOFT
 	name.Text = if found then MutationConfig.title(info.Name, look) else "???"
 	name.TextSize = if #name.Text > 17 then 21 else 26
-	line.Text = if found then info.Rarity .. "  •  +" .. info.Coins .. "/s  •  " .. info.Personality else info.Rarity .. "  •  " .. (if info.Kind == "Wild" then "lives in " .. W_.WORLDS[info.World].Name else "made by fusion")
+	line.Text = if found then info.Rarity .. "  •  +" .. info.Coins .. "/s  •  " .. info.Personality else info.Rarity .. "  •  " .. (if info.Brainrot then "a brainrot" else "a creature")
 	line.TextColor3 = color
 	about.Text = if found then info.Description else "You have not met this one yet."
 	recipeTitle.Text, recipeText.Text = recipes(picked)

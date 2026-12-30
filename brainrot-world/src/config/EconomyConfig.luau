@@ -53,7 +53,9 @@ E.MILESTONES = {
 	{ at = 35, Coins = 14000, Stardust = 14 },
 	{ at = 42, Coins = 22000, Stardust = 18 },
 	{ at = 50, Coins = 35000, Stardust = 24 },
-	{ at = 58, Coins = 80000, Stardust = 40 },
+	{ at = 60, Coins = 60000, Stardust = 30 },
+	{ at = 70, Coins = 90000, Stardust = 40 },
+	{ at = 78, Coins = 150000, Stardust = 60 },
 }
 
 return E

@@ -9,8 +9,8 @@ local sin, pi, rad = math.sin, math.pi, math.rad
 local ID = CFrame.identity
 local AXIS = { x = Vector3.xAxis, y = Vector3.yAxis, z = Vector3.zAxis }
 
-function R.new(id: string, parent: Instance, scale: number?, skin)
-	local recipe = Creatures.recipe(id)
+function R.new(id: string, parent: Instance, scale: number?, skin, lite: boolean?)
+	local recipe = Creatures.recipe(id, lite)
 	local k = scale or 1
 	local self = setmetatable({ id = id, recipe = recipe, scale = k, parts = Builder.parts(recipe, parent, k, skin), offsets = {}, groups = {}, cfs = {}, special = nil, phase = 0 }, R)
 	local index = {}
@@ -24,7 +24,7 @@ function R.new(id: string, parent: Instance, scale: number?, skin)
 		end
 		self.offsets[i] = { g, CFrame.new(q.cf.Position * k) * q.cf.Rotation }
 	end
-	self.height = recipe.height * k
+	self.height = recipe.tall * k -- with hat
 	return self
 end
 

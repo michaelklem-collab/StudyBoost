@@ -5,8 +5,8 @@ local rgb = Color3.fromRGB
 local E = {}
 E.FIRST, E.EVERY = 150, 600 -- seconds until the first one, and from one to the next
 E.LIST = {
-	{ Id = "Giant", Name = "GIANT INVASION", Time = 120, Color = rgb(255, 92, 100), Text = "A giant is bathing in the fountain! Bonk it together." },
-	{ Id = "Rainbow", Name = "RAINBOW WORLD", Time = 100, Color = rgb(255, 140, 200), Text = "Stars are falling on the plaza. Catch them!" },
+	{ Id = "Giant", Name = "GIANT INVASION", Time = 120, Color = rgb(255, 92, 100), Text = "A giant is bathing in the fountain! Bonk it together and win a Star Egg." },
+	{ Id = "Rainbow", Name = "RAINBOW WORLD", Time = 100, Color = rgb(255, 140, 200), Text = "Stars are falling on the plaza. Catch 15 for a Star Egg!" },
 	{ Id = "Glitch", Name = "GLITCH STORM", Time = 120, Color = rgb(170, 90, 255), Text = "Shiny creatures are everywhere. Go and find them!" },
 	{ Id = "Festival", Name = "FUSION FESTIVAL", Time = 120, Color = rgb(255, 150, 52), Text = "Every fusion costs half the coins." },
 	{ Id = "Parade", Name = "COSMIC PARADE", Time = 100, Color = rgb(90, 130, 255), Text = "The best creatures walk round the plaza. Parks earn double!" },

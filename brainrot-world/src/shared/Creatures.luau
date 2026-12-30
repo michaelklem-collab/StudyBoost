@@ -457,27 +457,51 @@ C.Pengutron = {
 	special = { time = 1.7, body = { move = { 0, 2.6, 0 } }, prop = { turn = { 0, 1440, 0 } }, armL = { turn = { 0, 0, -90 } }, armR = { turn = { 0, 0, 90 } }, wheel = { turn = { 720, 0, 0 } } }, -- takes off at last
 }
 
-for id, c in require(script.Parent.CandyCreatures) do
-	C[id] = c
+for _, more in { require(script.Parent.CandyCreatures), require(script.Parent.BrainrotCreatures), require(script.Parent.Eggs) } do
+	for id, c in more do
+		C[id] = c
+	end
 end
+local Details = require(script.Parent.Details)
 
 -- built once, then shared by everything that shows the creature
 local cache = {}
-function C.recipe(id: string)
+function C.recipe(id: string, lite: boolean?)
 	local r = cache[id]
 	if not r then
 		local b = B.new()
 		C[id].make(b)
+		if Details[id] then
+			b.fine = true
+			Details[id](b)
+		end
 		b:shade()
-		local top, wide = 0, 0
+		local top, wide, tall = 0, 0, 0
 		for _, q in b.parts do
+			tall = math.max(tall, q.cf.Position.Y + math.min(q.size.X, q.size.Y, q.size.Z) / 2)
+			if q.fine then
+				continue
+			end
 			top = math.max(top, q.cf.Position.Y + q.size.Y / 2)
 			wide = math.max(wide, math.abs(q.cf.Position.X) + math.min(q.size.X, q.size.Y) / 2)
 		end
-		r = { parts = b.parts, pivots = b.pivots, idle = C[id].idle, special = C[id].special, height = top, wide = wide }
+		r = { parts = b.parts, pivots = b.pivots, idle = C[id].idle, special = C[id].special, height = top, wide = wide, tall = math.max(top, tall) }
 		cache[id] = r
 	end
-	return r
+	if not lite then
+		return r
+	end
+	-- the same without the small things, for phones
+	if not r.lite then
+		r.lite = table.clone(r)
+		r.lite.parts = {}
+		for _, q in r.parts do
+			if not q.fine or math.max(q.size.X, q.size.Y, q.size.Z) >= 1.1 then
+				table.insert(r.lite.parts, q)
+			end
+		end
+	end
+	return r.lite
 end
 
 -- Where somebody can sit on it (in its own size): on the back if there is one, or else on the
@@ -514,7 +538,7 @@ function C.seat(id: string): Vector3
 			for _, e in { { 0, 0 }, { 0.45, 0 }, { -0.45, 0 }, { 0, 0.4 }, { 0, -0.4 } } do
 				local high = 0
 				for _, q in recipe.parts do
-					if (q.t or 0) < 0.8 and q.size.X * q.size.Y * q.size.Z > 0.12 then
+					if not q.fine and (q.t or 0) < 0.8 and q.size.X * q.size.Y * q.size.Z > 0.12 then
 						high = math.max(high, top(q, e[1], z + e[2]) or 0)
 					end
 				end

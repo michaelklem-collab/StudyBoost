@@ -22,7 +22,7 @@ function C.new(parent, x: number, y: number, id: string, opts, onClick)
 		local m = MutationConfig[opts.skin]
 		Ui.chip(b.Face, C.W / 2 - 38, 70, 76, string.upper(m.Name), m.Color, 11)
 	end
-	Ui.text({ Text = if opts.shadow then "???" else info.Name, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = Ui.at(2, 89), Size = Ui.at(C.W - 4, 18), Parent = b.Face, outline = true })
+	Ui.text({ Text = if opts.shadow then "???" else info.Name, TextSize = if not opts.shadow and #info.Name > 15 then math.max(10, 14 * 15.5 / #info.Name) else 14, TextXAlignment = Enum.TextXAlignment.Center, Position = Ui.at(2, 89), Size = Ui.at(C.W - 4, 18), Parent = b.Face, outline = true })
 	Ui.text({ Text = opts.sub or if opts.shadow then info.Rarity else "+" .. info.Coins .. "/s", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Position = Ui.at(2, 106), Size = Ui.at(C.W - 4, 17), Parent = b.Face, outline = true })
 	if opts.badge then
 		Ui.chip(b.Face, -5, -5, 8 + #opts.badge * 9, opts.badge, opts.badgeColor or Ui.GREEN, 12)

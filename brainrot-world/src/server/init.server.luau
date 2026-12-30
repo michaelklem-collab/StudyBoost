@@ -37,6 +37,7 @@ require(script.EconomyService).start()
 require(script.BuddyService).start()
 require(script.RaceService).start()
 require(script.EventService).start()
+require(script.FindService).start()
 
 -- the list in the corner of the screen
 local function board(player)

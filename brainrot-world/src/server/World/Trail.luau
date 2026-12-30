@@ -7,6 +7,7 @@ local K = require(script.Parent.Kit)
 local Hub = require(script.Parent.Hub)
 local C, part = K.C, K.part
 local V3, CF, A, rad = Vector3.new, CFrame.new, CFrame.Angles, math.rad
+local rgb = Color3.fromRGB
 local T = {}
 
 function T.ground(w, x: number, z: number): Vector3
@@ -102,6 +103,58 @@ function T.race(f: Instance, w)
 	K.big(f, b * CF(0, 11.4, 0.2), 14, 3, "BEST TIMES", 1.7, C.yellow)
 	local list = K.big(f, b * CF(0, 6.4, 0.2), 13, 7, "Nobody yet.\nBe the first!", 1.15, C.white, nil, "Best" .. w.Id)
 	list.SurfaceGui.TextLabel.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+end
+-- nests: a bowl of twigs on a stump. The egg in it is drawn by each player's own screen
+function T.nests(f: Instance, w)
+	for i, n in W.NESTS do
+		if n.world ~= w.Id then
+			continue
+		end
+		local candy = w.Id == "Candy"
+		local a, b = if candy then rgb(120, 70, 50) else rgb(176, 116, 66), if candy then rgb(255, 150, 196) else rgb(222, 170, 100)
+		local at = CF(n.at)
+		part(f, "tube", V3(11, 1.4, 11), at * CF(0, 0.3, 0), if candy then C.white else rgb(108, 200, 92), { CanCollide = false })
+		part(f, "tube", V3(7, 1.6, 7), at * CF(0, 1, 0), a, { Name = "Nest" })
+		for k = 0, 17 do
+			local r = k * 20
+			part(f, "tube", V3(0.8, 4.6, 0.8), at * A(0, rad(r), 0) * CF(0, 2.1 + k % 3 * 0.5, 3.4 - k % 2 * 0.4) * A(0, 0, rad(82 + k % 3 * 9)), if k % 2 == 0 then a else b, { ghost = true })
+		end
+		for k = 0, 2 do
+			K.flower(f, at * A(0, rad(k * 120 + 40), 0) * CF(0, 0, 5.6) * A(0, rad(180), 0), 0.45, ({ C.pink, C.white, C.yellow })[k + 1])
+		end
+		local hot = part(f, "box", V3(1, 1, 1), at * CF(0, 3, 0), C.white, { Transparency = 1, ghost = true, CastShadow = false, Name = "NestEgg" })
+		hot:SetAttribute("Nest", i)
+		hot:AddTag("Nest")
+		K.prompt(hot, "Nest", if candy then "Candy Egg" else "Meadow Egg", "Take the egg", 11, 0.4).Enabled = false
+	end
+end
+-- a pier to fish from
+function T.pier(f: Instance, w, plank: Color3, post: Color3)
+	local q = w.PIER
+	local at = CF(w.O + V3(q.x, 0, q.z))
+	for i = 0, 11 do
+		part(f, "box", V3(8 + i % 2 * 0.6, 0.7, 1.9), at * CF(0, 2.4, 1 + i * 2) * A(0, rad((i * 37) % 7 - 3), 0), if i % 2 == 0 then plank else plank:Lerp(C.white, 0.18), { Name = "Plank" })
+	end
+	part(f, "box", V3(8, 0.7, 6), at * CF(0, 1.4, 26.6) * A(rad(22), 0, 0), plank, { Name = "Plank" })
+	for s = -1, 1, 2 do
+		for z = 1, 23, 11 do
+			part(f, "tube", V3(1.3, 6, 1.3), at * CF(s * 4.6, 2.4, z), post)
+			part(f, "ball", V3(1.9, 1.9, 1.9), at * CF(s * 4.6, 5.8, z), C.white, { ghost = true })
+		end
+		part(f, "box", V3(0.5, 0.5, 22), at * CF(s * 4.6, 4.4, 12), post, { ghost = true })
+	end
+	-- a bucket and a sign with a fish
+	part(f, "tube", V3(2, 2, 2), at * CF(2.9, 3.8, 5), C.steel)
+	part(f, "ball", V3(0.8, 1.7, 1.3), at * CF(2.9, 5.2, 5) * A(0, 0, 0.3), C.cyan, { ghost = true })
+	local b = at * CF(7.6, 0, 24)
+	part(f, "tube", V3(1, 9, 1), b * CF(0, 4.5, 0), post)
+	part(f, "box", V3(11, 4.4, 0.9), b * CF(0, 9, 0), C.ink)
+	part(f, "box", V3(12, 5.4, 0.6), b * CF(0, 9, -0.3), C.cyan)
+	K.big(f, b * CF(0, 9, 0.55), 11, 4.4, "FISHING", 2.3, C.white)
+	local hot = part(f, "box", V3(1, 1, 1), at * CF(0, 5, 2.5), C.white, { Transparency = 1, ghost = true, CastShadow = false, Name = "PierEnd" })
+	hot:SetAttribute("World", w.Id)
+	hot:AddTag("Pier")
+	K.prompt(hot, "Fish", "Lake", "Go fishing", 11)
 end
 -- calls put(position, n) on every free spot of an even spread
 function T.scatter(w, count: number, room: number, seed: number, put)

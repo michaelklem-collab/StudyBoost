@@ -5,10 +5,11 @@ local Data, Creatures, Security = B.svc("PlayerDataService"), B.svc("CreatureSer
 local CC = B.server.require("src/config/CreatureConfig")
 local FC = B.server.require("src/config/FusionConfig")
 local EC = B.server.require("src/config/EconomyConfig")
+local FI = B.server.require("src/config/FindConfig")
 local KEY = "BrainrotWorld_v1/p_"
 
 -- the tables themselves -----------------------------------------------------------------------
-ok(#CC.LIST == 58 and #FC.LIST == 30, "58 creatures and 30 recipes")
+ok(#CC.LIST == 78 and #FC.LIST == 34, "78 creatures and 34 recipes")
 for _, r in FC.LIST do
 	local a, b, o = CC[r.InputCreatureA], CC[r.InputCreatureB], CC[r.OutputCreature]
 	ok(a and b and o and a ~= b, r.RecipeId .. " names real creatures")
@@ -21,6 +22,12 @@ for _, c in CC.LIST do
 	ok(not names[c.Name] and #c.Description > 10 and c.Personality, c.Id .. " has its own name and story")
 	names[c.Name] = true
 	ok((c.Kind == "Wild") == (c.Weight ~= nil) and (c.Kind == "Fusion") == (FC.of(c.Id) ~= nil), c.Id .. " can be got one way")
+	local got = { Wild = c.Weight, Fusion = FC.of(c.Id), Catwalk = c.Kind == "Catwalk" and FI.price(c.Id) > 0, Trophy = FI.TROPHY[c.Id], Egg = FI.chances(FI.EGG.Meadow.Odds, c.Id), Fish = FI.chances(FI.PONDS.Meadow, c.Id) }
+	for kind, yes in got do
+		ok(not yes or kind == c.Kind, c.Id .. " only comes from " .. c.Kind, kind)
+	end
+	local title, how = FI.how(c.Id)
+	ok(got[c.Kind] and #title > 3 and #how > 8, c.Id .. " really can be got")
 end
 
 local ann = B.join("Ann", 11)

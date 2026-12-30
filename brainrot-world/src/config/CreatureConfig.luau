@@ -1,6 +1,7 @@
 --!nonstrict
 -- Every creature in the game: name, rarity, what it earns, and its entry in the encyclopedia.
 -- Shapes and movement are in Shared/Creatures under the same id.
+--   Kind    how to get it: Wild, Fusion, Catwalk, Egg, Fish or Trophy (see FindConfig)
 --   Coins   Meme Coins a second while it lives in a park
 --   Weight  wild ones only: how often it turns up in its World ("Meadow" if nothing else is said)
 local C = {}
@@ -80,9 +81,32 @@ C.LIST = {
 	{ Id = "Magmadrake", Name = "Magmadrake", Kind = "Fusion", Rarity = "Mythic", Coins = 90, Personality = "Furious", Description = "Is not breathing fire. Fire is breathing him." },
 	{ Id = "MechaDrake", Name = "Mecha Drake", Kind = "Fusion", Rarity = "Mythic", Coins = 90, Personality = "Unstoppable", Description = "Knight not included. Batteries not needed." },
 	{ Id = "Galaxicorn", Name = "Galaxicorn", Kind = "Fusion", Rarity = "Mythic", Coins = 110, Personality = "Cosmic", Description = "Some say the night sky is just its shadow." },
+	-- the brainrots: an animal and a thing in one. How to get them is in FindConfig
+	{ Id = "Granchio", Name = "Granchio Pancakio", Kind = "Fish", Rarity = "Rare", Coins = 6, Personality = "Hungry", Description = "Walks sideways so that the syrup stays on." },
+	{ Id = "Balena", Name = "Balena Teierina", Kind = "Fish", Rarity = "Rare", Coins = 6, Personality = "Polite", Description = "One lump or two? She holds four hundred cups." },
+	{ Id = "Calamaro", Name = "Calamaro Lampadaro", Kind = "Fish", Rarity = "Epic", Coins = 14, Personality = "Glamorous", Description = "Hangs over dinner tables. Nobody ever hung him up there." },
+	{ Id = "Cavalluccio", Name = "Cavalluccio Violinuccio", Kind = "Fish", Rarity = "Legendary", Coins = 34, Personality = "Musical", Description = "Plays himself. Very well, he says." },
+	{ Id = "Lumaca", Name = "Lumachina Valigina", Kind = "Catwalk", Rarity = "Rare", Coins = 6, Personality = "Adventurous", Description = "Left for the holidays in spring. Has almost reached the gate." },
+	{ Id = "Struzzo", Name = "Struzzo Ombrelluzzo", Kind = "Catwalk", Rarity = "Epic", Coins = 15, Personality = "Careful", Description = "Does not put his head in the sand. It might rain." },
+	{ Id = "Fenicotto", Name = "Fenicotta Biciclotta", Kind = "Catwalk", Rarity = "Epic", Coins = 16, Personality = "Sporty", Description = "Stands on one wheel when she sleeps." },
+	{ Id = "Leone", Name = "Leone Fisarmonicone", Kind = "Catwalk", Rarity = "Legendary", Coins = 36, Personality = "Grand", Description = "King of the jungle and of every wedding." },
+	{ Id = "Pulcino", Name = "Pulcino Orologino", Kind = "Egg", Rarity = "Rare", Coins = 6, Personality = "Punctual", Description = "Hatched at exactly twelve o'clock. Tells everybody." },
+	{ Id = "Gufetto", Name = "Gufetto Libretto", Kind = "Egg", Rarity = "Rare", Coins = 7, Personality = "Clever", Description = "Has read himself twice and still cries at the end." },
+	{ Id = "Volpina", Name = "Volpina Lanternina", Kind = "Egg", Rarity = "Epic", Coins = 16, Personality = "Warm", Description = "Is not afraid of the dark. The dark is afraid of her." },
+	{ Id = "Pavone", Name = "Pavone Ventaglione", Kind = "Egg", Rarity = "Legendary", Coins = 36, Personality = "Vain", Description = "Has a fan for every occasion and is his own biggest one." },
+	{ Id = "Castoro", Name = "Castoro Martelloro", Kind = "Trophy", Rarity = "Epic", Coins = 18, Personality = "Busy", Description = "If you have a hammer for a tail, everything is a drum." },
+	{ Id = "Ghepardo", Name = "Ghepardo Skatardo", Kind = "Trophy", Rarity = "Epic", Coins = 20, Personality = "Fast", Description = "Faster on foot. Cooler on the board." },
+	{ Id = "Procione", Name = "Procione Lentone", Kind = "Trophy", Rarity = "Legendary", Coins = 38, Personality = "Suspicious", Description = "Solves crimes that he did himself. A perfect record." },
+	{ Id = "Fenice", Name = "Fenice Fornice", Kind = "Trophy", Rarity = "Mythic", Coins = 75, Personality = "Glowing", Description = "Rises from the ashes. And from the oven, golden brown." },
+	{ Id = "Camperella", Name = "Tartarella Camperella", Kind = "Fusion", Rarity = "Epic", Coins = 20, Personality = "Free", Description = "Always at home, wherever she is. Parking is hard." },
+	{ Id = "Magufo", Name = "Magufo Grimogufo", Kind = "Fusion", Rarity = "Legendary", Coins = 36, Personality = "Mysterious", Description = "Knows a thousand spells. All of them make snacks." },
+	{ Id = "Gelatotto", Name = "Fenicotta Gelatotta", Kind = "Fusion", Rarity = "Legendary", Coins = 42, Personality = "Delicious", Description = "Please do not lick the flamingo." },
+	{ Id = "Cometella", Name = "Volpestella Cometella", Kind = "Fusion", Rarity = "Mythic", Coins = 85, Personality = "Wishful", Description = "Five tails, five wishes. She has used four of them on naps." },
 }
+local BRAINROT = { Fish = true, Catwalk = true, Egg = true, Trophy = true, Camperella = true, Magufo = true, Gelatotto = true, Cometella = true }
 for i, c in C.LIST do
 	c.Order = i
+	c.Brainrot = BRAINROT[c.Kind] or BRAINROT[c.Id] or false
 	if c.Kind == "Wild" and not c.World then
 		c.World = "Meadow"
 	end

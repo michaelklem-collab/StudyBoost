@@ -14,6 +14,7 @@ local CreatureView = require(script.Parent.CreatureView)
 local State = require(script.Parent.State)
 local Ui = require(script.Parent.Ui)
 local RaceView = require(script.Parent.RaceView)
+local FindView = require(script.Parent.FindView)
 local player = Players.LocalPlayer
 local M: any = { note = nil, reveal = nil, openFusion = nil, fade = nil }
 local V3, CF = Vector3.new, CFrame.new
@@ -174,11 +175,31 @@ function M.start()
 			M.note(res, Ui.RED)
 		end
 	end
+	CreatureView.onBuy = function(u)
+		if u.asking then
+			return
+		end
+		u.asking = true
+		local ok, res = State.ask("Buy", u.uid)
+		u.asking = false
+		if ok then
+			Audio.play("coin")
+			CreatureView.leave(u)
+			M.reveal(res)
+		else
+			Audio.play("no")
+			M.note(res, Ui.RED)
+		end
+	end
 	ProximityPromptService.PromptTriggered:Connect(function(q)
 		if q.Name == "Fuse" then
 			M.openFusion()
 		elseif q.Name == "Race" then
 			RaceView.begin(q.Parent:GetAttribute("World"))
+		elseif q.Name == "Nest" then
+			FindView.take(q.Parent:GetAttribute("Nest"))
+		elseif q.Name == "Fish" then
+			FindView.cast(q.Parent:GetAttribute("World"))
 		elseif q.Name == "Collect" then
 			if q.Parent:GetAttribute("Plot") ~= player:GetAttribute("Plot") then
 				M.note("That is somebody else's piggy bank!", Ui.RED)

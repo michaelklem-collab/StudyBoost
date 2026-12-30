@@ -83,6 +83,12 @@ local PLACES = {
 		end
 		return W.WORLDS.Candy.SPAWN
 	end,
+	Catwalk = function() -- in the first row
+		return CFrame.new(0, 4, 34)
+	end,
+	Pond = function()
+		return CFrame.new(W.WORLDS.Meadow.PIER_AT + Vector3.new(0, 2, W.WORLDS.Meadow.PIER.long + 8))
+	end,
 	Arena = function() -- in front of the fountain, where events happen
 		return CFrame.new(0, 4, 40) * CFrame.Angles(0, math.pi, 0)
 	end,
