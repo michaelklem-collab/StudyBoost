@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "Games",
 	"Description": "A co-op game about returning things that would rather not be returned.",
 	"Modules": [{ "Name": "LostProperty", "Type": "Runtime", "LoadingPhase": "Default" }],

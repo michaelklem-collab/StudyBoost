@@ -14,7 +14,7 @@ A train arrives and leaves objects on a belt. Customers come to three windows an
 
 | Decision | Why |
 |---|---|
-| Unreal Engine 5.8, C++ | You asked for Unreal. 5.8 is the current version. Object physics and server-run multiplayer are built in |
+| Unreal Engine 5.9, C++ | You asked for Unreal. 5.9 is the version you use. Object physics and server-run multiplayer are built in |
 | Rules in plain C++ with no Unreal in them (`Core/`) | They can be tested in seconds, anywhere, and the server and tests run the same code |
 | The room, input and screens are built in code | No binary level or Blueprint files, so changes can be reviewed and merged. The cost is that you can't move furniture in the editor. Positions are in `LPLayout.h` |
 | Models and sounds are plain files loaded at start | Nothing to import. A mesh named `SM_<name>` replaces any of them, so an artist can take over one piece at a time |

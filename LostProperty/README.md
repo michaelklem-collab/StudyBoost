@@ -1,6 +1,6 @@
 # Lost Property
 
-A first-person co-op comedy for one to four players, in Unreal Engine 5.8. You run the lost-property office of a railway station whose passengers lose very odd things. Shake it, poke it, weigh it, work out what it is, and give it back to the right person before they get cross.
+A first-person co-op comedy for one to four players, in Unreal Engine 5.9. You run the lost-property office of a railway station whose passengers lose very odd things. Shake it, poke it, weigh it, work out what it is, and give it back to the right person before they get cross.
 
 ![The office](Docs/images/room.png)
 
@@ -24,8 +24,8 @@ A first-person co-op comedy for one to four players, in Unreal Engine 5.8. You r
 
 You need Windows 10 or 11, about 100 GB free, and:
 
-1. **Unreal Engine 5.8**, from the Epic Games Launcher. Versions 5.6 and 5.7 may also work.
-2. **Visual Studio 2022 or 2026** with the *Desktop development with C++* and *Game development with C++* workloads. Unreal 5.8 prefers compiler 14.44 (2022) or 14.50 (2026), and people report trouble with newer ones.
+1. **Unreal Engine 5.9**, from the Epic Games Launcher. Versions 5.6 to 5.8 may also work.
+2. **Visual Studio 2022 or 2026** with the *Desktop development with C++* and *Game development with C++* workloads. Unreal 5.9 is reported to need Visual Studio 2022 17.14 or newer and to prefer compiler 14.50. `BUILD GAME.bat` shows which compiler your copy of Unreal prefers and which you have.
 
 Then double-click `BUILD GAME.bat`. It finds Unreal and the compiler, builds the game and opens it. If the build fails, it writes the errors to `SEND THIS BACK.txt`.
 
@@ -39,7 +39,7 @@ Or by hand:
 To run it in its own window:
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "C:\path\to\LostProperty.uproject" -game -windowed -ResX=1280 -ResY=720 -log
+"C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" "C:\path\to\LostProperty.uproject" -game -windowed -ResX=1280 -ResY=720 -log
 ```
 
 ### Play with friends
