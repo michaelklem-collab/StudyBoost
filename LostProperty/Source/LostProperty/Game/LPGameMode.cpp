@@ -281,7 +281,7 @@ void ALPGameMode::TakeOrder(int32 Window)
 		Around.push_back(Key);
 		bool bWanted = false;
 		for (int32 Other = 0; Other < lp::Ledger::Windows; ++Other) { bWanted |= Ledger.At(Other) && Ledger.At(Other)->Wanted == Key; }
-		if (!bWanted) { Free.push_back(Key); }
+		if (!bWanted && !It->bVisitor) { Free.push_back(Key); }
 	}
 	for (const FWaiting& Waiting : OnTrain) { Around.push_back(Waiting.Key); }
 	if (Free.empty()) { return; } // nothing for them yet. They'll wait and nobody is charged for it
@@ -338,7 +338,7 @@ void ALPGameMode::CheckTrays(float DeltaSeconds)
 		{
 			Who->SetMood(ELPMood::Waiting);
 			Who->Say(Pick(Person.Wrong), TEXT("huff"));
-			State()->MulticastServed(static_cast<uint8>(Window), false, 0);
+			State()->MulticastServed(static_cast<uint8>(Window), false, 0, 0);
 			Refuse(Item, Window);
 			return;
 		}
@@ -346,7 +346,7 @@ void ALPGameMode::CheckTrays(float DeltaSeconds)
 		Who->SetMood(bBroken ? ELPMood::Cross : ELPMood::Happy);
 		Who->Say(bBroken ? FString(TEXT("It was... in one piece when I lost it.")) : Pick(Person.Happy), bBroken ? TEXT("huff") : TEXT("hooray"));
 		Who->Leave(2.4f);
-		State()->MulticastServed(static_cast<uint8>(Window), true, Ledger.SoFar().Fees + Ledger.SoFar().Tips - Before);
+		State()->MulticastServed(static_cast<uint8>(Window), true, Ledger.SoFar().Fees + Ledger.SoFar().Tips - Before, Ledger.InARow());
 		AtWindow[Window] = nullptr;
 		Ordered[Window] = false;
 		Item->LetEveryoneGo();
@@ -429,7 +429,6 @@ void ALPGameMode::Begin(lp::EventId Id)
 	case lp::EventId::GravityHiccup:
 		for (TActorIterator<ALPItem> It(GetWorld()); It; ++It)
 		{
-			It->GetBody()->SetEnableGravity(false);
 			It->Shove(FVector(FMath::FRandRange(-35.0f, 35.0f), FMath::FRandRange(-35.0f, 35.0f), FMath::FRandRange(40.0f, 95.0f)));
 			It->MulticastSound(TEXT("wobble"), .25f, FMath::FRandRange(.8f, 1.5f));
 		}
@@ -441,6 +440,11 @@ void ALPGameMode::Begin(lp::EventId Id)
 		Inspector->SendInspector();
 		Inspector->Say(TEXT("Don't mind me. I'm counting the floor."), TEXT("mumble_c"));
 		break;
+	case lp::EventId::WetFloor: break; // everybody's feet read the event for themselves
+	case lp::EventId::Ducks:
+		DucksToCome = FMath::Clamp(lp::MaxLiveItems - CountItems() - OnTrain.Num() - 4, 3, 10);
+		DuckClock = 0;
+		break;
 	case lp::EventId::MysteryShipment: bNextTrainWrapped = true; EventEnds = Now() + 6; break;
 	case lp::EventId::Count: break;
 	}
@@ -449,7 +453,22 @@ void ALPGameMode::Begin(lp::EventId Id)
 void ALPGameMode::RunEvent(float DeltaSeconds)
 {
 	if (Coming != lp::EventId::Count && Now() >= EventAt) { Begin(Coming); }
+	if (Running == lp::EventId::Ducks && DucksToCome > 0)
+	{
+		DuckClock -= DeltaSeconds;
+		if (DuckClock <= 0) { DuckClock = .45f; --DucksToCome; SendDuck(); }
+	}
 	if (Running != lp::EventId::Count && Now() >= EventEnds) { End(); }
+}
+
+void ALPGameMode::SendDuck()
+{
+	const std::vector<lp::ItemKey> One = lp::PackDucks(Dice, 1);
+	ALPItem* Duck = ALPItem::Spawn(GetWorld(), One[0], FTransform(FVector(S::BeltFrom + 20, S::BeltY, S::BeltTop + 60)));
+	if (!Duck) { return; }
+	Duck->bVisitor = true;
+	Duck->Shove(FVector(FMath::FRandRange(260.0f, 720.0f), FMath::FRandRange(-420.0f, 60.0f), FMath::FRandRange(220.0f, 420.0f)));
+	Duck->MulticastSound(TEXT("duck"), .6f, FMath::FRandRange(.8f, 1.4f));
 }
 
 void ALPGameMode::RestorePower()
@@ -469,12 +488,16 @@ void ALPGameMode::End()
 		Out->bPower = true;
 		Breaker->MulticastPower(true);
 	}
-	else if (Was == lp::EventId::GravityHiccup)
+	else if (Was == lp::EventId::Ducks)
 	{
+		// They have somewhere else to be. Any that somebody has hold of stay.
+		DucksToCome = 0;
 		for (TActorIterator<ALPItem> It(GetWorld()); It; ++It)
 		{
-			It->GetBody()->SetEnableGravity(true);
-			It->GetBody()->WakeAllRigidBodies();
+			if (!It->bVisitor) { continue; }
+			if (It->IsHeld()) { It->bVisitor = false; continue; }
+			It->MulticastSound(TEXT("pop"), .8f, FMath::FRandRange(1.0f, 1.4f));
+			It->SetLifeSpan(.1f);
 		}
 	}
 	else if (Was == lp::EventId::Inspection && Inspector)
@@ -557,6 +580,7 @@ void ALPGameMode::CloseDown()
 	Sheet.Bonus = Final.Bonus;
 	Sheet.Fines = Final.Fines;
 	Sheet.Pay = Final.Pay;
+	Sheet.BestRun = Final.BestRun;
 	Sheet.Reputation = Final.Reputation;
 	Sheet.Score = Final.Score;
 	Sheet.Grade = static_cast<uint8>(Final.Grade);

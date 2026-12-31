@@ -256,6 +256,34 @@ def music_rush():
     return wrap(p)
 
 
+# Later arrivals. Kept last, because every sound draws from one stream of random numbers and the ones above would change.
+@sound(.6)
+def giggle(): return mix(.7, *[(i * .1, voice([(f, .07)], (900, 1700))) for i, f in enumerate((470, 560, 500, 600, 520, 430))])
+@sound(.75)
+def hiss():
+    d = 2.6
+    x = t(d)
+    return band(noise(d), 1200, 7500) * np.minimum(1, x / .04) * np.minimum(1, (d - x) / .5) * (.8 + .2 * np.sin(2 * np.pi * 13 * x)) + .5 * band(noise(d), 90, 400) * np.minimum(1, (d - x) / .5)
+@sound(.55)
+def twirl(): return mix(.9, *[(i * .105, band(noise(.1), 500 + 60 * i, 2200 + 120 * i) * np.sin(np.pi * t(.1) / .1) ** 2) for i in range(8)])
+@sound(.65)
+def party():
+    """Four bars at the game's own tempo. A kick on every beat, a clap on two and four, and a bassline that means it."""
+    p = []
+    for k in range(16):
+        b = k * BEAT
+        p.append((b, 1.3 * sweep(np.geomspace(170, 42, int(.2 * SR))) * env(.2, .002, 4)))
+        p.append((b + BEAT / 2, .5 * band(noise(.08), 5000, 11000) * env(.08, .001, 5)))
+        if k % 2:
+            p.append((b, .9 * band(noise(.13), 900, 4000) * env(.13, .001, 6)))
+        root = (45, 41, 48, 43)[k // 4]
+        p += [(b + BEAT / 2 * h, .7 * pluck(hz(root + 12 * h), .26, .9)) for h in (0, 1)]
+        p += [(b + BEAT * (.75 if k % 2 else .5), .22 * pluck(hz(n), .2, .9)) for n in (root + 24, root + 28 - (k // 4 == 0), root + 31)]
+    return mix(16 * BEAT, *p)
+@sound(.6)
+def run(): return mix(1.0, *[(i * .07, ring([(f, 1), (f * 2, .35)], .6, 5)) for i, f in enumerate((659, 784, 988, 1319, 1568))])
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     total = 0

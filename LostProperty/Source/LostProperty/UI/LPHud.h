@@ -25,6 +25,7 @@ private:
 	FText Clock() const;
 	FText Prompt() const;
 	FText Notice() const;
+	FText GuideWords;
 	float Effort() const;
 	FSlateColor Aim() const;
 
@@ -32,10 +33,13 @@ private:
 	TSharedRef<SWidget> Findings() const;
 	TSharedRef<SWidget> Trouble() const;
 	TSharedRef<SWidget> Help() const;
+	/** Works out the next thing a new player should do, and moves the arrow there. */
+	void Teach(bool bTeach);
 	/** Puts new content in a panel, but only when what it says has changed. */
 	void Refresh(const TSharedPtr<SBox>& Panel, FString& Last, const FString& Now, TFunctionRef<TSharedRef<SWidget>()> Make);
 
 	TWeakObjectPtr<ALPPlayerController> Player;
 	TSharedPtr<SBox> CardPanel, FindingPanel, TroublePanel, HelpPanel;
 	FString LastCards, LastFindings, LastTrouble, LastHelp;
+	bool bWasTeaching = false;
 };

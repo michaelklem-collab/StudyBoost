@@ -1,6 +1,7 @@
 #include "World/LPStation.h"
 #include "Art/LPArt.h"
 #include "Game/LPGameState.h"
+#include "Items/LPItem.h"
 #include "LPLayout.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -69,11 +70,13 @@ ALPStation::ALPStation()
 	Look->Settings.bOverride_AutoExposureSpeedDown = true;
 	Look->Settings.AutoExposureSpeedDown = .25f; // eyes adjust slowly, so a power cut stays dark
 	Look->Settings.bOverride_BloomIntensity = true;
-	Look->Settings.BloomIntensity = .35f;
+	Look->Settings.BloomIntensity = .5f;
 	Look->Settings.bOverride_VignetteIntensity = true;
 	Look->Settings.VignetteIntensity = .25f;
 	Look->Settings.bOverride_ColorSaturation = true;
-	Look->Settings.ColorSaturation = FVector4(1.12, 1.12, 1.12, 1);
+	Look->Settings.ColorSaturation = FVector4(1.15, 1.15, 1.15, 1);
+	Look->Settings.bOverride_ColorContrast = true;
+	Look->Settings.ColorContrast = FVector4(1.06, 1.06, 1.06, 1);
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
 	Look->Settings.AmbientOcclusionIntensity = .7f;
 }
@@ -158,15 +161,25 @@ void ALPStation::Tick(float DeltaSeconds)
 
 	const float Flicker = !bPower ? 0 : State && State->bFlicker && FMath::FRand() < .25f ? .3f : 1;
 	Brightness = FMath::FInterpTo(Brightness, Flicker, DeltaSeconds, bPower ? 22 : 14);
-	for (UPointLightComponent* Lamp : Lamps) { Lamp->SetIntensity(9000 * Brightness); }
+	const bool bParty = bPower && ALPItem::IsPartyNear(GetWorld(), FVector(0, 0, 100));
+	PartyClock += DeltaSeconds;
+	for (int32 Index = 0; Index < Lamps.Num(); ++Index)
+	{
+		Lamps[Index]->SetIntensity(9000 * Brightness);
+		// One colour each, changing places on the beat.
+		const int32 Turn = (Index + static_cast<int32>(PartyClock * 2.2f)) % 5;
+		if (bParty) { Lamps[Index]->SetLightColor(ULPArt::Hue(static_cast<lp::Colour>(Turn))); }
+		else if (bWasParty) { Lamps[Index]->SetLightColor(FLinearColor(1, .82f, .58f)); }
+	}
+	bWasParty = bParty;
 	Sun->SetIntensity(FMath::Lerp(.5f, 9.0f, Brightness));
 	Sky->SetIntensity(FMath::Lerp(.25f, 1.6f, Brightness));
 
 	const bool bOpen = State && State->Phase == ELPPhase::Open;
 	const float Trouble = !State || !bOpen ? 0 : State->Event != 255 ? 1 : State->SecondsLeft() < 45 ? .8f : 0;
 	Rush = FMath::FInterpTo(Rush, Trouble, DeltaSeconds, 1.2f);
-	if (Music) { Music->SetVolumeMultiplier(FMath::Max(.001f, Art->MusicVolume * (bPower ? 1 : .15f))); }
-	if (MusicRush) { MusicRush->SetVolumeMultiplier(FMath::Max(.001f, Art->MusicVolume * Rush * (bPower ? 1 : .4f))); }
+	if (Music) { Music->SetVolumeMultiplier(FMath::Max(.001f, Art->MusicVolume * (bParty ? .05f : bPower ? 1 : .15f))); }
+	if (MusicRush) { MusicRush->SetVolumeMultiplier(FMath::Max(.001f, Art->MusicVolume * Rush * (bParty ? .05f : bPower ? 1 : .4f))); }
 	if (RoomSound) { RoomSound->SetVolumeMultiplier(FMath::Max(.001f, Art->EffectsVolume)); }
 	if (BeltSound)
 	{

@@ -2,6 +2,7 @@
 #include "Art/LPArt.h"
 #include "Game/LPGameMode.h"
 #include "Game/LPGameState.h"
+#include "Items/LPItem.h"
 #include "LPCatalog.h"
 #include "LPLayout.h"
 #include "People/LPFigure.h"
@@ -135,7 +136,7 @@ void ALPCustomer::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	PlaceOnRoute();
 	Figure->bCross = Mood == ELPMood::Cross;
-	Figure->bJoyful = Mood == ELPMood::Happy;
+	Figure->bJoyful = Mood == ELPMood::Happy || (Mood != ELPMood::Cross && ALPItem::IsPartyNear(GetWorld(), GetActorLocation()));
 	SpeechLeft -= DeltaSeconds;
 	const bool bShown = SpeechLeft > 0;
 	if (Bubble->IsVisible() != bShown)

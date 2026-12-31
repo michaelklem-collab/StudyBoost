@@ -33,6 +33,10 @@ const std::vector<ItemDef>& Items()
 		{"birdcage", "Empty birdcage", "Cage", Shape::Capsule, 19, 19, 31, 3.4f, .2f, .5f, Ma::Metal, Be::Songbird, T(Tr::Handle, Tr::Shiny, Tr::Sings), 1, 22},
 		{"cactus", "Cactus", "Potted something", Shape::Capsule, 14, 14, 24, 3.8f, .1f, .7f, Ma::Card, Be::Spiky, T(Tr::Long, Tr::Prickly), 1, 18},
 		{"boot", "Single boot", "Item of footwear", Shape::Box, 17, 9, 17, 1.4f, .3f, .8f, Ma::Leather, Be::None, T(Tr::Small, Tr::Smells), 0, 10},
+		{"gnome", "Shy gnome", "Garden ornament", Shape::Capsule, 14, 14, 27, 5.5f, .1f, .6f, Ma::Glass, Be::Shy, T(Tr::Long, Tr::MovesUnseen), 2, 32},
+		{"boomerang", "Loyal boomerang", "Bent wooden thing", Shape::Box, 17, 25, 5, .9f, .2f, .5f, Ma::Wood, Be::Loyal, T(Tr::Small, Tr::ComesBack), 1, 20},
+		{"extinguisher", "Excitable extinguisher", "Canister", Shape::Capsule, 12, 12, 29, 7, .15f, .5f, Ma::Metal, Be::Jet, T(Tr::Long, Tr::Handle, Tr::GoesOff), 2, 28},
+		{"party_ball", "Party ball", "Round shiny thing", Shape::Sphere, 17, 17, 17, 3.4f, .35f, .5f, Ma::Glass, Be::Party, T(Tr::Round, Tr::Shiny, Tr::StartsParty), 1, 24},
 	};
 	return List;
 }
@@ -49,6 +53,7 @@ int FindItem(const std::string& Id)
 
 Method MethodFor(Trait What)
 {
+	if (What == Trait::GoesOff || What == Trait::StartsParty) { return Method::Poke; }
 	if (What <= Trait::Small) { return Method::Look; }
 	if (What <= Trait::Silent) { return Method::Shake; }
 	if (What <= Trait::Unmoved) { return Method::Poke; }
@@ -84,7 +89,8 @@ const char* TraitLabel(Trait What)
 		"Rattles", "Sloshes", "Ticks", "Makes no sound",
 		"Honks", "Won't stay shut", "Tries to fly", "Full of bags", "Prickly", "Sings", "Smells", "Ignores poking",
 		"Light", "Average weight", "Heavy", "Changes weight",
-		"Copies people", "Moves other things", "Leaks", "Pulls metal", "Easily upset"};
+		"Copies people", "Moves other things", "Leaks", "Pulls metal", "Easily upset",
+		"Moves when nobody looks", "Comes back", "Goes off", "Starts a party"};
 	static_assert(sizeof(Labels) / sizeof(Labels[0]) == static_cast<size_t>(Trait::Count), "one label per trait");
 	return Labels[static_cast<size_t>(What)];
 }
@@ -131,6 +137,10 @@ const std::vector<const char*>& TraitPhrases(Trait What)
 		/* Leaks */ {"It drips. The drips are a colour.", "Follow the puddles.", "I'd check your shoes, if it's here."},
 		/* PullsMetal */ {"Cutlery follows it home.", "Keep it away from your keys. And your fillings.", "It's very attached to metal."},
 		/* Fragile */ {"It's delicate. Emotionally as well.", "Please don't shout near it.", "It's never been dropped. I'd like to keep saying that."},
+		/* MovesUnseen */ {"Don't turn your back on it. I did.", "It's never where I left it. It's always closer.", "It only moves when you blink."},
+		/* ComesBack */ {"I've thrown it away nine times.", "It comes back. This time it hasn't, and I'm worried.", "Throw it. Go on. You'll see."},
+		/* GoesOff */ {"Don't press it. Everyone presses it.", "It goes off. So do you, if you're holding it.", "It's for emergencies. It also causes them."},
+		/* StartsParty */ {"Wherever it goes, there's dancing.", "Give it a tap and clear some floor.", "It was asked to leave a funeral."},
 	};
 	return All[static_cast<size_t>(What)];
 }
@@ -182,6 +192,8 @@ const std::vector<EventDef>& Events()
 		{EventId::ShelfCollapse, "Shelf trouble", "That creaking is a shelf.", "Hold the shelf up to mend it", 6, 1, 9, 2},
 		{EventId::GravityHiccup, "Gravity hiccup", "Please hold on to something. Anything.", "Hold on. It passes", 5, 9, 8, 3},
 		{EventId::Inspection, "Inspection", "An inspector is on the way. Pretend this is normal.", "Get things off the floor", 5, 45, 8, 3},
+		{EventId::WetFloor, "Wet floor", "The floor has been polished. Nobody asked for this.", "Slide. It dries", 5, 20, 8, 2},
+		{EventId::Ducks, "Ducks", "A crate of ducks has come open. All of them are fine. All of them are coming here.", "Catch the ducks", 6, 14, 7, 2},
 	};
 	return List;
 }

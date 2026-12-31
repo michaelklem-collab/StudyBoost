@@ -1,4 +1,5 @@
 #include "UI/LPHud.h"
+#include "Art/LPArt.h"
 #include "Game/LPGameInstance.h"
 #include "Game/LPGameState.h"
 #include "Game/LPInput.h"
@@ -7,6 +8,7 @@
 #include "LPLayout.h"
 #include "People/LPCharacter.h"
 #include "People/LPUsable.h"
+#include "UI/LPGuide.h"
 #include "UI/LPStyle.h"
 #include "Engine/World.h"
 #include "Widgets/Images/SImage.h"
@@ -92,8 +94,18 @@ void SLPHud::Construct(const FArguments& InArgs)
 				[ Bar(TAttribute<float>::CreateLambda([this]() { return Effort(); }), FSlateColor(Brass), 170, 12) ]
 			]
 		]
-		// What is known about the thing in hand
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 26) [ SAssignNew(FindingPanel, SBox) ]
+		// The first shift's advice, and what is known about the thing in hand
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 26)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 10)
+			[
+				SNew(SBorder).BorderImage(Pill()).BorderBackgroundColor(FSlateColor(Teal)).Padding(FMargin(20, 9))
+				.Visibility_Lambda([this]() { return GuideWords.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+				[ SNew(STextBlock).Font(Big(18)).ColorAndOpacity(FSlateColor(Paper)).Text_Lambda([this]() { return GuideWords; }).WrapTextAt(560).Justification(ETextJustify::Center) ]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center) [ SAssignNew(FindingPanel, SBox) ]
+		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(26, 22) [ SAssignNew(HelpPanel, SBox) ]
 	];
 }
@@ -110,7 +122,11 @@ FText SLPHud::Notice() const
 	if (!State) { return FText::GetEmpty(); }
 	const double Now = State->GetWorld()->GetTimeSeconds();
 	if (Now < State->TannoyUntil) { return FText::FromString(State->Tannoy); }
-	if (Now < State->LastPayout.At + 2.2 && State->LastPayout.bRight) { return FText::Format(LOCTEXT("Paid", "Returned!  +\u00A3{0}"), State->LastPayout.Earned); }
+	if (Now < State->LastPayout.At + 2.2 && State->LastPayout.bRight) 
+	{
+		const int32 Run = State->LastPayout.InARow;
+		return Run >= 3 ? FText::Format(LOCTEXT("PaidRun", "{1} in a row!  +\u00A3{0}"), State->LastPayout.Earned, Run) : FText::Format(LOCTEXT("Paid", "Returned!  +\u00A3{0}"), State->LastPayout.Earned);
+	}
 	if (State->Phase == ELPPhase::Waiting) { return LOCTEXT("Start", "Ring the bell on the counter when everybody's ready"); }
 	return FText::GetEmpty();
 }
@@ -166,10 +182,26 @@ void SLPHud::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime,
 	const ULPGameInstance* Instance = Player.IsValid() ? Player->GetGameInstance<ULPGameInstance>() : nullptr;
 	const bool bTeach = Instance && Instance->Settings() && !Instance->Settings()->bSeenHelp;
 
+	Teach(bTeach);
 	Refresh(FindingPanel, LastFindings, Hand, [this]() { return Findings(); });
 	Refresh(CardPanel, LastCards, Queue, [this]() { return Cards(); });
 	Refresh(TroublePanel, LastTrouble, Mess, [this]() { return Trouble(); });
 	Refresh(HelpPanel, LastHelp, bTeach ? FString(TEXT("help")) : FString(), [this]() { return Help(); });
+}
+
+void SLPHud::Teach(bool bTeach)
+{
+	GuideWords = FText::GetEmpty();
+	if (!bTeach && !bWasTeaching) { return; }
+	bWasTeaching = bTeach;
+	const FLPGuide Guide = bTeach ? FLPGuide::For(Game(), Me()) : FLPGuide();
+	GuideWords = Guide.Words;
+	ULPArt* Art = ULPArt::Get(Player.Get());
+	if (ALPBits* Bits = Art ? Art->Bits(Player.Get()) : nullptr)
+	{
+		if (Guide.Where.IsSet()) { Bits->Point(Guide.Where.GetValue()); }
+		else { Bits->StopPointing(); }
+	}
 }
 
 TSharedRef<SWidget> SLPHud::Cards() const

@@ -53,15 +53,21 @@ public:
 	/** Tells everything in earshot. */
 	void Noise(float Loudness);
 
+	/** Close enough to a party ball that has been set off. Works on every machine. */
+	static bool IsPartyNear(const UWorld* World, const FVector& At);
+
 	ULPItemBehaviour* GetBehaviour() const { return Behaviour; }
 	/** A customer has just turned it down, so it shouldn't be offered again until it moves away. */
 	float RefusedUntil = 0;
 	float RestingOnTray = 0;
+	/** Came with the ducks and will leave with the ducks, so nobody asks for it. */
+	bool bVisitor = false;
 
 protected:
 	virtual void SizeBody(float Scale) {}
 	virtual void Knocked(float Change, AActor* By) override;
 	virtual FName KnockSound() const override;
+	virtual void ShowSound(FName Sound, float Volume) override;
 	virtual void HoldersChanged() override;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Visual;
@@ -84,6 +90,7 @@ private:
 	UPROPERTY(Replicated) int32 Known = 0;
 
 	float Wobble = 0;
+	float SprayClock = 0;
 	float LastX = 0;
 };
 

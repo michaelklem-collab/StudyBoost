@@ -4,6 +4,7 @@
 #include "LostProperty.h"
 #include "LPMesh.h"
 #include "LPTypes.h"
+#include "Art/LPBits.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "LPArt.generated.h"
@@ -51,6 +52,10 @@ public:
 	/** Loops until stopped. Follows Where if given, otherwise plays everywhere. */
 	UAudioComponent* Loop(const UObject* Context, FName Name, USceneComponent* Where, float Volume);
 
+	/** Puffs, stars and the rest. Seen only on this machine. */
+	void Burst(const UObject* Context, ELPBurst Kind, const FVector& At, int32 Amount, const FLinearColor& Tint = FLinearColor::White);
+	ALPBits* Bits(const UObject* Context);
+
 	static FLinearColor Hue(lp::Colour Colour);
 	static FLinearColor SkinTone(int32 Index);
 
@@ -60,11 +65,13 @@ public:
 private:
 	UMaterialInterface* Paint(const FString& Slot, const FLinearColor& Tint, const FLinearColor& Skin);
 	ULPSound* MakeSound(FName Name, bool bRepeat);
+	USoundAttenuation* Distance();
 
 	UPROPERTY() TMap<FName, TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY() TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> Paints;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;
 	UPROPERTY() TObjectPtr<USoundAttenuation> Falloff;
+	TWeakObjectPtr<ALPBits> BitsHere;
 	TMap<FName, TArray<FString>> Slots;
 	TMap<FName, FLPSoundData> Sounds;
 };

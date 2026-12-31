@@ -30,6 +30,10 @@ ULPItemBehaviour* ULPItemBehaviour::Make(ALPItem* For, lp::Behaviour Kind)
 	case lp::Behaviour::Horn: Class = ULPHorn::StaticClass(); break;
 	case lp::Behaviour::Songbird: Class = ULPSongbird::StaticClass(); break;
 	case lp::Behaviour::Spiky: Class = ULPSpiky::StaticClass(); break;
+	case lp::Behaviour::Shy: Class = ULPShy::StaticClass(); break;
+	case lp::Behaviour::Loyal: Class = ULPLoyal::StaticClass(); break;
+	case lp::Behaviour::Jet: Class = ULPJet::StaticClass(); break;
+	case lp::Behaviour::Party: Class = ULPParty::StaticClass(); break;
 	case lp::Behaviour::None:
 	case lp::Behaviour::Count: break;
 	}
@@ -311,4 +315,127 @@ void ULPSpiky::Poked(ALPCharacter* By)
 {
 	if (By) { By->SayOuch(); }
 	Item()->LetEveryoneGo();
+}
+
+// Gnome
+void ULPShy::Think(float DeltaSeconds)
+{
+	ALPItem* Me = Item();
+	if (Me->IsHeld() || Me->IsMuffled()) { Unseen = 0; Moved = 0; return; }
+	const FVector Here = Me->GetActorLocation();
+	ALPCharacter* Nearest = nullptr;
+	double Best = FMath::Square(1200.0);
+	bool bWatched = false;
+	for (TActorIterator<ALPCharacter> It(Me->GetWorld()); It; ++It)
+	{
+		const FVector To = Here - It->GetPawnViewLocation();
+		if (To.SizeSquared() < Best) { Best = To.SizeSquared(); Nearest = *It; }
+		bWatched |= FVector::DotProduct(To.GetSafeNormal(), It->GetBaseAimRotation().Vector()) > .55;
+	}
+	if (bWatched)
+	{
+		if (Moved > 2 && Best < FMath::Square(800.0)) // caught
+		{
+			Me->MulticastSound(TEXT("giggle"), .7f, FMath::FRandRange(.95f, 1.1f));
+			Me->Reveal(Bit(Trait::MovesUnseen));
+		}
+		Moved = 0;
+		Unseen = 0;
+		return;
+	}
+	Unseen += DeltaSeconds;
+	if (!Nearest || Unseen < .8f || Best < FMath::Square(170.0)) { return; }
+	const FVector Tip = Me->GetActorUpVector();
+	Me->GetBody()->AddAngularImpulseInRadians(FVector::CrossProduct(Tip, FVector::UpVector) * 18 * DeltaSeconds, NAME_None, true);
+	if (Every(Hop, DeltaSeconds, .35f, .55f) && FMath::Abs(Me->Speed().Z) < 60)
+	{
+		Me->Shove((Nearest->GetActorLocation() - Here).GetSafeNormal2D() * 170 + FVector(0, 0, 190));
+		++Moved;
+	}
+}
+
+// Boomerang
+void ULPLoyal::Think(float DeltaSeconds)
+{
+	ALPItem* Me = Item();
+	if (Me->IsHeld()) { Thrower = Me->FirstHolder(); Away = -1; }
+	else if (Away < 0 && Me->SinceHeld() < .25f && Me->Speed().Size() > 420) { Away = 0; Whirl = 0; } // a throw can take a moment to show up as speed
+	if (Away < 0 || !IsValid(Thrower)) { return; }
+	Away += DeltaSeconds;
+	if (Every(Whirl, DeltaSeconds, .8f, .8f)) { Me->MulticastSound(TEXT("twirl"), .7f, 1); }
+	Me->GetBody()->SetPhysicsAngularVelocityInRadians(FVector(0, 0, 16));
+	if (Away < .55f) { return; }
+	const FVector To = Thrower->GetActorLocation() + FVector(0, 0, 30) - Me->GetActorLocation();
+	if (To.Size() < 130 || Away > 4)
+	{
+		if (To.Size() < 130)
+		{
+			Me->Reveal(Bit(Trait::ComesBack));
+			Me->Shove(-Me->Speed() * .85 + FVector(0, 0, 180)); // drops neatly at your feet, pleased with itself
+		}
+		Away = -1;
+		return;
+	}
+	const FVector Wanted = To.GetSafeNormal() * 640;
+	Me->Shove((Wanted - Me->Speed()) * FMath::Min(1.0f, 5 * DeltaSeconds) + FVector(0, 0, 980 * DeltaSeconds));
+}
+
+// Extinguisher
+void ULPJet::Poked(ALPCharacter* By)
+{
+	ALPItem* Me = Item();
+	if (Me->IsActive()) { return; }
+	Left = 2.4f;
+	Me->SetActive(true);
+	Me->MulticastSound(TEXT("hiss"), 1, 1);
+	Me->Noise(.5f);
+	if (ALPCharacter* Who = Me->FirstHolder()) { Who->LaunchCharacter(-Me->GetActorForwardVector().GetSafeNormal2D() * 620 + FVector(0, 0, 260), true, true); }
+}
+void ULPJet::Think(float DeltaSeconds)
+{
+	ALPItem* Me = Item();
+	if (!Me->IsActive()) { return; }
+	Left -= DeltaSeconds;
+	if (Left <= 0) { Me->SetActive(false); return; }
+	const FVector Nozzle = Me->GetActorForwardVector(), Here = Me->GetActorLocation();
+	if (!Me->IsHeld())
+	{
+		Me->Shove(-Nozzle * 1500 * DeltaSeconds + FVector(0, 0, 420 * DeltaSeconds));
+		Me->GetBody()->AddAngularImpulseInRadians(FVector(0, 0, 1) * 9 * DeltaSeconds, NAME_None, true);
+	}
+	for (TActorIterator<ALPItem> It(Me->GetWorld()); It; ++It)
+	{
+		const FVector Out = It->GetActorLocation() - Here;
+		if (*It != Me && !It->IsHeld() && Out.Size() < 380 && FVector::DotProduct(Out.GetSafeNormal(), Nozzle) > .7) { It->Shove(Nozzle * 1900 * DeltaSeconds / FMath::Max(1.5f, It->Mass())); }
+	}
+	for (TActorIterator<ALPPuddle> It(Me->GetWorld()); It; ++It)
+	{
+		if (FVector::DistSquared(It->GetActorLocation(), Here) < FMath::Square(260.0)) { It->Destroy(); }
+	}
+}
+
+// Party ball
+void ULPParty::Poked(ALPCharacter* By)
+{
+	ALPItem* Me = Item();
+	if (Me->IsActive()) { return; } // it ends when it ends
+	Left = 7.25f;
+	Beat = 0;
+	Me->SetActive(true);
+	Me->MulticastSound(TEXT("party"), 1, 1);
+	Me->Noise(.5f);
+}
+void ULPParty::Think(float DeltaSeconds)
+{
+	ALPItem* Me = Item();
+	if (!Me->IsActive()) { return; }
+	Left -= DeltaSeconds;
+	if (Left <= 0) { Me->SetActive(false); return; }
+	Me->GetBody()->AddAngularImpulseInRadians(FVector(0, 0, 1) * 6 * DeltaSeconds, NAME_None, true);
+	if (!Every(Beat, DeltaSeconds, 60.0f / 132, 60.0f / 132)) { return; }
+	for (TActorIterator<ALPItem> It(Me->GetWorld()); It; ++It)
+	{
+		if (It->IsHeld() || It->IsMuffled() || It->Def().Acts == lp::Behaviour::Nervous || FVector::DistSquared(It->GetActorLocation(), Me->GetActorLocation()) > FMath::Square(520.0)) { continue; }
+		It->Shove(FVector(FMath::FRandRange(-25.0f, 25.0f), FMath::FRandRange(-25.0f, 25.0f), 150));
+	}
 }

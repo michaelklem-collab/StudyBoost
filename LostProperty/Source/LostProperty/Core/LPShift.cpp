@@ -99,6 +99,13 @@ std::vector<ItemKey> PackTrain(Rng& R, int Amount, int Day)
 	return Out;
 }
 
+std::vector<ItemKey> PackDucks(Rng& R, int Amount)
+{
+	std::vector<ItemKey> Out;
+	for (int I = 0; I < Amount; ++I) { Out.push_back({FindItem("rubber_duck"), static_cast<Colour>(R.Below(static_cast<int>(Colour::Count)))}); }
+	return Out;
+}
+
 int Ledger::FreeWindow() const
 {
 	for (int I = 0; I < Windows; ++I)
@@ -132,6 +139,7 @@ std::vector<Request> Ledger::Tick(float Dt)
 		{
 			D.bBusy = false;
 			++Books.LeftUnhappy;
+			Run = 0;
 			Left.push_back(D.Who);
 		}
 	}
@@ -145,6 +153,7 @@ Verdict Ledger::Deliver(int Window, const ItemKey& Item, bool bBroken, Request* 
 	if (!(D.Who.Wanted == Item))
 	{
 		++Books.Wrong;
+		Run = 0;
 		// Costs a fifth of their patience but always leaves a few seconds, and always teaches something.
 		D.Who.Patience = std::max(std::min(D.Who.Patience, 6.0f), D.Who.Patience - D.Who.PatienceMax * .2f);
 		LearnFromMistake(D.Who, Item);
@@ -156,7 +165,9 @@ Verdict Ledger::Deliver(int Window, const ItemKey& Item, bool bBroken, Request* 
 	++Books.Served;
 	PatienceLeftSum += Left;
 	Books.Fees += bBroken ? Value / 3 : Value;
-	Books.Tips += bBroken ? 0 : static_cast<int>(std::lround(static_cast<float>(Value) * .8f * Left * P.Tip));
+	Books.Tips += bBroken ? 0 : static_cast<int>(std::lround(static_cast<float>(Value) * .8f * Left * P.Tip)) + RunBonus(Run);
+	Run = bBroken ? 0 : Run + 1;
+	Books.BestRun = std::max(Books.BestRun, Run);
 	if (OutServed) { *OutServed = D.Who; }
 	D.bBusy = false;
 	return bBroken ? Verdict::RightButBroken : Verdict::Right;
@@ -197,6 +208,7 @@ Report Ledger::Close(int ItemsOnFloor)
 	else if (B.Wrong > B.Served) { B.Headline = "Most people went home with a story instead of their belongings."; }
 	else if (ItemsOnFloor >= 14) { B.Headline = "The floor is now considered a shelf."; }
 	else if (B.Grade == 'S') { B.Headline = "Suspiciously good. An inquiry has been opened."; }
+	else if (B.BestRun >= 6) { B.Headline = "Return after return after return. The clock stopped to watch."; }
 	else if (B.Grade == 'A') { B.Headline = "A fine shift. The ghost asked for you by name."; }
 	else if (B.LeftUnhappy >= 4) { B.Headline = "The queue has formed a committee."; }
 	else { B.Headline = "The department remains open. That is the main thing."; }

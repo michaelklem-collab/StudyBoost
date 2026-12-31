@@ -43,8 +43,11 @@ enum class Trait : uint8_t
 	Light, Middling, Heavy, ChangesWeight,
 	// Noticed when it misbehaves
 	Mimics, MovesThings, Leaks, PullsMetal, Fragile,
+	// Added later. The order can't change, so MethodFor says how these are found
+	MovesUnseen, ComesBack, GoesOff, StartsParty,
 	Count
 };
+static_assert(static_cast<int>(Trait::Count) <= 31, "trait sets are sent as a signed 32-bit number");
 using TraitSet = uint32_t;
 constexpr TraitSet Bit(Trait T) { return 1u << static_cast<uint32_t>(T); }
 constexpr bool Has(TraitSet S, Trait T) { return (S & Bit(T)) != 0; }
@@ -59,7 +62,7 @@ enum class Material : uint8_t { Rubber, Leather, Wood, Metal, Glass, Card, Count
 /** Which piece of game code drives the object. "None" objects are honest, ordinary decoys. */
 enum class Behaviour : uint8_t
 {
-	None, LoudDuck, StubbornLid, ShiftingWeight, Floaty, Copycat, OrbitClock, BagOfBags, Nervous, Magnetic, Leaky, Horn, Songbird, Spiky,
+	None, LoudDuck, StubbornLid, ShiftingWeight, Floaty, Copycat, OrbitClock, BagOfBags, Nervous, Magnetic, Leaky, Horn, Songbird, Spiky, Shy, Loyal, Jet, Party,
 	Count
 };
 

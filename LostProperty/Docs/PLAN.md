@@ -80,7 +80,7 @@ LostProperty/
 
 ![Objects](images/items.png)
 
-**Objects (18).** Each has its own model, sounds, facts to find and value.
+**Objects (22).** Each has its own model, sounds, facts to find and value.
 
 | Object | What it does | Object | What it does |
 |---|---|---|---|
@@ -93,18 +93,26 @@ LostProperty/
 | Bag of bags | Contains bags | Teapot | Rattles |
 | Nervous vase | Breaks from knocks, pokes and noise | Briefcase | Easily mistaken for the suitcase |
 | Clingy magnet | Collects metal things | Single boot | Smells |
+| Shy gnome | Creeps up on you when nobody is looking | Loyal boomerang | Comes back to whoever threw it |
+| Excitable extinguisher | Takes off. Mops up slime | Party ball | Everybody dances, whether they like it or not |
 
 ![People](images/people.png)
 
 **People.** Staff in four colours, six kinds of customer and an inspector. Bodies are separate parts animated in code.
 
-**Events (7).** Power cut, belt overdrive, bumper train, shelf collapse, gravity hiccup, inspection, mystery shipment.
+**Events (9).** Power cut, belt overdrive, bumper train, shelf collapse, gravity hiccup, inspection, mystery shipment, wet floor, ducks.
+
+**Effects.** Puffs, stars, shards, confetti, coins, notes and comic-book noise lines. Small meshes moved by `ALPBits`, set off by the same messages as the sounds.
+
+**First shift.** `FLPGuide` watches what a new player is doing and tells them the next step, with an arrow. It stops after one full shift.
+
+**Streaks.** Three or more right in a row pay an extra tip each, up to £10. A mistake, a breakage handed over or a customer giving up starts it again.
 
 **Unlocks (8).** Trolley, scanner arch, quiet cupboard, spare fuse and four hats. All are bought with money earned in the game.
 
 **Room.** Walls, roof, counter, windows, belt, four shelves, scale, breaker, notice board, bell, lamps, benches, clock, posters, plants, platform and train.
 
-**Sound (49 files).** Knocks for six materials, object and event sounds, wordless voices, a room loop, and two music loops that layer together when things go wrong.
+**Sound (54 files).** Knocks for six materials, object and event sounds, wordless voices, a room loop, and two music loops that layer together when things go wrong.
 
 **Wanted later:** a proper logo, a music pass by a composer, more customers, a second station.
 
@@ -123,7 +131,7 @@ LostProperty/
 ### Phase 2. Fun
 - [ ] **Play it for an hour and tune the feel**: grip, throw power, walking speed, belt speed, how loud things are
 - [ ] Watch three people play for the first time without helping them
-- [~] 13 object behaviours, 7 events, 6 customers, 8 unlocks
+- [~] 17 object behaviours, 9 events, 6 customers, 8 unlocks
 - [x] Difficulty and prices against simulated players
 - [ ] Remove whatever isn't funny
 

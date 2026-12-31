@@ -184,3 +184,54 @@ public:
 private:
 	float Held = 0;
 };
+
+/** Only moves when nobody is looking, and only ever closer. */
+UCLASS()
+class ULPShy : public ULPItemBehaviour
+{
+	GENERATED_BODY()
+public:
+	virtual void Think(float DeltaSeconds) override;
+private:
+	float Unseen = 0;
+	float Hop = 0;
+	int32 Moved = 0;
+};
+
+/** Thrown away, it turns round and comes back to whoever threw it. */
+UCLASS()
+class ULPLoyal : public ULPItemBehaviour
+{
+	GENERATED_BODY()
+public:
+	virtual void Think(float DeltaSeconds) override;
+private:
+	UPROPERTY() TObjectPtr<ALPCharacter> Thrower;
+	float Away = -1; // seconds since it was thrown, or -1
+	float Whirl = 0;
+};
+
+/** One press and it's off. Takes the hand it was in some of the way, and mops up slime. */
+UCLASS()
+class ULPJet : public ULPItemBehaviour
+{
+	GENERATED_BODY()
+public:
+	virtual void Think(float DeltaSeconds) override;
+	virtual void Poked(ALPCharacter* By) override;
+private:
+	float Left = 0;
+};
+
+/** Four bars. Everything nearby jumps on the beat, whether it wants to or not. */
+UCLASS()
+class ULPParty : public ULPItemBehaviour
+{
+	GENERATED_BODY()
+public:
+	virtual void Think(float DeltaSeconds) override;
+	virtual void Poked(ALPCharacter* By) override;
+private:
+	float Left = 0;
+	float Beat = 0;
+};

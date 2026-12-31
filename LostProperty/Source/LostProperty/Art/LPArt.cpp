@@ -257,13 +257,8 @@ ULPSound* ULPArt::MakeSound(FName Name, bool bRepeat)
 	return Sound;
 }
 
-void ULPArt::Play(const UObject* Context, FName Name, const FVector& At, float Volume, float Pitch)
+USoundAttenuation* ULPArt::Distance()
 {
-	ULPSound* Sound = Volume * EffectsVolume > .01f ? MakeSound(Name, false) : nullptr;
-	if (!Sound)
-	{
-		return;
-	}
 	if (!Falloff)
 	{
 		Falloff = NewObject<USoundAttenuation>(this);
@@ -272,7 +267,17 @@ void ULPArt::Play(const UObject* Context, FName Name, const FVector& At, float V
 		Falloff->Attenuation.AttenuationShapeExtents = FVector(250, 0, 0);
 		Falloff->Attenuation.FalloffDistance = 2200;
 	}
-	if (UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(Context, Sound, At, FRotator::ZeroRotator, Volume * EffectsVolume, Pitch, 0, Falloff))
+	return Falloff;
+}
+
+void ULPArt::Play(const UObject* Context, FName Name, const FVector& At, float Volume, float Pitch)
+{
+	ULPSound* Sound = Volume * EffectsVolume > .01f ? MakeSound(Name, false) : nullptr;
+	if (!Sound)
+	{
+		return;
+	}
+	if (UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(Context, Sound, At, FRotator::ZeroRotator, Volume * EffectsVolume, Pitch, 0, Distance()))
 	{
 		// Generated sounds don't end by themselves.
 		Audio->StopDelayed(Sound->Duration / FMath::Max(Pitch, .1f) + .05f);
@@ -297,7 +302,25 @@ UAudioComponent* ULPArt::Loop(const UObject* Context, FName Name, USceneComponen
 	}
 	if (Where)
 	{
-		return UGameplayStatics::SpawnSoundAttached(Sound, Where, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, Volume, 1, 0, Falloff);
+		return UGameplayStatics::SpawnSoundAttached(Sound, Where, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, Volume, 1, 0, Distance());
 	}
 	return UGameplayStatics::SpawnSound2D(Context, Sound, Volume);
+}
+
+ALPBits* ULPArt::Bits(const UObject* Context)
+{
+	UWorld* World = Context ? Context->GetWorld() : nullptr;
+	if (!World || World->bIsTearingDown) { return nullptr; }
+	ALPBits* Here = BitsHere.Get();
+	if (!Here || Here->GetWorld() != World)
+	{
+		Here = World->SpawnActor<ALPBits>(ALPBits::StaticClass(), FTransform::Identity);
+		BitsHere = Here;
+	}
+	return Here;
+}
+
+void ULPArt::Burst(const UObject* Context, ELPBurst Kind, const FVector& At, int32 Amount, const FLinearColor& Tint)
+{
+	if (ALPBits* Here = Bits(Context)) { Here->Burst(Kind, At, Amount, Tint); }
 }

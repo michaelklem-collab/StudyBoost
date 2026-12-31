@@ -197,5 +197,6 @@ void ALPGrabbable::MulticastSound_Implementation(FName Sound, float Volume, floa
 	if (ULPArt* Art = ULPArt::Get(this))
 	{
 		Art->Play(this, Sound, GetActorLocation(), Volume, Pitch);
+		ShowSound(Sound, Volume);
 	}
 }

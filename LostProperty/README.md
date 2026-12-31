@@ -13,7 +13,7 @@ A first-person co-op comedy for one to four players, in Unreal Engine 5.9. You r
 | Part | State |
 |---|---|
 | Rules: objects, clues, customers, shift plans, money, unlocks | Tested with two compilers |
-| 88 models, 49 sounds, room layout | Tested for damage, size, direction and fit. Nobody has listened to the sounds yet |
+| 100 models, 54 sounds, room layout | Tested for damage, size, direction and fit. Nobody has listened to the sounds yet |
 | Difficulty and prices | Tuned with simulated players only |
 | Unreal code: physics, people, events, networking, screens | Written. Checked against a stand-in for Unreal's API, which can't prove it compiles |
 | Steam, voice chat, dedicated servers | Not started |

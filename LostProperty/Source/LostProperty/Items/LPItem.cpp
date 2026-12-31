@@ -171,6 +171,29 @@ void ALPItem::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	RideBelt(DeltaSeconds);
+	// Everyone works this out for themselves, so things that arrive or spill out halfway through float as well.
+	const ALPGameState* State = GetWorld()->GetGameState<ALPGameState>();
+	const bool bFalls = !State || State->Event != static_cast<uint8>(lp::EventId::GravityHiccup);
+	if (Body->IsGravityEnabled() != bFalls)
+	{
+		Body->SetEnableGravity(bFalls);
+		Body->WakeAllRigidBodies();
+	}
+	if (bActive && !bWrapped && !bBroken && (Def().Acts == lp::Behaviour::Jet || Def().Acts == lp::Behaviour::Party))
+	{
+		const bool bJet = Def().Acts == lp::Behaviour::Jet;
+		SprayClock -= DeltaSeconds;
+		if (ULPArt* Art = SprayClock <= 0 ? ULPArt::Get(this) : nullptr)
+		{
+			SprayClock = bJet ? .05f : .2f;
+			if (bJet) { Art->Burst(this, ELPBurst::Puff, GetActorLocation() + GetActorForwardVector() * 32 + GetActorUpVector() * 14, 2); }
+			else
+			{
+				Art->Burst(this, ELPBurst::Confetti, GetActorLocation(), 3);
+				Art->Burst(this, ELPBurst::Notes, GetActorLocation() + FVector(0, 0, 24), 1);
+			}
+		}
+	}
 
 	// Squash and stretch, so every knock and change is readable from across the room.
 	Wobble = FMath::Max(0.0f, Wobble - DeltaSeconds * 2.2f);
@@ -304,6 +327,30 @@ void ALPItem::Poke(ALPCharacter* By)
 	if (Behaviour) { Behaviour->Poked(By); }
 }
 
+void ALPItem::ShowSound(FName Sound, float Volume)
+{
+	ULPArt* Art = ULPArt::Get(this);
+	if (!Art) { return; }
+	const FVector At = GetActorLocation(), Over = At + FVector(0, 0, 26);
+	const FLinearColor Tint = ULPArt::Hue(Key().Hue);
+	if (Sound == TEXT("smash")) { Art->Burst(this, ELPBurst::Shards, At, 16, Tint); Art->Burst(this, ELPBurst::Puff, At, 5); }
+	else if (Sound == TEXT("duck") || Sound == TEXT("honk") || Sound == TEXT("crack") || Sound == TEXT("giggle")) { Art->Burst(this, ELPBurst::Lines, Over, 7); }
+	else if (Sound == TEXT("song")) { Art->Burst(this, ELPBurst::Notes, Over, 4); }
+	else if (Sound == TEXT("pop") && Volume < .4f) { Art->Burst(this, ELPBurst::Stars, Over, 5); } // found something out
+	else if (Sound == TEXT("scan")) { Art->Burst(this, ELPBurst::Stars, Over, 7); }
+	else if (Sound == TEXT("pop") || Sound == TEXT("whoomph") || Sound == TEXT("lid")) { Art->Burst(this, ELPBurst::Puff, At, 4); }
+	else if (Sound == TEXT("rattle") || Sound == TEXT("slosh") || Sound == TEXT("sniff")) { Art->Burst(this, ELPBurst::Lines, Over, 5); }
+}
+
+bool ALPItem::IsPartyNear(const UWorld* World, const FVector& At)
+{
+	for (TActorIterator<ALPItem> It(World); It; ++It)
+	{
+		if (It->bActive && !It->bBroken && It->Def().Acts == lp::Behaviour::Party && FVector::DistSquared(It->GetActorLocation(), At) < FMath::Square(900.0)) { return true; }
+	}
+	return false;
+}
+
 void ALPItem::Hear(float Loudness, ALPItem* From)
 {
 	if (Behaviour && !bBroken && !bWrapped && !IsMuffled()) { Behaviour->Heard(Loudness, From); }
@@ -322,6 +369,11 @@ void ALPItem::Noise(float Loudness)
 void ALPItem::Knocked(float Change, AActor* By)
 {
 	Wobble = FMath::Max(Wobble, FMath::Clamp(Change / 700.0f, 0.0f, 1.0f));
+	if (ULPArt* Art = Change > 240 ? ULPArt::Get(this) : nullptr)
+	{
+		Art->Burst(this, ELPBurst::Puff, GetActorLocation(), Change > 500 ? 4 : 2);
+		if (Change > 650) { Art->Burst(this, ELPBurst::Stars, GetActorLocation(), 4); }
+	}
 	if (HasAuthority() && Behaviour && !bBroken && !bWrapped) { Behaviour->Struck(Change); }
 }
 

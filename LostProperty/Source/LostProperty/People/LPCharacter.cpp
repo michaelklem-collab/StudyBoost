@@ -207,8 +207,10 @@ void ALPCharacter::Tick(float DeltaSeconds)
 	const float Load = Held ? lp::Grab::WalkScale(Held->Mass(), Held->HolderCount()) : 1;
 	Move->MaxWalkSpeed = bBonked ? 0 : Walk * Load;
 	Move->GravityScale = Item && Item->IsActive() && Item->Def().Acts == lp::Behaviour::Floaty ? .22f : 1.25f;
-	Move->GroundFriction = PuddlesUnderfoot > 0 ? .35f : 8;
-	Move->BrakingDecelerationWalking = PuddlesUnderfoot > 0 ? 90 : 2600;
+	const ALPGameState* Station = GetWorld()->GetGameState<ALPGameState>();
+	const bool bPolished = Station && Station->Event == static_cast<uint8>(lp::EventId::WetFloor);
+	Move->GroundFriction = PuddlesUnderfoot > 0 ? .35f : bPolished ? .9f : 8;
+	Move->BrakingDecelerationWalking = PuddlesUnderfoot > 0 ? 90 : bPolished ? 220 : 2600;
 
 	if (IsLocallyControlled())
 	{
@@ -232,6 +234,7 @@ void ALPCharacter::Act(float DeltaSeconds)
 	Figure->LookPitch = FRotator::NormalizeAxis(Aim.Pitch);
 	Figure->bAirborne = GetCharacterMovement()->IsFalling();
 	Figure->bDizzy = bBonked;
+	Figure->bJoyful = !bBonked && !Held && ALPItem::IsPartyNear(GetWorld(), GetActorLocation());
 	Figure->bWaving = bWaving;
 	Figure->LeftHandAt.Reset();
 	Figure->RightHandAt.Reset();

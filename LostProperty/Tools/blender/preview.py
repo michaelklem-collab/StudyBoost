@@ -164,16 +164,16 @@ def backdrop(colour):
 def items_sheet():
     clear()
     backdrop((.95, .62, .3))
-    names = ["rubber_duck", "suitcase", "umbrella", "clock", "toy_robot", "vase", "magnet", "slime_jar", "birdcage", "shifty_box", "bag", "cactus", "snow_globe", "trumpet", "bowling_ball", "teapot", "briefcase", "boot", "parcel", "bits_box", "umbrella_open"]
+    names = ["rubber_duck", "suitcase", "umbrella", "clock", "toy_robot", "vase", "magnet", "slime_jar", "birdcage", "shifty_box", "bag", "cactus", "snow_globe", "trumpet", "bowling_ball", "teapot", "briefcase", "boot", "parcel", "gnome", "boomerang", "extinguisher", "party_ball", "umbrella_open"]
     half = {i["id"]: (i["half"][0] if i["shape"] == 1 else i["half"][2]) for i in DATA["items"]}
-    hue = [1, 0, 2, 0, 3, 4, 0, 2, 1, 5, 3, 0, 0, 1, 2, 3, 4, 1, 0, 2, 0]
+    hue = [1, 0, 2, 0, 3, 4, 0, 2, 1, 5, 3, 0, 0, 1, 2, 3, 4, 1, 0, 0, 3, 0, 4, 2]
     for i, n in enumerate(names):
-        r, c = divmod(i, 7)
-        x, y = 105 * r, (c - 3) * 88
+        r, c = divmod(i, 8)
+        x, y = 105 * r, (c - 3.5) * 74
         put(n, x, y, half.get(n, 17 if n == "parcel" else 15 if n == "bits_box" else 48), 12 + (i * 29) % 50, HUES[hue[i]])
         if n == "suitcase":
             put("suitcase_open", x, y, half[n], 12 + 29, HUES[hue[i]])
-    scene((1600, 900), (900, 0, 520), (105, 0, 30), 58, 40, (1, .95, .9), .55)
+    scene((1600, 900), (1010, 0, 580), (105, 0, 30), 58, 40, (1, .95, .9), .55)
     light("AREA", (300, -400, 600), 5.5e6, size=300, rot=(-35, 25, 0))
     light("SUN", (0, 0, 500), 2.2, rot=(35, 25, 0))
     shoot("items")

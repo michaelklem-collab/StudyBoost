@@ -126,6 +126,23 @@ static void Books()
 	const Report End = L.Close(3);
 	EXPECT(End.Served == 2 && End.LeftUnhappy == 1 && End.Wrong == 31 && End.Pay >= 10);
 
+	// Three or more in a row pays extra, and any slip starts the count again.
+	Ledger Good;
+	int Before = 0;
+	for (int I = 0; I < 8; ++I)
+	{
+		EXPECT(Good.Open(0, Q) && Good.Deliver(0, Room[0], false) == Verdict::Right && Good.InARow() == I + 1);
+		const int Tip = Good.SoFar().Tips - Before;
+		Before = Good.SoFar().Tips;
+		EXPECT(Tip >= Ledger::RunBonus(I));
+	}
+	EXPECT(Ledger::RunBonus(0) == 0 && Ledger::RunBonus(1) == 0 && Ledger::RunBonus(2) == 2 && Ledger::RunBonus(6) == 10 && Ledger::RunBonus(60) == 10);
+	EXPECT(Good.Open(0, Q) && Good.Deliver(0, Room[2], false) == Verdict::Wrong && Good.InARow() == 0);
+	EXPECT(Good.Deliver(0, Room[0], false) == Verdict::Right && Good.InARow() == 1);
+	EXPECT(Good.Open(0, Q) && Good.Tick(9999).size() == 1 && Good.InARow() == 0);
+	EXPECT(Good.Close(0).BestRun == 8);
+	EXPECT(PackDucks(R, 9).size() == 9 && PackDucks(R, 1)[0].Def == FindItem("rubber_duck"));
+
 	Ledger Idle;
 	const Report Nothing = Idle.Close(0);
 	EXPECT(Nothing.Score == 0 && Nothing.Grade == 'D' && Nothing.Pay == 10);
@@ -194,7 +211,8 @@ static void Art()
 	for (const lp::Paint& P : Paints()) { Paint.insert(P.Slot); }
 	std::vector<std::string> Names = {"hand", "foot", "eyes", "mouth", "bubble", "stars", "staff_body", "staff_head", "hat_cap", "hat_bowler", "hat_traffic", "hat_plant", "hat_propeller", "propeller",
 		"body_inspector", "head_inspector", "suitcase_open", "umbrella_open", "bag_small", "parcel", "bits_box", "slime_puddle", "belt_slat", "shelf", "shelf_plank", "scale", "breaker", "breaker_lever",
-		"cupboard", "scanner_arch", "trolley", "bell", "clock_hand", "train"};
+		"cupboard", "scanner_arch", "trolley", "bell", "clock_hand", "train",
+		"bit_shard", "bit_star", "bit_puff", "bit_confetti", "bit_line", "bit_coin", "bit_note", "pointer"};
 	for (const Piece& P : Station::Pieces()) { Names.push_back(P.Mesh); }
 	for (const Persona& P : Personas()) { Names.push_back(std::string("body_") + P.Id); Names.push_back(std::string("head_") + P.Id); }
 	for (const ItemDef& D : Items()) { Names.push_back(D.Id); }
@@ -274,7 +292,7 @@ static void Sounds()
 		// Cut short, it must be refused or read safely, never run off the end.
 		for (size_t Cut = 0; Cut < 64; ++Cut) { Sound Part; ReadWav(Raw.data(), Raw.size() * Cut / 64, Part); EXPECT(Part.Samples.size() <= Wave.Samples.size()); }
 	}
-	EXPECT(Files >= 49);
+	EXPECT(Files >= 54);
 	std::printf("%d sounds, %.0f seconds\n", Files, Seconds);
 }
 

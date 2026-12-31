@@ -42,5 +42,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Music;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicRush;
 
-	float BeltOffset = 0, TrainTime = 99, Brightness = 1, Rush = 0;
+	float BeltOffset = 0, TrainTime = 99, Brightness = 1, Rush = 0, PartyClock = 0;
+	bool bWasParty = false;
 };

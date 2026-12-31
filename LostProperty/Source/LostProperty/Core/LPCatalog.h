@@ -34,7 +34,7 @@ struct Persona
 };
 const std::vector<Persona>& Personas();
 
-enum class EventId : uint8_t { PowerCut, BeltOverdrive, BumperTrain, ShelfCollapse, GravityHiccup, Inspection, MysteryShipment, Count };
+enum class EventId : uint8_t { PowerCut, BeltOverdrive, BumperTrain, ShelfCollapse, GravityHiccup, Inspection, MysteryShipment, WetFloor, Ducks, Count };
 struct EventDef
 {
 	EventId Id;

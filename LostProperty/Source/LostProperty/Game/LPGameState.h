@@ -50,6 +50,7 @@ struct FLPReport
 	UPROPERTY() int32 Bonus = 0;
 	UPROPERTY() int32 Fines = 0;
 	UPROPERTY() int32 Pay = 0;
+	UPROPERTY() int32 BestRun = 0;
 	UPROPERTY() int32 Reputation = 0;
 	UPROPERTY() int32 Score = 0;
 	UPROPERTY() uint8 Grade = 'D';
@@ -78,7 +79,7 @@ public:
 	UFUNCTION(NetMulticast, Reliable) void MulticastTannoy(const FString& Words);
 	UFUNCTION(NetMulticast, Reliable) void MulticastTrain();
 	/** Yes or no at a window, for everyone to hear. */
-	UFUNCTION(NetMulticast, Reliable) void MulticastServed(uint8 Window, bool bRight, int32 Earned);
+	UFUNCTION(NetMulticast, Reliable) void MulticastServed(uint8 Window, bool bRight, int32 Earned, int32 InARow);
 
 	UPROPERTY(Replicated) ELPPhase Phase = ELPPhase::Waiting;
 	UPROPERTY(Replicated) float ClosesAt = 0;
@@ -99,6 +100,6 @@ public:
 	// For the screen. Filled in on each machine.
 	FString Tannoy;
 	float TannoyUntil = 0;
-	struct FPayout { int32 Window = 0; bool bRight = false; int32 Earned = 0; float At = -10; };
+	struct FPayout { int32 Window = 0; bool bRight = false; int32 Earned = 0; int32 InARow = 0; float At = -10; };
 	FPayout LastPayout;
 };

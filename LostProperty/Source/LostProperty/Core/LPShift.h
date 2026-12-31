@@ -27,6 +27,9 @@ ShiftPlan PlanShift(uint64_t Seed, int Day, int Players);
 /** Picks what is in a delivery. At least one pair is easy to confuse, so inspecting always matters. */
 std::vector<ItemKey> PackTrain(Rng& R, int Amount, int Day);
 
+/** Ducks. */
+std::vector<ItemKey> PackDucks(Rng& R, int Amount);
+
 /** Live objects allowed in the room. Keeps physics and bandwidth predictable. */
 constexpr int MaxLiveItems = 64;
 
@@ -36,6 +39,7 @@ struct Report
 {
 	int Served = 0, Wrong = 0, LeftUnhappy = 0, Broken = 0, OnFloor = 0;
 	int Fees = 0, Tips = 0, Fines = 0, Bonus = 0, Pay = 0;
+	int BestRun = 0; // most returned in a row without a slip
 	int Reputation = 0;
 	int Score = 0; // 0 to 100
 	char Grade = 'D';
@@ -62,11 +66,16 @@ public:
 	/** Closes up. Anyone still waiting goes home unhappy. */
 	Report Close(int ItemsOnFloor);
 	const Report& SoFar() const { return Books; }
+	/** How many have been right since the last mistake, breakage handed over, or customer lost. */
+	int InARow() const { return Run; }
+	/** Extra tip for the next one, given how many are already in a row. */
+	static int RunBonus(int Already) { return Already < 2 ? 0 : Already > 6 ? 10 : 2 * (Already - 1); }
 
 private:
 	struct Desk { bool bBusy = false; Request Who; };
 	Desk Desks[Windows];
 	Report Books;
 	float PatienceLeftSum = 0;
+	int Run = 0;
 };
 }

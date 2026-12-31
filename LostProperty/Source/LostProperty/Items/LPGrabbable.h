@@ -62,6 +62,8 @@ protected:
 	/** Something knocked into it. Change is roughly how much its speed changed, in cm/s. Runs everywhere. */
 	virtual void Knocked(float Change, AActor* By) {}
 	virtual FName KnockSound() const { return TEXT("hit_wood"); }
+	/** Something to see with each sound, for anyone playing with the volume down. Runs everywhere. */
+	virtual void ShowSound(FName Sound, float Volume) {}
 	virtual bool StaysOnFloor() const { return false; }
 	virtual bool KeepsUpright() const { return true; }
 

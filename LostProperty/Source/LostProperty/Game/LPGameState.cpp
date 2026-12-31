@@ -56,16 +56,24 @@ void ALPGameState::MulticastTrain_Implementation()
 	for (TActorIterator<ALPStation> It(GetWorld()); It; ++It) { It->TrainArrives(); }
 }
 
-void ALPGameState::MulticastServed_Implementation(uint8 Window, bool bRight, int32 Earned)
+void ALPGameState::MulticastServed_Implementation(uint8 Window, bool bRight, int32 Earned, int32 InARow)
 {
 	LastPayout.Window = Window;
 	LastPayout.bRight = bRight;
 	LastPayout.Earned = Earned;
+	LastPayout.InARow = InARow;
 	LastPayout.At = GetWorld()->GetTimeSeconds();
 	if (ULPArt* Art = ULPArt::Get(this))
 	{
 		const FVector At(lp::Station::WindowX[FMath::Min<int32>(Window, 2)], lp::Station::CounterY, 130);
 		Art->Play(this, bRight ? TEXT("yes") : TEXT("no"), At, 1, 1);
-		if (bRight) { Art->Play(this, TEXT("till"), At, .8f, 1); }
+		if (bRight)
+		{
+			Art->Play(this, TEXT("till"), At, .8f, 1);
+			Art->Burst(this, ELPBurst::Confetti, At, 14 + 6 * FMath::Min(InARow, 5));
+			Art->Burst(this, ELPBurst::Coins, At, FMath::Clamp(Earned / 5, 2, 10));
+			if (InARow >= 3) { Art->Play(this, TEXT("run"), At, .8f, 1 + .06f * FMath::Min(InARow - 3, 5)); }
+		}
+		else { Art->Burst(this, ELPBurst::Puff, At, 6); }
 	}
 }

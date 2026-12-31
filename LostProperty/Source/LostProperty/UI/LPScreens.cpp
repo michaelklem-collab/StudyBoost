@@ -361,6 +361,7 @@ TSharedRef<SWidget> SLPScreens::Report()
 	};
 	const auto Pounds = [](int32 Amount) { return FText::FromString(FString::Printf(TEXT("%s\u00A3%d"), Amount < 0 ? TEXT("-") : TEXT(""), FMath::Abs(Amount))); };
 	Row(LOCTEXT("Served", "Returned to their owners"), FText::AsNumber(R.Served), Good);
+	if (R.BestRun >= 3) { Row(LOCTEXT("BestRun", "Most in a row"), FText::AsNumber(R.BestRun), Good); }
 	Row(LOCTEXT("LeftCross", "Customers who gave up"), FText::AsNumber(R.LeftUnhappy), R.LeftUnhappy ? Bad : Ink);
 	Row(LOCTEXT("WrongOnes", "Wrong things handed over"), FText::AsNumber(R.Wrong), R.Wrong ? Bad : Ink);
 	Row(LOCTEXT("Broken", "Things broken"), FText::AsNumber(R.Broken), R.Broken ? Bad : Ink);

@@ -291,5 +291,107 @@ def slime_puddle():
     return m
 
 
+def gnome():
+    m = Model("gnome")
+    m.lathe([(9, -27), (13.4, -26), (14, -20), (12.6, -10), (9, -2), (6, 1)], (0, 0, 0), "Tint", n=24).cyl(13.6, 3, (0, 0, -14), "Ink", bevel=.6, n=24).box((2.4, 6, 4.6), (13.4, 0, -14), "Brass", .7)
+    for s in (-1, 1):
+        m.ball(4.6, (9, s * 6, -24.6), "WoodDark", (1.5, 1, .7), n=14)
+        m.tube([(0, s * 10, -4), (5, s * 13, -9), (10, s * 8, -10)], [3.2, 3, 2.6], "Tint", 10).ball(3, (11, s * 6, -10), "Pink", n=12)
+    m.ball(8.4, (0, 0, 5), "Pink", n=22)
+    m.tube([(5, 0, 2), (9, 0, -3), (9.6, 0, -9), (8, 0, -14)], [6.4, 6, 4, .5], "White", 14).ball(4, (5.4, 4, 1.6), "White", (1, 1.2, .7), n=12).ball(4, (5.4, -4, 1.6), "White", (1, 1.2, .7), n=12)
+    m.ball(2.7, (9.6, 0, 4.6), "Terracotta", n=12)
+    m.lathe([(9.4, 7), (9.8, 8.6), (7.4, 14), (4.4, 21), (1, 28)], (0, 0, 0), "Tint", n=22)
+    for s in (-1, 1):  # caught looking somewhere else
+        m.ball(2.3, (7.2, s * 3.6, 7.2), "White", (.6, 1, 1.1), n=12).ball(1.2, (8.5, s * 3.6 + 1, 7.4), "Ink", (.6, 1, 1.1), n=8)
+    return m
+
+
+def boomerang():
+    m = Model("boomerang")
+    m.base = Matrix.Translation((-2, 0, 0))
+    bend = [(-13, -24), (-3, -16), (7, -7), (11, 0), (7, 7), (-3, 16), (-13, 24)]
+    out, inn = [], []
+    for i, (x, y) in enumerate(bend):
+        a, b = bend[max(0, i - 1)], bend[min(len(bend) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dy)
+        w = 3.2 if i in (0, 6) else 5.4
+        out.append((x + dy / n * w, y - dx / n * w))
+        inn.append((x - dy / n * w, y + dx / n * w))
+    # A slab lies in the YZ plane, so turn it onto its back.
+    m.slab([(y, x) for x, y in out + inn[::-1]], 9, (0, 0, 0), "Tint", (0, 90, 0), 2.4)
+    for s in (-1, 1):
+        m.box((13, 3.4, 9.6), (5, s * 18, 0), "Cream", .6, (0, 0, s * -48)).box((13, 1.8, 9.6), (3, s * 14, 0), "Ink", .5, (0, 0, s * -48))
+        m.ball(2.7, (10, s * 3.6, 4.4), "White", (1, 1, .6), n=12).ball(1.4, (10.6, s * 3.6, 5.5), "Ink", (1, 1, .5), n=8)
+    return m
+
+
+def extinguisher():
+    m = Model("extinguisher")
+    m.lathe([(10, -29), (11.6, -27.6), (11.8, 8), (10, 14), (5, 17.6), (4, 19)], (0, 0, 0), "Tint", n=26).ring(11.6, .9, (0, 0, -25), "Ink", n=26)
+    m.lathe([(11.95, -14), (12.05, -13.5), (12.05, 2.5), (11.95, 3)], (0, 0, 0), "Cream", n=26).text("OW", 9, (12.1, 0, -5.4), "Terracotta", .8)
+    m.cyl(3.4, 5, (0, 0, 20.4), "Steel", n=14).box((15, 4, 2.6), (3, 0, 24), "Ink", 1).box((15, 4, 2.4), (3.4, 0, 29), "Alarm", 1, (0, -12, 0)).cyl(1.8, 1.4, (4, 3, 20.6), "White", rot=(90, 0, 0), n=12)
+    m.tube([(0, -3, 20.5), (0, -10, 21), (0, -14.5, 15), (0, -15, 4), (3, -14.4, -4), (7, -13, -7)], 1.7, "Ink", 10).cyl(2, 7, (9, -12, -9), "Ink", r2=3.4, rot=(0, 130, 0), n=14)
+    return m
+
+
+def party_ball():
+    """Mirror tiles, each its own flat face, in the object's colour and white."""
+    m = Model("party_ball", 12)
+    m.ball(15.4, (0, 0, -1), "TintDark", n=24)
+    rows = 9
+    for i in range(rows):
+        lat = math.pi * (i + .5) / rows
+        n = max(4, round(20 * math.sin(lat)))
+        for k in range(n):
+            a = 2 * math.pi * (k + .5 * (i % 2)) / n
+            w = 2 * math.pi * 16 * math.sin(lat) / n * .88
+            m.box((1.6, w, 4.7), (15.8 * math.sin(lat) * math.cos(a), 15.8 * math.sin(lat) * math.sin(a), 15.8 * math.cos(lat) - 1), ("Tint", "White", "Tint", "Steel")[(i * 3 + k) % 4], .3, (0, math.degrees(lat) - 90, math.degrees(a)), 1)
+    m.cyl(3.4, 3.2, (0, 0, 16), "Brass", n=14).ring(2.4, .7, (0, 0, 19), "Brass", (90, 0, 0), 14, 6)
+    return m
+
+
+# Things that fly off other things. Small, and cheap enough to have dozens.
+def bit_shard():
+    return Model("bit_shard", 10).slab([(-4, -3), (3.4, -4), (1.4, 5)], 1.4, mat="Tint")
+
+
+def bit_star():
+    return Model("bit_star", 10).slab([((6 if i % 2 == 0 else 2.6) * math.sin(math.pi * i / 5), (6 if i % 2 == 0 else 2.6) * math.cos(math.pi * i / 5)) for i in range(10)], 2, mat="Brass")
+
+
+def bit_puff():
+    m = Model("bit_puff")
+    for x, y, z, r in ((0, 0, 0, 6), (5, 2, 1, 4), (-4, 3, 2, 4.4), (0, -5, 1, 4), (1, 1, 5, 4)):
+        m.ball(r, (x, y, z), "Cream", n=10)
+    return m
+
+
+def bit_confetti():
+    return Model("bit_confetti", 10).box((.5, 3, 4.6), mat="Tint", bevel=0)
+
+
+def bit_line():
+    """A dash, pointing up."""
+    return Model("bit_line").box((1.4, 2.4, 15), mat="White", bevel=.6, taper=.5, segs=1)
+
+
+def bit_coin():
+    return Model("bit_coin").cyl(4.6, 1.6, mat="Brass", rot=(0, 90, 0), bevel=.4, n=14).box((2, 1.4, 4.6), mat="Ink", bevel=.2, segs=1)
+
+
+def bit_note():
+    m = Model("bit_note").ball(3, (0, -3, -5), "Ink", (.6, 1.25, .9), (18, 0, 0), 12)
+    return m.box((1.2, 1.2, 14), (0, .3, 1.6), "Ink", .3, segs=1).tube([(0, .3, 8.4), (0, 3, 6), (0, 5, 3)], [1.6, 1.2, .3], "Ink", 6)
+
+
+def pointer():
+    """Hangs over whatever wants attention next."""
+    m = Model("pointer", 20)
+    m.slab([(-5, 20), (5, 20), (5, 4), (14, 4), (0, -16), (-14, 4), (-5, 4)], 8, mat="Alarm", bevel=1.6)
+    return m
+
+
 ALL = [rubber_duck, suitcase, suitcase_open, briefcase, shifty_box, umbrella, lambda: umbrella(True), toy_robot, clock, bag, lambda: bag(True), vase, magnet, slime_jar,
-       snow_globe, trumpet, bowling_ball, teapot, birdcage, cactus, boot, parcel, bits_box, slime_puddle]
+       snow_globe, trumpet, bowling_ball, teapot, birdcage, cactus, boot, gnome, boomerang, extinguisher, party_ball, parcel, bits_box, slime_puddle,
+       bit_shard, bit_star, bit_puff, bit_confetti, bit_line, bit_coin, bit_note, pointer]

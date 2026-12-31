@@ -47,6 +47,7 @@ private:
 	void Warn(lp::EventId Id);
 	void Begin(lp::EventId Id);
 	void RunEvent(float DeltaSeconds);
+	void SendDuck();
 	void End();
 	void ShowRequests();
 	void ShowBank();
@@ -67,6 +68,8 @@ private:
 	struct FWaiting { lp::ItemKey Key; bool bWrapped = false; };
 	TArray<FWaiting> OnTrain;
 	float UnloadClock = 0;
+	int32 DucksToCome = 0;
+	float DuckClock = 0;
 	float TrainDueAt = -1;
 	int32 TrainLoad = 0;
 	bool bNextTrainWrapped = false;
