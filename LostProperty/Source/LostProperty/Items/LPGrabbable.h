@@ -1,7 +1,7 @@
 // Anything that can be carried. The server simulates it; the person holding it also applies their own pull locally so it
 // feels immediate, and replication settles the difference.
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "Engine/NetSerialization.h"
 #include "GameFramework/Actor.h"
 #include "LPGrabbable.generated.h"

@@ -1,7 +1,7 @@
 // How objects misbehave. All of this runs on the server; what clients see is movement, sound and the item's own state.
 // To add one: write a class here, then list it in ULPItemBehaviour::Make.
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "LPTypes.h"
 #include "UObject/Object.h"
 #include "LPItemBehaviour.generated.h"
@@ -31,7 +31,8 @@ protected:
 };
 
 /** Each squeak is louder than the last. The eighth one leaves the ground. */
-UCLASS() class ULPLoudDuck : public ULPItemBehaviour
+UCLASS()
+class ULPLoudDuck : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -45,7 +46,8 @@ private:
 };
 
 /** Opens, hops about, and shuts only when told, and not for long. */
-UCLASS() class ULPStubbornLid : public ULPItemBehaviour
+UCLASS()
+class ULPStubbornLid : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -55,7 +57,8 @@ private:
 	float Clock = 5;
 };
 
-UCLASS() class ULPShiftingWeight : public ULPItemBehaviour
+UCLASS()
+class ULPShiftingWeight : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -67,7 +70,8 @@ private:
 };
 
 /** Opens when poked and goes up, taking light-footed staff most of the way with it. */
-UCLASS() class ULPFloaty : public ULPItemBehaviour
+UCLASS()
+class ULPFloaty : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -78,7 +82,8 @@ private:
 };
 
 /** Does what the nearest person does. */
-UCLASS() class ULPCopycat : public ULPItemBehaviour
+UCLASS()
+class ULPCopycat : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -89,7 +94,8 @@ private:
 };
 
 /** Everything near it slowly goes round it. A poke stops it for a while. */
-UCLASS() class ULPOrbitClock : public ULPItemBehaviour
+UCLASS()
+class ULPOrbitClock : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -101,7 +107,8 @@ private:
 	float Stopped = 0;
 };
 
-UCLASS() class ULPBagOfBags : public ULPItemBehaviour
+UCLASS()
+class ULPBagOfBags : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -111,7 +118,8 @@ private:
 };
 
 /** Knocks, pokes and noise all add up. So does kindness, slowly. */
-UCLASS() class ULPNervous : public ULPItemBehaviour
+UCLASS()
+class ULPNervous : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -126,7 +134,8 @@ private:
 	float Held = 0;
 };
 
-UCLASS() class ULPMagnetic : public ULPItemBehaviour
+UCLASS()
+class ULPMagnetic : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -135,7 +144,8 @@ private:
 	float Hum = 0;
 };
 
-UCLASS() class ULPLeaky : public ULPItemBehaviour
+UCLASS()
+class ULPLeaky : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -147,7 +157,8 @@ private:
 };
 
 /** Pushes light things away from the loud end. */
-UCLASS() class ULPHorn : public ULPItemBehaviour
+UCLASS()
+class ULPHorn : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
@@ -155,14 +166,16 @@ public:
 };
 
 /** The only thing here that calms a nervous vase. */
-UCLASS() class ULPSongbird : public ULPItemBehaviour
+UCLASS()
+class ULPSongbird : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:
 	virtual void Poked(ALPCharacter* By) override;
 };
 
-UCLASS() class ULPSpiky : public ULPItemBehaviour
+UCLASS()
+class ULPSpiky : public ULPItemBehaviour
 {
 	GENERATED_BODY()
 public:

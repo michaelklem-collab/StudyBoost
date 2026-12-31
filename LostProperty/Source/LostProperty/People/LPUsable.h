@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "UObject/Interface.h"
 #include "LPUsable.generated.h"
 

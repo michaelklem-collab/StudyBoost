@@ -1,5 +1,6 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
+#include "Engine/NetSerialization.h"
 #include "GameFramework/Character.h"
 #include "LPCharacter.generated.h"
 

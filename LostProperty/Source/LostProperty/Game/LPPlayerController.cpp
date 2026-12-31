@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 
 void ALPScreenController::BeginPlay()
 {
@@ -148,7 +150,7 @@ void ALPPlayerController::PlayerTick(float DeltaTime)
 	// Put on the hat they last chose. Done here because the body can arrive after the controller.
 	ALPCharacter* Me = Cast<ALPCharacter>(GetPawn());
 	const ULPGameInstance* Game = GetGameInstance<ULPGameInstance>();
-	if (Me && Dressed != Me && Me->IsLocallyControlled() && State && Game)
+	if (Me && Dressed.Get() != Me && Me->IsLocallyControlled() && State && Game)
 	{
 		Dressed = Me;
 		Me->ApplyView();

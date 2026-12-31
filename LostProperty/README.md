@@ -25,9 +25,11 @@ A first-person co-op comedy for one to four players, in Unreal Engine 5.8. You r
 You need Windows 10 or 11, about 100 GB free, and:
 
 1. **Unreal Engine 5.8**, from the Epic Games Launcher. Versions 5.6 and 5.7 may also work.
-2. **Visual Studio 2022** with the *Game development with C++* workload.
+2. **Visual Studio 2022 or 2026** with the *Desktop development with C++* and *Game development with C++* workloads. Unreal 5.8 prefers compiler 14.44 (2022) or 14.50 (2026), and people report trouble with newer ones.
 
-Then:
+Then double-click `BUILD GAME.bat`. It finds Unreal and the compiler, builds the game and opens it. If the build fails, it writes the errors to `SEND THIS BACK.txt`.
+
+Or by hand:
 
 1. Right-click `LostProperty.uproject` and choose *Generate Visual Studio project files*.
 2. Open `LostProperty.sln`, choose *Development Editor* and *Win64*, and build. If it fails, the first error is the one that matters.

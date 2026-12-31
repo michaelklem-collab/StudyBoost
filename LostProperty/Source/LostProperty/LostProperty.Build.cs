@@ -9,6 +9,6 @@ public class LostProperty : ModuleRules
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicIncludePaths.Add(System.IO.Path.Combine(ModuleDirectory, "Core"));
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "NetCore" });
-		PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "PhysicsCore", "MeshDescription", "StaticMeshDescription", "AudioMixer", "Sockets" });
+		PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "ApplicationCore", "PhysicsCore", "MeshDescription", "StaticMeshDescription", "AudioExtensions", "AudioMixer", "Sockets" });
 	}
 }

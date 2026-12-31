@@ -1,7 +1,7 @@
 // Models, materials and sounds. Everything is read from Content/LostProperty as plain files, so the project needs no
 // import step. An artist can replace any model by adding a static mesh called /Game/LostProperty/Meshes/SM_<name>.
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "LPMesh.h"
 #include "LPTypes.h"
 #include "Sound/SoundWaveProcedural.h"

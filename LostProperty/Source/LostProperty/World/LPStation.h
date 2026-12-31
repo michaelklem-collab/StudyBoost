@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "GameFramework/Actor.h"
 #include "LPStation.generated.h"
 

@@ -13,10 +13,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
 #include "Net/UnrealNetwork.h"
 
 static constexpr float Walk = 470;
@@ -177,7 +179,7 @@ void ALPCharacter::Tick(float DeltaSeconds)
 		if (Held && !IsValid(Held)) { Held = nullptr; }
 		if (Using)
 		{
-			ILPUsable* Thing = Cast<ILPUsable>(Using);
+			ILPUsable* Thing = Cast<ILPUsable>(Using.Get());
 			if (Thing && InReach(Using) && !bBonked) { Thing->KeepUsing(this, DeltaSeconds); }
 			else { Using = nullptr; }
 		}
@@ -265,7 +267,7 @@ void ALPCharacter::Look()
 	const FVector From = Eyes->GetComponentLocation();
 	const FVector To = From + GetControlRotation().Vector() * LongestReach;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(LPLook), false, this);
-	if (Held) { Params.AddIgnoredActor(Held); }
+	if (Held) { Params.AddIgnoredActor(Held.Get()); }
 	TArray<FHitResult> Hits;
 	LookedAt = nullptr;
 	// A thin sweep first for precision, then a fatter one so small things aren't fiddly.

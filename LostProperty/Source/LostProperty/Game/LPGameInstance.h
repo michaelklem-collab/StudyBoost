@@ -1,10 +1,14 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
+#include "Engine/EngineBaseTypes.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/SaveGame.h"
 #include "InputCoreTypes.h"
 #include "LPProfile.h"
 #include "LPGameInstance.generated.h"
+
+class UNetDriver;
+class UWorld;
 
 /** What is kept on disk. */
 UCLASS()

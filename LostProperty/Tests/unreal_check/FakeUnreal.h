@@ -15,7 +15,7 @@
 using uint8 = uint8_t; using int8 = int8_t; using uint16 = uint16_t; using int16 = int16_t; using int32 = int32_t; using uint32 = uint32_t;
 using int64 = long long; using uint64 = unsigned long long; using TCHAR = char16_t; using SIZE_T = size_t;
 #define TEXT(x) u##x
-#define PI (3.1415926535897932f)
+#define UE_PI (3.1415926535897932f)
 #define UE_ARRAY_COUNT(a) (sizeof(a) / sizeof((a)[0]))
 #define UTF8_TO_TCHAR(s) (FakeConvert(s))
 #define TCHAR_TO_UTF8(s) (FakeBack(s))

@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "Game/LPPlayerController.h"
 #include "Widgets/SCompoundWidget.h"
 

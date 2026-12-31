@@ -1,6 +1,6 @@
 // The equipment. Positions come from LPLayout.h.
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "GameFramework/Actor.h"
 #include "Items/LPGrabbable.h"
 #include "People/LPUsable.h"
@@ -29,7 +29,8 @@ protected:
 };
 
 /** Ring to open, or to start the next day. */
-UCLASS() class ALPBell : public ALPFixture
+UCLASS()
+class ALPBell : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -43,7 +44,8 @@ private:
 };
 
 /** Opens the catalogue on the screen of whoever looks at it. */
-UCLASS() class ALPBoard : public ALPFixture
+UCLASS()
+class ALPBoard : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -54,7 +56,8 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Model;
 };
 
-UCLASS() class ALPBreaker : public ALPFixture
+UCLASS()
+class ALPBreaker : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -74,7 +77,8 @@ private:
 };
 
 /** Weighs whatever is resting on it, and says so. */
-UCLASS() class ALPScale : public ALPFixture
+UCLASS()
+class ALPScale : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -91,7 +95,8 @@ private:
 };
 
 /** Three planks. They give way when overloaded or when the day calls for it, and go back up if you hold them. */
-UCLASS() class ALPShelf : public ALPFixture
+UCLASS()
+class ALPShelf : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -119,7 +124,8 @@ private:
 	bool bWasFallen = false;
 };
 
-UCLASS() class ALPCupboard : public ALPFixture
+UCLASS()
+class ALPCupboard : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -129,7 +135,8 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Model;
 };
 
-UCLASS() class ALPArch : public ALPFixture
+UCLASS()
+class ALPArch : public ALPFixture
 {
 	GENERATED_BODY()
 public:
@@ -140,7 +147,8 @@ private:
 };
 
 /** Slippery until it dries. */
-UCLASS() class ALPPuddle : public AActor
+UCLASS()
+class ALPPuddle : public AActor
 {
 	GENERATED_BODY()
 public:
@@ -159,7 +167,8 @@ private:
 };
 
 /** Slides on a cushion of nothing, so it needs no wheels to simulate and can't tip over. */
-UCLASS() class ALPTrolley : public ALPGrabbable
+UCLASS()
+class ALPTrolley : public ALPGrabbable
 {
 	GENERATED_BODY()
 public:

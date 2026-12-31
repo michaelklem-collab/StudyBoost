@@ -154,11 +154,11 @@ void SLPHud::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime,
 	const ALPItem* Item = Who ? Cast<ALPItem>(Who->GetHeld()) : nullptr;
 
 	FString Hand;
-	if (Item) { Hand = FString::Printf(TEXT("%s|%d|%d%d"), *Item->Title().ToString(), static_cast<int32>(Item->KnownTraits()), Item->IsWrapped(), Item->IsBroken()); }
+	if (Item) { Hand = FString::Printf(TEXT("%s|%d|%d%d"), *Item->Title().ToString(), static_cast<int32>(Item->KnownTraits()), Item->IsWrapped() ? 1 : 0, Item->IsBroken() ? 1 : 0); }
 	FString Queue;
 	if (State && State->Phase == ELPPhase::Open)
 	{
-		for (const FLPRequest& Request : State->Requests) { Queue += FString::Printf(TEXT("%d%s%d%d/"), Request.bBusy, *Request.Name, Request.Clues.Num(), Request.bMore); }
+		for (const FLPRequest& Request : State->Requests) { Queue += FString::Printf(TEXT("%d%s%d%d/"), Request.bBusy ? 1 : 0, *Request.Name, Request.Clues.Num(), Request.bMore ? 1 : 0); }
 		Queue += Hand;
 	}
 	FString Mess;

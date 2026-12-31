@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "Items/LPGrabbable.h"
 #include "LPCatalog.h"
 #include "LPItem.generated.h"
@@ -87,6 +87,38 @@ private:
 	float LastX = 0;
 };
 
-UCLASS() class ALPItemBox : public ALPItem { GENERATED_BODY() public: ALPItemBox(); protected: virtual void SizeBody(float Scale) override; };
-UCLASS() class ALPItemBall : public ALPItem { GENERATED_BODY() public: ALPItemBall(); protected: virtual void SizeBody(float Scale) override; };
-UCLASS() class ALPItemPill : public ALPItem { GENERATED_BODY() public: ALPItemPill(); protected: virtual void SizeBody(float Scale) override; };
+UCLASS()
+class ALPItemBox : public ALPItem
+{
+	GENERATED_BODY()
+
+public:
+	ALPItemBox();
+
+protected:
+	virtual void SizeBody(float Scale) override;
+};
+
+UCLASS()
+class ALPItemBall : public ALPItem
+{
+	GENERATED_BODY()
+
+public:
+	ALPItemBall();
+
+protected:
+	virtual void SizeBody(float Scale) override;
+};
+
+UCLASS()
+class ALPItemPill : public ALPItem
+{
+	GENERATED_BODY()
+
+public:
+	ALPItemPill();
+
+protected:
+	virtual void SizeBody(float Scale) override;
+};

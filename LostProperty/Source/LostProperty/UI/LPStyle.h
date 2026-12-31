@@ -1,6 +1,6 @@
 // The look of every screen: two fonts, flat paper colours and thick ink edges, to match the models.
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/SWidget.h"

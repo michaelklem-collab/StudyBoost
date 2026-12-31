@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "Components/SceneComponent.h"
 #include "LPFigure.generated.h"
 

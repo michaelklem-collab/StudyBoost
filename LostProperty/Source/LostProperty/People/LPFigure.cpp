@@ -50,8 +50,8 @@ void ULPFigure::Build(FName Who, const FLinearColor& Tint, const FLinearColor& S
 	SkinColour = Skin;
 	Tall = HeadHeight(Who);
 	const bool bStaff = Who == TEXT("staff");
-	Body = Part(FName(bStaff ? FString(TEXT("staff_body")) : TEXT("body_") + Who.ToString()), FVector(0, 0, Lift));
-	Head = Part(FName(bStaff ? FString(TEXT("staff_head")) : TEXT("head_") + Who.ToString()), FVector(0, 0, Lift + Tall));
+	Body = Part(FName(*(bStaff ? FString(TEXT("staff_body")) : FString(TEXT("body_")) + Who.ToString())), FVector(0, 0, Lift));
+	Head = Part(FName(*(bStaff ? FString(TEXT("staff_head")) : FString(TEXT("head_")) + Who.ToString())), FVector(0, 0, Lift + Tall));
 	Eyes = Part(TEXT("eyes"), FVector::ZeroVector);
 	Mouth = Part(TEXT("mouth"), FVector::ZeroVector);
 	Eyes->AttachToComponent(Head, FAttachmentTransformRules::KeepRelativeTransform);
@@ -116,7 +116,7 @@ void ULPFigure::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompon
 	const float Breath = FMath::Sin(Clock * 2.1f) * .012f;
 	const float Hop = bJoyful ? FMath::Abs(FMath::Sin(Clock * 9)) * 16 : 0;
 	const float Bob = FMath::Abs(FMath::Sin(Stride)) * 5 * Effort + Hop;
-	const float Flat = Squash * .22f * FMath::Sin(Squash * PI) + (bAirborne ? -.08f : 0) + Breath;
+	const float Flat = Squash * .22f * FMath::Sin(Squash * UE_PI) + (bAirborne ? -.08f : 0) + Breath;
 	Lean = FMath::FInterpTo(Lean, -9 * Effort, DeltaTime, 7);
 	const float Stomp = bCross ? FMath::Sin(Clock * 24) * 2.2f : 0;
 	const FRotator Tilt(Lean + Dizziness * 74, Stomp, Swing * 4);
@@ -149,7 +149,7 @@ void ULPFigure::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompon
 		}
 		else if (bAirborne || Dizziness > .3f)
 		{
-			Goal = FVector(4, Sign * 40, Lift + Tall + 12 + FMath::Sin(Clock * 26 + Side * PI) * 9); // panic
+			Goal = FVector(4, Sign * 40, Lift + Tall + 12 + FMath::Sin(Clock * 26 + Side * UE_PI) * 9); // panic
 			Turn = FRotator(80, 0, 0);
 		}
 		else if ((bWaving && Side) || bJoyful)
@@ -159,7 +159,7 @@ void ULPFigure::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompon
 		}
 		else if (bCross)
 		{
-			Goal = FVector(16, Sign * 24, Lift + 30 + FMath::Sin(Clock * 18 + Side * PI) * 8);
+			Goal = FVector(16, Sign * 24, Lift + 30 + FMath::Sin(Clock * 18 + Side * UE_PI) * 8);
 		}
 		else if (Talking > 0)
 		{
@@ -171,7 +171,7 @@ void ULPFigure::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompon
 	}
 	for (int32 Side = 0; Side < Feet.Num(); ++Side)
 	{
-		const float Phase = Stride + Side * PI;
+		const float Phase = Stride + Side * UE_PI;
 		const float Kick = bAirborne ? .5f : Effort;
 		Feet[Side]->SetRelativeLocation(FVector(2 + FMath::Sin(Phase) * 17 * Kick, Side ? 11 : -11, 6 + FMath::Max(0.0f, FMath::Cos(Phase)) * 11 * Kick + Hop + Dizziness * 14));
 		Feet[Side]->SetRelativeRotation(FRotator(FMath::Cos(Phase) * 24 * Kick + Dizziness * 50, 0, 0));

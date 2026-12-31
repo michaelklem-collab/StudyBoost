@@ -5,8 +5,8 @@ import unreal
 FOLDER, NAME = "/Game/LostProperty/Materials", "M_LP"
 
 
-def make():
-    if unreal.EditorAssetLibrary.does_asset_exist(f"{FOLDER}/{NAME}"):
+def make(assets):
+    if assets.does_asset_exist(f"{FOLDER}/{NAME}"):
         return
     lib = unreal.MaterialEditingLibrary
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
@@ -40,11 +40,20 @@ def make():
     lib.connect_material_property(lit, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     lib.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_asset(f"{FOLDER}/{NAME}")
+    assets.save_asset(f"{FOLDER}/{NAME}")
     unreal.log("Lost Property: made M_LP")
 
 
-try:
-    make()
-except Exception as problem:  # never stop the editor from opening
-    unreal.log_warning(f"Lost Property: couldn't make {NAME}, using the engine's plain material instead. {problem}")
+def when_ready(_seconds):
+    """This file runs while the editor is still starting, so wait until it can make assets."""
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    if not assets:
+        return
+    unreal.unregister_slate_post_tick_callback(waiting)
+    try:
+        make(assets)
+    except Exception as problem:  # never stop the editor from opening
+        unreal.log_warning(f"Lost Property: couldn't make {NAME}, using the engine's plain material instead. {problem}")
+
+
+waiting = unreal.register_slate_post_tick_callback(when_ready)

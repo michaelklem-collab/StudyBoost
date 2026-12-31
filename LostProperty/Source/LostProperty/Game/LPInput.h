@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "InputCoreTypes.h"
 #include "UObject/Object.h"
 #include "LPInput.generated.h"

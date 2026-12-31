@@ -1,5 +1,4 @@
 #include "Art/LPArt.h"
-#include "LostProperty.h"
 #include "LPPalette.h"
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -22,7 +21,7 @@ void ULPSound::Load(const FLPSoundData& InData, bool bInRepeat)
 	bRepeat = bInRepeat;
 	SetSampleRate(Data->Rate);
 	NumChannels = Data->Channels;
-	Duration = bRepeat ? INDEFINITELY_LOOPING_DURATION : static_cast<float>(Data->Samples.size()) / static_cast<float>(Data->Rate * Data->Channels);
+	Duration = bRepeat ? 10000.0f : static_cast<float>(Data->Samples.size()) / static_cast<float>(Data->Rate * Data->Channels);
 	bLooping = bRepeat;
 	SoundGroup = SOUNDGROUP_Default;
 }
@@ -241,7 +240,7 @@ ULPSound* ULPArt::MakeSound(FName Name, bool bRepeat)
 		FLPSoundData Data;
 		if (FFileHelper::LoadFileToArray(Bytes, *ContentFile(TEXT("Audio"), Name, TEXT(".wav"))) && lp::ReadWav(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), Loaded))
 		{
-			Data = MakeShared<const lp::Sound, ESPMode::ThreadSafe>(MoveTemp(Loaded));
+			Data = MakeShared<lp::Sound, ESPMode::ThreadSafe>(MoveTemp(Loaded));
 		}
 		else
 		{

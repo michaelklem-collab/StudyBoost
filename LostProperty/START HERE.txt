@@ -1,0 +1,21 @@
+LOST PROPERTY
+
+You need Unreal Engine 5.8 and Visual Studio, both already installed.
+
+1. Double-click  BUILD GAME
+   If Windows says it protected your PC, click "More info", then "Run anyway".
+2. Wait. The first build takes several minutes.
+3. If it works, Unreal opens. Press the green Play button at the top.
+   If it doesn't, a report opens and is copied for you. Paste it into the chat.
+
+CONTROLS
+Walk        W A S D          Pick up / put down   Left mouse
+Look        Mouse            Throw (hold)         Right mouse
+Jump        Space            Poke, use, mend      E
+Pause       P                Shake                F
+See yourself  V              Turn object (hold)   R
+
+HOW TO PLAY
+Ring the bell on the counter. Things arrive on the belt. Shake them, poke them and
+weigh them to work out what they are, then put the right one in front of the right
+customer.

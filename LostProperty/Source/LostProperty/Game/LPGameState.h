@@ -1,5 +1,5 @@
 #pragma once
-#include "CoreMinimal.h"
+#include "LostProperty.h"
 #include "GameFramework/GameStateBase.h"
 #include "LPCatalog.h"
 #include "LPShift.h"

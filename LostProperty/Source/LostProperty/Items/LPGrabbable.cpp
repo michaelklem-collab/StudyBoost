@@ -50,7 +50,7 @@ void ALPGrabbable::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 bool ALPGrabbable::IsHeldBy(const ALPCharacter* Who) const
 {
-	return Holds.ContainsByPredicate([Who](const FLPHold& H) { return H.Who == Who; });
+	return Holds.ContainsByPredicate([Who](const FLPHold& H) { return H.Who.Get() == Who; });
 }
 
 ALPCharacter* ALPGrabbable::FirstHolder() const { return Holds.Num() > 0 ? Holds[0].Who.Get() : nullptr; }
@@ -76,7 +76,7 @@ bool ALPGrabbable::Take(ALPCharacter* By, const FVector& WorldPoint)
 
 void ALPGrabbable::LetGo(ALPCharacter* By)
 {
-	if (HasAuthority() && Holds.RemoveAll([By](const FLPHold& H) { return H.Who == By; }) > 0)
+	if (HasAuthority() && Holds.RemoveAll([By](const FLPHold& H) { return H.Who.Get() == By; }) > 0)
 	{
 		OnRep_Holds();
 		ForceNetUpdate();

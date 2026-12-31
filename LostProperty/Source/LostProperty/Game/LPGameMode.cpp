@@ -4,7 +4,6 @@
 #include "Game/LPPlayerController.h"
 #include "Items/LPItem.h"
 #include "LPLayout.h"
-#include "LostProperty.h"
 #include "People/LPCharacter.h"
 #include "People/LPCustomer.h"
 #include "World/LPFixtures.h"
@@ -345,7 +344,7 @@ void ALPGameMode::CheckTrays(float DeltaSeconds)
 		}
 		const bool bBroken = Verdict == lp::Verdict::RightButBroken;
 		Who->SetMood(bBroken ? ELPMood::Cross : ELPMood::Happy);
-		Who->Say(bBroken ? TEXT("It was... in one piece when I lost it.") : Pick(Person.Happy), bBroken ? TEXT("huff") : TEXT("hooray"));
+		Who->Say(bBroken ? FString(TEXT("It was... in one piece when I lost it.")) : Pick(Person.Happy), bBroken ? TEXT("huff") : TEXT("hooray"));
 		Who->Leave(2.4f);
 		State()->MulticastServed(static_cast<uint8>(Window), true, Ledger.SoFar().Fees + Ledger.SoFar().Tips - Before);
 		AtWindow[Window] = nullptr;
