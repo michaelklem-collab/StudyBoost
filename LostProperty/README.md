@@ -100,3 +100,17 @@ cd ../audio && python synth.py
 ## Credits
 
 The models, sounds and music were made for this project by the scripts in `Tools`. Fonts are Lilita One and Nunito, both under the SIL Open Font License, included beside them.
+
+## The trailer
+
+`Tools/trailer` makes a one-minute trailer from the game's models, room, theme tune and sounds. People move by a copy of the rules in `LPFigure.cpp`. It's animated in Blender, so it shows what the game is meant to feel like. It isn't gameplay footage, and it says so at the end.
+
+```
+export LP_DATA=data.json                                   # Tests/build/dump_data > data.json
+cd Tools/trailer
+python shots.py pictures all                               # needs the bpy package. About two hours on four cores
+python sound.py sound.wav
+python cut.py pictures sound.wav trailer.mp4               # needs Pillow and ffmpeg
+```
+
+`shots.py pictures <name> --stills` draws three small frames of one shot, and `plan.py` lists the running order.
