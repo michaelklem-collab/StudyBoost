@@ -1,8 +1,9 @@
 #include "World/LPStation.h"
 #include "Art/LPArt.h"
+#include "Game/LPGameInstance.h"
 #include "Game/LPGameState.h"
 #include "Items/LPItem.h"
-#include "LPLayout.h"
+#include "LPPlace.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -12,6 +13,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 
 namespace S = lp::Station;
 static constexpr float SlatGap = 65;
@@ -48,7 +50,10 @@ ALPStation::ALPStation()
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = true;
 	Sky->SetIntensity(1.6f);
-	CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Air"))->SetupAttachment(Root);
+	Air = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Air"));
+	Air->SetupAttachment(Root);
+	Outdoors = CreateDefaultSubobject<USceneComponent>(TEXT("Outdoors"));
+	Outdoors->SetupAttachment(Root);
 	const FVector2D Under[5] = {{-400, 110}, {0, 110}, {400, 110}, {-400, -560}, {400, -560}};
 	for (int32 Lamp = 0; Lamp < 5; ++Lamp)
 	{
@@ -92,18 +97,100 @@ UStaticMeshComponent* ALPStation::Place(FName Mesh, const FVector& At, float Yaw
 	return C;
 }
 
-void ALPStation::BeginPlay()
+/** What the daylight is like. */
+struct FLPLight { float Sun; FLinearColor SunColour; FRotator From; float Sky; float Lamp; FLinearColor LampColour; bool bAir; };
+static const FLPLight& LightAt(lp::PlaceId Id)
 {
-	Super::BeginPlay();
+	static const FLPLight Central = {9, FLinearColor(1, .88f, .68f), FRotator(-42, -112, 0), 1.6f, 9000, FLinearColor(1, .82f, .58f), true};
+	static const FLPLight Night = {.7f, FLinearColor(.55f, .68f, 1), FRotator(-35, -105, 0), 1, 13000, FLinearColor(1, .74f, .45f), true};
+	static const FLPLight Lunar = {9, FLinearColor(1, .98f, .94f), FRotator(-28, -125, 0), 1, 22000, FLinearColor(.92f, .96f, 1), false}; // no air, so the sky is black
+	return Id == lp::PlaceId::NightExpress ? Night : Id == lp::PlaceId::Moon ? Lunar : Central;
+}
+
+void ALPStation::Build(lp::PlaceId Id)
+{
 	ULPArt* Art = ULPArt::Get(this);
+	Here = Id;
+	bBuilt = true;
+	// Every machine sets this for itself. Objects, people and throws all follow from it.
+	if (AWorldSettings* Settings = GetWorld()->GetWorldSettings())
+	{
+		Settings->bGlobalGravitySet = true;
+		Settings->GlobalGravityZ = -980 * lp::GetPlace(static_cast<int32>(Id)).Gravity;
+		Settings->bWorldGravitySet = true;
+		Settings->WorldGravityZ = Settings->GlobalGravityZ;
+	}
 	if (!Art) { return; }
-	for (const lp::Piece& Piece : S::Pieces())
+	for (UStaticMeshComponent* Old : Scenery) { if (Old) { Old->DestroyComponent(); } }
+	for (UStaticMeshComponent* Old : View) { if (Old) { Old->DestroyComponent(); } }
+	Scenery.Reset();
+	View.Reset();
+	Hanging.Reset();
+	const FLPLight& Light = LightAt(Id);
+	Sun->SetLightColor(Light.SunColour);
+	Sun->SetRelativeRotation(Light.From);
+	Air->SetVisibility(Light.bAir);
+	for (UPointLightComponent* Lamp : Lamps) { Lamp->SetLightColor(Light.LampColour); }
+	for (const lp::Outside& Thing : lp::ViewFrom(Id))
+	{
+		UStaticMeshComponent* C = Place(FName(UTF8_TO_TCHAR(Thing.Mesh)), FVector(Thing.X, Thing.Y, Thing.Z), Thing.Yaw);
+		C->AttachToComponent(Outdoors, FAttachmentTransformRules::KeepRelativeTransform);
+		C->SetRelativeScale3D(FVector(Thing.Size));
+		C->SetCastShadow(false); // the sky goes all the way round, and would put the sun out
+		View.Add(C);
+	}
+	Art->Theme = Id;
+	for (const lp::Piece& Piece : lp::PiecesAt(Id))
 	{
 		const FName Mesh(UTF8_TO_TCHAR(Piece.Mesh));
 		if (Mesh == TEXT("board")) { continue; } // a fixture of its own
 		UStaticMeshComponent* C = Place(Mesh, FVector(Piece.X, Piece.Y, Piece.Z), Piece.Yaw);
 		if (Mesh == TEXT("roof") || Mesh == TEXT("lamp")) { C->SetCastShadow(false); } // let the daylight in
+		if (Mesh == TEXT("lamp")) { Hanging.Add(C); }
+		Scenery.Add(C);
 	}
+	Art->Theme = lp::PlaceId::Central;
+}
+
+void ALPStation::MoveView(float DeltaSeconds, float Lean)
+{
+	if (!lp::GetPlace(static_cast<int32>(Here)).bSways)
+	{
+		for (UStaticMeshComponent* Lamp : Hanging) { Lamp->SetRelativeRotation(FRotator(0, 0, 0)); }
+		Outdoors->SetRelativeRotation(FRotator(0, 0, 0));
+		return;
+	}
+	Travelled = FMath::Fmod(Travelled + DeltaSeconds * 1500, lp::ViewLength);
+	const std::vector<lp::Outside>& Things = lp::ViewFrom(Here);
+	for (int32 Index = 0; Index < View.Num(); ++Index)
+	{
+		const lp::Outside& Thing = Things[static_cast<size_t>(Index)];
+		if (!Thing.bPasses) { continue; }
+		float X = Thing.X - Travelled;
+		if (X < -lp::ViewLength / 2) { X += lp::ViewLength; }
+		View[Index]->SetRelativeLocation(FVector(X, Thing.Y, Thing.Z));
+	}
+	// The floor stays level and the world tips, which is how it feels from inside.
+	Outdoors->SetRelativeRotation(FRotator(-4 * Lean, 0, 0));
+	Swing = FMath::FInterpTo(Swing, Lean, DeltaSeconds, 3);
+	for (int32 Index = 0; Index < Hanging.Num(); ++Index)
+	{
+		Hanging[Index]->SetRelativeRotation(FRotator(14 * Swing + 1.6f * FMath::Sin(Travelled * .012f + Index), 0, 0));
+	}
+	const bool bLeaning = FMath::Abs(Lean) > .03f;
+	if (ULPArt* Art = bLeaning && !bWasLeaning ? ULPArt::Get(this) : nullptr) { Art->Play2D(this, TEXT("creak"), .55f, .8f); }
+	bWasLeaning = bLeaning;
+}
+
+void ALPStation::BeginPlay()
+{
+	Super::BeginPlay();
+	const ULPGameInstance* Game = GetGameInstance<ULPGameInstance>();
+	const ALPGameState* State = GetWorld()->GetGameState<ALPGameState>();
+	// The menu shows wherever this player last worked. In a shift, the host says.
+	Build(static_cast<lp::PlaceId>(State ? State->Place : Game ? FMath::Clamp(Game->Profile.Place, 0, 2) : 0));
+	ULPArt* Art = ULPArt::Get(this);
+	if (!Art) { return; }
 	for (int32 Index = 0; Index < 16; ++Index) { Slats.Add(Place(TEXT("belt_slat"), FVector(S::BeltFrom, S::BeltY, S::BeltTop + .6f), 0)); }
 	Train = Place(TEXT("train"), FVector(-6000, S::TrackY, -10), 0);
 	MinuteHand = Place(TEXT("clock_hand"), FVector(0, 523, 345), -90);
@@ -134,8 +221,11 @@ void ALPStation::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	ULPArt* Art = ULPArt::Get(this);
-	if (!Art || !Train) { return; }
 	const ALPGameState* State = GetWorld()->GetGameState<ALPGameState>();
+	if (State && (!bBuilt || static_cast<lp::PlaceId>(State->Place) != Here)) { Build(static_cast<lp::PlaceId>(State->Place)); }
+	if (!Art || !Train) { return; }
+	const FLPLight& Light = LightAt(Here);
+	MoveView(DeltaSeconds, State ? State->LeanNow() : lp::GetPlace(static_cast<int32>(Here)).bSways ? lp::Lean(GetWorld()->GetTimeSeconds()) : 0);
 	const bool bPower = !State || State->bPower;
 
 	const float Belt = State ? State->BeltSpeedNow() : 60;
@@ -165,15 +255,15 @@ void ALPStation::Tick(float DeltaSeconds)
 	PartyClock += DeltaSeconds;
 	for (int32 Index = 0; Index < Lamps.Num(); ++Index)
 	{
-		Lamps[Index]->SetIntensity(9000 * Brightness);
+		Lamps[Index]->SetIntensity(Light.Lamp * Brightness);
 		// One colour each, changing places on the beat.
 		const int32 Turn = (Index + static_cast<int32>(PartyClock * 2.2f)) % 5;
 		if (bParty) { Lamps[Index]->SetLightColor(ULPArt::Hue(static_cast<lp::Colour>(Turn))); }
-		else if (bWasParty) { Lamps[Index]->SetLightColor(FLinearColor(1, .82f, .58f)); }
+		else if (bWasParty) { Lamps[Index]->SetLightColor(Light.LampColour); }
 	}
 	bWasParty = bParty;
-	Sun->SetIntensity(FMath::Lerp(.5f, 9.0f, Brightness));
-	Sky->SetIntensity(FMath::Lerp(.25f, 1.6f, Brightness));
+	Sun->SetIntensity(FMath::Lerp(Light.Sun * .06f, Light.Sun, Brightness));
+	Sky->SetIntensity(FMath::Lerp(Light.Sky * .16f, Light.Sky, Brightness));
 
 	const bool bOpen = State && State->Phase == ELPPhase::Open;
 	const float Trouble = !State || !bOpen ? 0 : State->Event != 255 ? 1 : State->SecondsLeft() < 45 ? .8f : 0;

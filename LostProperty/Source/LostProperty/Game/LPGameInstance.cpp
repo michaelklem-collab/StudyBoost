@@ -22,6 +22,7 @@ void ULPGameInstance::Init()
 	Profile.Owned = static_cast<uint32>(Save->Owned);
 	Profile.Hat = Save->Hat;
 	Profile.BestScore = Save->BestScore;
+	Profile.Place = Save->Place;
 	lp::Repair(Profile);
 	ApplySound();
 	if (GEngine)
@@ -39,6 +40,7 @@ void ULPGameInstance::Store()
 	Save->Owned = static_cast<int32>(Profile.Owned);
 	Save->Hat = Profile.Hat;
 	Save->BestScore = Profile.BestScore;
+	Save->Place = Profile.Place;
 	UGameplayStatics::SaveGameToSlot(Save, SaveName, 0);
 }
 

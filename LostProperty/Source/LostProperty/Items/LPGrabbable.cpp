@@ -131,6 +131,7 @@ void ALPGrabbable::PullToHolders(float DeltaSeconds)
 		return;
 	}
 	const float Kg = Mass();
+	const float Weight = Body->IsGravityEnabled() ? static_cast<float>(-GetWorld()->GetGravityZ()) : 0; // not the same everywhere
 	for (const FLPHold& Hold : Holds)
 	{
 		if (!IsValid(Hold.Who) || (!HasAuthority() && !(bPredictCarry && Hold.Who->IsLocallyControlled())))
@@ -141,7 +142,7 @@ void ALPGrabbable::PullToHolders(float DeltaSeconds)
 		// One person carries it by the middle. Several each pull on the part they took.
 		const FVector At = Count == 1 ? GetActorLocation() : GetActorTransform().TransformPositionNoScale(FVector(Hold.Grip));
 		const FVector Going = Count == 1 ? Speed() : Body->GetPhysicsLinearVelocityAtPoint(At);
-		FVector Change = FromCore(lp::Grab::Pull(ToCore(At), ToCore(Goal), ToCore(Going), Kg, Count, DeltaSeconds));
+		FVector Change = FromCore(lp::Grab::Pull(ToCore(At), ToCore(Goal), ToCore(Going), Kg, Count, DeltaSeconds, Weight));
 		if (StaysOnFloor())
 		{
 			Change.Z = 0;

@@ -13,15 +13,16 @@ DATA = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 WHAT = sys.argv[3] if len(sys.argv) > 3 else "all"
 cache = {}
+THEME = {}  # colours the current place changes
 
 
 def paint(name, hue="HueRed", skin="Skin0"):
     key = {"Tint": hue, "TintDark": hue, "Skin": skin}.get(name, name)
     dark = name == "TintDark"
-    label = key + ("_dark" if dark else "")
+    label = key + ("_dark" if dark else "") + ("_themed" if key in THEME else "")
     if label in bpy.data.materials:
         return bpy.data.materials[label]
-    r, g, b, rough, metal, glow = DATA["paints"][key]
+    r, g, b, rough, metal, glow = THEME.get(key) or DATA["paints"][key]
     lin = [((c / 255 + .055) / 1.055) ** 2.4 if c > 10 else c / 255 / 12.92 for c in (r, g, b)]
     if dark:
         lin = [c * .45 for c in lin]
@@ -193,13 +194,20 @@ def people_sheet():
     shoot("people")
 
 
-def room(view, eye, look, lens, size=(1600, 900), samples=36):
+def room(view, eye, look, lens, size=(1600, 900), samples=36, place=0):
     clear()
-    for name, x, y, z, yaw in DATA["pieces"]:
+    THEME.update(DATA[f"paint_{place}"])
+    for name, x, y, z, yaw in DATA[f"pieces_{place}"] + ([["board", 400, 538, 150, -90]] if place else []):
         put(name, x, y, z, yaw, "HueRed")
+    THEME.clear()
+    for name, x, y, z, yaw, k in DATA[f"view_{place}"]:
+        put(name, x, y, z, yaw, scale=k)
+    put("cannon_base", 0, 165, 0, -90)
+    put("cannon_barrel", 0, 135, 84, -90 + (20 if place else -24), tilt=(0, -24))
     for i in range(16):
         put("belt_slat", -760 + i * 64, 300, 85.6, 0)
-    put("train", 80, 800, -10, 0)
+    if not place:
+        put("train", 80, 800, -10, 0)
     put("breaker_lever", -772, 130, 126, 0, tilt=(0, -35))
     for tilt, k in ((-60, 1), (120, .72)):
         put("clock_hand", 0, 523, 345, -90, tilt=(tilt, 0), scale=(1, 1, k))
@@ -222,8 +230,10 @@ def room(view, eye, look, lens, size=(1600, 900), samples=36):
     person("pensioner", -300, -410, 90, "HuePurple", "Skin0", 55)
     person("magician", 0, -410, 90, "HueRed", "Skin4", 60, wave=True)
     person("child", 300, -400, 90, "HueYellow", "Skin1", 33, wave=True)
-    scene(size, eye, look, lens, samples, (.7, .85, 1), 1.1)
-    light("SUN", (0, 0, 900), 3.5, (1, .9, .72), rot=(-52, 18, 0))
+    put("raccoon", 330, 90, 0, 20)
+    scene(size, eye, look, lens, samples, ((.7, .85, 1), (.03, .05, .14), (.004, .005, .012))[place], 1.1)
+    bpy.context.scene.camera.data.clip_end = 30000
+    light("SUN", (0, 0, 900), (3.5, .5, 4)[place], ((1, .9, .72), (.6, .72, 1), (1, .98, .94))[place], rot=(-52, 18, 0))
     for x, y in ((-400, 110), (0, 110), (400, 110), (-400, -560), (400, -560)):
         light("POINT", (x, y, 300), 9e5, (1, .84, .62), 14)
     light("AREA", (0, -125, 385), 2.4e6, (1, .95, .88), 900)
@@ -236,6 +246,8 @@ VIEWS = {
     "counter": lambda: room("counter", (-120, 215, 165), (60, -500, 135), 20),
     "shelves": lambda: room("shelves", (-250, -120, 170), (640, 330, 110), 21),
     "concourse": lambda: room("concourse", (-40, -770, 185), (0, 0, 165), 17),
+    "train": lambda: room("train", (690, -250, 235), (-190, 240, 125), 19, place=1),
+    "moon": lambda: room("moon", (690, -250, 235), (-190, 240, 125), 19, place=2),
 }
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

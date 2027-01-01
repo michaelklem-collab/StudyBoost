@@ -2,6 +2,7 @@
 #include "Art/LPArt.h"
 #include "LPTypes.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 
 static constexpr int32 MostBits = 160;
 
@@ -64,7 +65,7 @@ void ALPBits::Burst(ELPBurst Kind, const FVector& At, int32 Amount, const FLinea
 			One.Spin = FRotator(FMath::FRandRange(-600.0f, 600.0f), FMath::FRandRange(-600.0f, 600.0f), 0);
 			One.Life = FMath::FRandRange(1.2f, 2.2f);
 			One.Size = FMath::FRandRange(.6f, 1.5f);
-			One.Fall = 980;
+			One.Fall = static_cast<float>(-GetWorld()->GetGravityZ());
 			break;
 		case ELPBurst::Confetti:
 			Mesh = TEXT("bit_confetti");

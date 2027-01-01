@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import items, people, station
+import items, people, places, station
 from kit import write_lpm
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../Content/LostProperty/Meshes")
@@ -12,6 +12,7 @@ def models():
     yield from (f() for f in items.ALL)
     yield from people.ALL()
     yield from (f() for f in station.ALL)
+    yield from (f() for f in places.ALL)
 
 
 if __name__ == "__main__":

@@ -129,7 +129,7 @@ void ULPFloaty::Think(float DeltaSeconds)
 	OpenFor += DeltaSeconds;
 	const FVector Speed = Me->Speed();
 	const bool bHeld = Me->IsHeld();
-	const double Lift = (980.0 + (bHeld ? 0 : 190)) * DeltaSeconds;
+	const double Lift = (-Me->GetWorld()->GetGravityZ() + (bHeld ? 0 : 190)) * DeltaSeconds;
 	Me->Shove(FVector(-Speed.X * .8 * DeltaSeconds, -Speed.Y * .8 * DeltaSeconds, Lift - Speed.Z * 1.2 * DeltaSeconds));
 	// Swings upright, like something hanging from its own canopy.
 	const FVector Tip = Me->GetActorUpVector();
@@ -377,7 +377,7 @@ void ULPLoyal::Think(float DeltaSeconds)
 		return;
 	}
 	const FVector Wanted = To.GetSafeNormal() * 640;
-	Me->Shove((Wanted - Me->Speed()) * FMath::Min(1.0f, 5 * DeltaSeconds) + FVector(0, 0, 980 * DeltaSeconds));
+	Me->Shove((Wanted - Me->Speed()) * FMath::Min(1.0f, 5 * DeltaSeconds) + FVector(0, 0, -Me->GetWorld()->GetGravityZ() * DeltaSeconds));
 }
 
 // Extinguisher

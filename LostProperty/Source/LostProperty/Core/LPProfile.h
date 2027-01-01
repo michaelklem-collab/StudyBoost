@@ -11,6 +11,7 @@ struct Profile
 	uint32_t Owned = 0; // bit per UpgradeId
 	int Hat = -1;       // UpgradeId of the hat worn, or -1
 	int BestScore = 0;
+	int Place = 0;      // PlaceId
 };
 bool Owns(const Profile& P, UpgradeId Id);
 enum class BuyResult : uint8_t { Bought, AlreadyOwned, TooDear, NotTrustedYet };

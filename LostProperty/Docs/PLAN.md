@@ -100,7 +100,11 @@ LostProperty/
 
 **People.** Staff in four colours, six kinds of customer and an inspector. Bodies are separate parts animated in code.
 
-**Events (9).** Power cut, belt overdrive, bumper train, shelf collapse, gravity hiccup, inspection, mystery shipment, wet floor, ducks.
+**Places (3).** Central Station, the Night Express (loose things and people slide on the bends) and Moonbase Halt (three tenths of the gravity). Chosen at the notice board between shifts. They share one floor plan, so nothing has to load: each machine swaps the walls, view, colours and light when `ALPGameState::Place` changes.
+
+**The cannon.** Fires up to three things, or people, from its tray. The barrel sweeps by itself, so the skill is in the timing. Anything a customer catches in mid-air pays £6 extra.
+
+**Events (10).** Power cut, belt overdrive, bumper train, shelf collapse, gravity hiccup, inspection, mystery shipment, wet floor, ducks, raccoon. The raccoon takes the nearest loose thing out through the belt hatch. Hit it or shoo it for £5. What it gets away with comes back on the belt afterwards.
 
 **Effects.** Puffs, stars, shards, confetti, coins, notes and comic-book noise lines. Small meshes moved by `ALPBits`, set off by the same messages as the sounds.
 
@@ -112,9 +116,9 @@ LostProperty/
 
 **Room.** Walls, roof, counter, windows, belt, four shelves, scale, breaker, notice board, bell, lamps, benches, clock, posters, plants, platform and train.
 
-**Sound (54 files).** Knocks for six materials, object and event sounds, wordless voices, a room loop, and two music loops that layer together when things go wrong.
+**Sound (56 files).** Knocks for six materials, object and event sounds, wordless voices, a room loop, and two music loops that layer together when things go wrong.
 
-**Wanted later:** a proper logo, a music pass by a composer, more customers, a second station.
+**Wanted later:** a proper logo, a music pass by a composer, more customers.
 
 ## 5. Checklist
 
@@ -131,7 +135,7 @@ LostProperty/
 ### Phase 2. Fun
 - [ ] **Play it for an hour and tune the feel**: grip, throw power, walking speed, belt speed, how loud things are
 - [ ] Watch three people play for the first time without helping them
-- [~] 17 object behaviours, 9 events, 6 customers, 8 unlocks
+- [~] 17 object behaviours, 10 events, 3 places, a cannon, 6 customers, 8 unlocks
 - [x] Difficulty and prices against simulated players
 - [ ] Remove whatever isn't funny
 

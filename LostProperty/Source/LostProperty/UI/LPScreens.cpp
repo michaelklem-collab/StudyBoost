@@ -2,6 +2,7 @@
 #include "Game/LPGameInstance.h"
 #include "Game/LPGameState.h"
 #include "Game/LPInput.h"
+#include "LPPlace.h"
 #include "People/LPCharacter.h"
 #include "UI/LPStyle.h"
 #include "Engine/World.h"
@@ -95,7 +96,7 @@ FString SLPScreens::CatalogueState() const
 {
 	const ALPGameState* State = Shift();
 	const ALPCharacter* Me = Player.IsValid() ? Cast<ALPCharacter>(Player->GetPawn()) : nullptr;
-	return State ? FString::Printf(TEXT("%d %d %d %d %d"), State->Money, State->Reputation, State->Owned, static_cast<int32>(State->Phase), Me ? Me->Hat : -1) : FString();
+	return State ? FString::Printf(TEXT("%d %d %d %d %d %d %d"), State->Place, State->Day, State->Money, State->Reputation, State->Owned, static_cast<int32>(State->Phase), Me ? Me->Hat : -1) : FString();
 }
 
 TSharedRef<SWidget> SLPScreens::Sheet(const FText& Title, const TSharedRef<SWidget>& Inside, const FText& BackLabel)
@@ -301,6 +302,33 @@ TSharedRef<SWidget> SLPScreens::Catalogue()
 	Bank.Reputation = State->Reputation;
 	Bank.Owned = static_cast<uint32>(State->Owned);
 	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	const auto Row = [&List](const char* Name, const char* Blurb, const FText& Label, FSimpleDelegate OnPress, bool bCan) {
+		List->AddSlot().AutoHeight().Padding(0, 5)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(440)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight() [ Text(Say(Name), Big(20)) ]
+					+ SVerticalBox::Slot().AutoHeight() [ Text(Say(Blurb), Body(14), Faint, 425) ]
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(SBox).WidthOverride(270) [ MakeButton(Label, OnPress, bCan, bCan) ] ]
+		];
+	};
+	List->AddSlot().AutoHeight().Padding(0, 4) [ Text(LOCTEXT("Places", "Where to work"), Big(24), Teal) ];
+	for (const lp::PlaceDef& Def : lp::Places())
+	{
+		const int32 Id = static_cast<int32>(Def.Id);
+		const bool bHere = State->Place == Id, bReady = lp::PlaceIsOpen(Id, State->Day);
+		const FText Label = bHere ? LOCTEXT("Here", "You're here") : bReady ? LOCTEXT("GoThere", "Go there") : FText::Format(LOCTEXT("NotYet", "Opens on day {0}"), Def.Shifts + 1);
+		Row(Def.Name, Def.Blurb, Label, FSimpleDelegate::CreateLambda([this, Id]() {
+			if (ALPPlayerController* Staff = Cast<ALPPlayerController>(Player.Get())) { Staff->ServerGo(static_cast<uint8>(Id)); }
+		}), bReady && !bHere && !bOpen);
+	}
+	List->AddSlot().AutoHeight().Padding(0, 14, 0, 4) [ Text(LOCTEXT("Things", "Things to buy"), Big(24), Teal) ];
 	for (const lp::UpgradeDef& Def : lp::Upgrades())
 	{
 		const int32 Id = static_cast<int32>(Def.Id);
@@ -310,37 +338,18 @@ TSharedRef<SWidget> SLPScreens::Catalogue()
 		const FText Label = bOwned ? (Def.bIsHat ? (bWorn ? LOCTEXT("TakeOff", "Take off") : LOCTEXT("Wear", "Wear")) : LOCTEXT("Owned", "Installed"))
 			: Can == lp::BuyResult::NotTrustedYet ? FText::Format(LOCTEXT("Needs", "Needs {0} reputation"), Def.Reputation) : FText::Format(LOCTEXT("Cost", "Buy  \u00A3{0}"), Def.Cost);
 		const bool bCan = bOwned ? Def.bIsHat : Can == lp::BuyResult::Bought && !bOpen;
-		List->AddSlot().AutoHeight().Padding(0, 5)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(440)
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight() [ Text(Say(Def.Name), Big(20)) ]
-					+ SVerticalBox::Slot().AutoHeight() [ Text(Say(Def.Blurb), Body(14), Faint, 425) ]
-				]
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				SNew(SBox).WidthOverride(270)
-				[
-					MakeButton(Label, FSimpleDelegate::CreateLambda([this, Id, bOwned, bWorn]() {
-						ALPPlayerController* Staff = Cast<ALPPlayerController>(Player.Get());
-						if (!Staff) { return; }
-						if (bOwned) { Staff->Wear(bWorn ? -1 : Id); }
-						else { Staff->ServerBuy(static_cast<uint8>(Id)); }
-					}), bCan, bCan)
-				]
-			]
-		];
+		Row(Def.Name, Def.Blurb, Label, FSimpleDelegate::CreateLambda([this, Id, bOwned, bWorn]() {
+			ALPPlayerController* Staff = Cast<ALPPlayerController>(Player.Get());
+			if (!Staff) { return; }
+			if (bOwned) { Staff->Wear(bWorn ? -1 : Id); }
+			else { Staff->ServerBuy(static_cast<uint8>(Id)); }
+		}), bCan);
 	}
 	const FText Funds = FText::Format(LOCTEXT("Funds", "\u00A3{0}   Reputation {1}"), State->Money, State->Reputation);
 	return Sheet(LOCTEXT("Catalogue", "Catalogue"),
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center) [ Text(Funds, Big(22), Teal) ]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center) [ Text(bOpen ? LOCTEXT("Closed", "Orders are taken between shifts.") : FText::GetEmpty(), Body(15), Bad) ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center) [ Text(bOpen ? LOCTEXT("Closed", "Travel and orders are for between shifts.") : FText::GetEmpty(), Body(15), Bad) ]
 		+ SVerticalBox::Slot().AutoHeight() [ SNew(SBox).MaxDesiredHeight(560) [ SNew(SScrollBox) + SScrollBox::Slot() [ List ] ] ],
 		LOCTEXT("Done", "Done"));
 }
@@ -369,7 +378,7 @@ TSharedRef<SWidget> SLPScreens::Report()
 	List->AddSlot().AutoHeight() [ SNew(SSpacer).Size(FVector2D(1, 12)) ];
 	Row(LOCTEXT("Fees", "Fees"), Pounds(R.Fees), Ink);
 	Row(LOCTEXT("Tips", "Tips"), Pounds(R.Tips), Ink);
-	if (R.Bonus) { Row(LOCTEXT("Bonus", "Tidiness bonus"), Pounds(R.Bonus), Good); }
+	if (R.Bonus) { Row(LOCTEXT("Bonus", "Bonuses"), Pounds(R.Bonus), Good); }
 	if (R.Fines) { Row(LOCTEXT("Fines", "Fines"), Pounds(-R.Fines), Bad); }
 	Row(LOCTEXT("Pay", "Pay"), Pounds(R.Pay), Teal);
 	Row(LOCTEXT("Rep", "Reputation"), FText::FromString(FString::Printf(TEXT("%+d"), R.Reputation)), Teal);

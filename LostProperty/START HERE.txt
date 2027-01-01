@@ -20,3 +20,16 @@ Ring the bell on the counter. Things arrive on the belt. Shake them, poke them a
 weigh them to work out what they are, then put the right one in front of the right
 customer. Your first shift tells you what to do as you go: follow the red arrow.
 Get three or more right in a row for bigger tips.
+
+NEW PLACES
+Go to the notice board on the wall and press E to choose where to work.
+Night Express    A moving train. Everything slides when it goes round a bend.
+Moonbase Halt    Low gravity. Opens after your first finished shift.
+
+THE CANNON
+Put something in the tray at the back. Press E to light it. The barrel looks from side
+to side, so light it just before it points at the right window. A hit pays extra.
+You can also stand in the tray yourself.
+
+THE RACCOON
+It steals things. Throw something at it, or get close and press E, before it gets out.

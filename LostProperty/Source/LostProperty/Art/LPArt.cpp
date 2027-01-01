@@ -184,10 +184,12 @@ UMaterialInterface* ULPArt::Paint(const FString& Slot, const FLinearColor& Tint,
 	else if (Slot == TEXT("Skin")) { Colour = Skin; }
 	else
 	{
-		for (const lp::Paint& P : lp::Paints())
+		for (const lp::Paint& Plain : lp::Paints())
 		{
-			if (Slot == UTF8_TO_TCHAR(P.Slot))
+			if (Slot == UTF8_TO_TCHAR(Plain.Slot))
 			{
+				lp::Paint P = Plain;
+				lp::PlacePaint(Theme, Plain.Slot, P);
 				Colour = FLinearColor::FromSRGBColor(FColor(P.R, P.G, P.B));
 				Rough = P.Rough;
 				Metal = P.Metal;

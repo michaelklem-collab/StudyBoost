@@ -164,6 +164,11 @@ void ALPPlayerController::ServerBuy_Implementation(uint8 Upgrade)
 	if (Mode && Upgrade < static_cast<uint8>(lp::UpgradeId::Count)) { Mode->Buy(static_cast<lp::UpgradeId>(Upgrade)); }
 }
 
+void ALPPlayerController::ServerGo_Implementation(uint8 Place)
+{
+	if (ALPGameMode* Mode = GetWorld()->GetAuthGameMode<ALPGameMode>()) { Mode->MoveTo(Place); }
+}
+
 void ALPPlayerController::Wear(int32 Upgrade)
 {
 	if (ULPGameInstance* Game = GetGameInstance<ULPGameInstance>())

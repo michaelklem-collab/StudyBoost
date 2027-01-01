@@ -23,6 +23,7 @@ public:
 	UPROPERTY() int32 Owned = 0;
 	UPROPERTY() int32 Hat = -1;
 	UPROPERTY() int32 BestScore = 0;
+	UPROPERTY() int32 Place = 0;
 	UPROPERTY() float Effects = 1;
 	UPROPERTY() float Music = .7f;
 	UPROPERTY() float LookSpeed = 1;

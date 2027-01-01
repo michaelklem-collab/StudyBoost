@@ -11,10 +11,21 @@ FLPGuide FLPGuide::For(const ALPGameState* State, const ALPCharacter* Who)
 {
 	FLPGuide Out;
 	if (!State || !Who || State->Phase == ELPPhase::Report) { return Out; }
+	if (State->Phase == ELPPhase::Waiting && (State->Day > 1 || Who->GetActorLocation().X > 250) && Who->GetActorLocation().Y > 60)
+	{
+		Out.Words = NSLOCTEXT("LP", "GuideBoard", "The notice board can send you to work somewhere else: a night train, or the Moon.");
+		Out.Where = FVector(S::Board.X, S::Board.Y - 20, S::Board.Z + 110);
+		return Out;
+	}
 	if (State->Phase == ELPPhase::Waiting)
 	{
 		Out.Words = NSLOCTEXT("LP", "GuideBell", "Welcome! Ring the brass bell on the counter to open up.");
 		Out.Where = FVector(S::Bell.X, S::Bell.Y, S::Bell.Z + 75);
+		return Out;
+	}
+	if (State->Event == static_cast<uint8>(lp::EventId::Raccoon))
+	{
+		Out.Words = NSLOCTEXT("LP", "GuideRaccoon", "There's a raccoon about! Throw something at it, or get close and shoo it, and it drops what it took.");
 		return Out;
 	}
 	bool bAnybody = false;
@@ -76,7 +87,7 @@ FLPGuide FLPGuide::For(const ALPGameState* State, const ALPCharacter* Who)
 		break;
 	case lp::Method::Watch: Out.Words = NSLOCTEXT("LP", "GuideWatch", "This could be it. Put it down, keep an eye on it, and see what it gets up to."); break;
 	default:
-		Out.Words = FText::Format(NSLOCTEXT("LP", "GuideGive", "Everything fits! Put it on the counter at window {0}."), Window + 1);
+		Out.Words = FText::Format(NSLOCTEXT("LP", "GuideGive", "Everything fits! Put it on the counter at window {0}, or fire it there with the cannon for a bigger tip."), Window + 1);
 		Out.Where = FVector(S::WindowX[Window], S::CounterY, S::CounterTop + 95);
 		break;
 	}

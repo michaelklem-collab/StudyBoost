@@ -284,6 +284,12 @@ def party():
 def run(): return mix(1.0, *[(i * .07, ring([(f, 1), (f * 2, .35)], .6, 5)) for i, f in enumerate((659, 784, 988, 1319, 1568))])
 
 
+@sound(.95)
+def boom(): return 1.6 * sweep(np.geomspace(190, 32, int(.7 * SR))) * env(.7, .002, 5) + band(noise(.7), 60, 1400) * env(.7, .001, 9) * 1.4 + mix(.7, (.02, .5 * ring([(300, 1), (480, .5)], .2, 8)))
+@sound(.65)
+def chitter(): return mix(.55, *[(i * .07, voice([(f, .05)], (1100, 2300), .06)) for i, f in enumerate((620, 540, 700, 580, 660, 520))])
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     total = 0

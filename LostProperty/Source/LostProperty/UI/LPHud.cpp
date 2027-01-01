@@ -125,6 +125,7 @@ FText SLPHud::Notice() const
 	if (Now < State->LastPayout.At + 2.2 && State->LastPayout.bRight) 
 	{
 		const int32 Run = State->LastPayout.InARow;
+		if (State->LastPayout.bAirMail) { return FText::Format(LOCTEXT("PaidAir", "Air mail!  +\u00A3{0}"), State->LastPayout.Earned); }
 		return Run >= 3 ? FText::Format(LOCTEXT("PaidRun", "{1} in a row!  +\u00A3{0}"), State->LastPayout.Earned, Run) : FText::Format(LOCTEXT("Paid", "Returned!  +\u00A3{0}"), State->LastPayout.Earned);
 	}
 	if (State->Phase == ELPPhase::Waiting) { return LOCTEXT("Start", "Ring the bell on the counter when everybody's ready"); }

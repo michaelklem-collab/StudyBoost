@@ -1,8 +1,10 @@
 #include "LPGrab.h"
 #include "LPLayout.h"
 #include "LPMesh.h"
+#include "LPPlace.h"
 #include "LPPalette.h"
 #include "LPProfile.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -193,6 +195,58 @@ static void Carrying()
 	EXPECT(Grab::WalkScale(1, 1) > .95f && Grab::WalkScale(60, 1) >= .4f && Grab::WalkScale(40, 2) > Grab::WalkScale(40, 1));
 }
 
+static void PlacesAndCannon()
+{
+	EXPECT(Places().size() == static_cast<size_t>(PlaceId::Count));
+	for (size_t I = 0; I < Places().size(); ++I) { EXPECT(static_cast<size_t>(Places()[I].Id) == I && Places()[I].Gravity > 0); }
+	EXPECT(PlaceIsOpen(0, 1) && PlaceIsOpen(1, 1) && !PlaceIsOpen(2, 1) && PlaceIsOpen(2, 2) && !PlaceIsOpen(3, 99) && !PlaceIsOpen(-1, 99));
+	Profile Far; Far.Place = 2; Repair(Far); EXPECT(Far.Place == 0);
+	Far.Day = 2; Far.Place = 2; Repair(Far); EXPECT(Far.Place == 2);
+	for (const PlaceDef& P : Places())
+	{
+		int Windows = 0;
+		for (const Piece& Q : PiecesAt(P.Id)) { Windows += std::string(Q.Mesh) == "counter_window"; }
+		EXPECT(Windows == 3);
+		for (const Outside& Q : ViewFrom(P.Id)) { EXPECT(std::fabs(Q.X) <= ViewLength / 2 && Q.Size > 0); if (Q.bPasses) { EXPECT(std::fabs(Q.Y) > 1100); } }
+	}
+	// The train leans both ways, by the same amount, with time in between to put things back.
+	double Sum = 0; float Most = 0, Least = 0; int Calm = 0;
+	for (int I = 0; I < 2800; ++I)
+	{
+		const float L = Lean(I * .01);
+		EXPECT(std::fabs(L - Lean(I * .01 + 2800)) < .01f && std::fabs(L - Lean(I * .01 + .01)) < .02f);
+		Sum += double(L); Most = std::max(Most, L); Least = std::min(Least, L); Calm += L == 0;
+	}
+	EXPECT(std::fabs(Sum) < 1 && Most > .99f && Least < -.99f && Calm >= 1390);
+
+	// Fired at any of the three windows, everything arrives through the gap between the counter and the sign above it.
+	for (const float G : {980.0f, 294.0f}) for (const float X : Station::WindowX) for (const float R : {5.0f, 14.0f, 27.0f})
+	{
+		const float Yaw = std::atan2(Cannon::At.X - X, Cannon::At.Y - Cannon::PivotAhead - Station::CounterY - 30) * 57.29578f;
+		EXPECT(std::fabs(Yaw) <= Cannon::MaxYaw);
+		Vec3 At = Cannon::Muzzle(Yaw), V = Cannon::Shot(Yaw, G);
+		EXPECT(At.Y > Station::CounterY + 200 && V.Size() < 1500);
+		bool bCaught = false, bHit = false;
+		for (int Step = 0; Step < 2000 && !bCaught && !bHit; ++Step)
+		{
+			At = At + V * .002f; V.Z -= G * .002f;
+			for (const Solid& S : Station::Solids())
+			{
+				bHit |= std::fabs(At.X - S.X) < S.HalfX + R && std::fabs(At.Y - S.Y) < S.HalfY + R && std::fabs(At.Z - S.Z) < S.HalfZ + R;
+			}
+			bCaught = At.Y < Station::CounterY - 45 && At.Y > Station::QueueY - 55 && std::fabs(At.X - X) < 105 && At.Z > 60 && At.Z < 215; // the test in CheckTrays
+		}
+		if (!bCaught || bHit) { std::printf("cannon misses: gravity %.0f window %.0f size %.0f at %.0f %.0f %.0f\n", double(G), double(X), double(R), double(At.X), double(At.Y), double(At.Z)); }
+		EXPECT(bCaught && !bHit);
+	}
+	// Nobody starts a shift stuck inside it, and it doesn't touch the belt.
+	for (const Spot& Start : Station::Starts) { EXPECT(std::fabs(Start.X - Cannon::At.X) > 84 || std::fabs(Start.Y - Cannon::At.Y) > 110); }
+	EXPECT(Cannon::At.Y + 74 < Station::BeltY - 52);
+	float Left = 0, Right = 0;
+	for (int I = 0; I < 700; ++I) { const float Y = Cannon::YawAt(I * .01); Left = std::min(Left, Y); Right = std::max(Right, Y); }
+	EXPECT(Left < -39 && Right > 39);
+}
+
 static std::vector<uint8_t> Slurp(const std::string& Path)
 {
 	std::vector<uint8_t> Out;
@@ -213,7 +267,12 @@ static void Art()
 		"body_inspector", "head_inspector", "suitcase_open", "umbrella_open", "bag_small", "parcel", "bits_box", "slime_puddle", "belt_slat", "shelf", "shelf_plank", "scale", "breaker", "breaker_lever",
 		"cupboard", "scanner_arch", "trolley", "bell", "clock_hand", "train",
 		"bit_shard", "bit_star", "bit_puff", "bit_confetti", "bit_line", "bit_coin", "bit_note", "pointer"};
-	for (const Piece& P : Station::Pieces()) { Names.push_back(P.Mesh); }
+	for (const char* N : {"cannon_base", "cannon_barrel", "raccoon"}) { Names.push_back(N); }
+	for (const PlaceDef& P : Places())
+	{
+		for (const Piece& Q : PiecesAt(P.Id)) { if (std::find(Names.begin(), Names.end(), Q.Mesh) == Names.end()) { Names.push_back(Q.Mesh); } }
+		for (const Outside& Q : ViewFrom(P.Id)) { if (std::find(Names.begin(), Names.end(), Q.Mesh) == Names.end()) { Names.push_back(Q.Mesh); } }
+	}
 	for (const Persona& P : Personas()) { Names.push_back(std::string("body_") + P.Id); Names.push_back(std::string("head_") + P.Id); }
 	for (const ItemDef& D : Items()) { Names.push_back(D.Id); }
 	size_t Triangles = 0;
@@ -298,7 +357,7 @@ static void Sounds()
 
 int main()
 {
-	Catalogue(); Clues(); Plans(); Books(); Carrying(); Art(); Sounds();
+	Catalogue(); Clues(); Plans(); Books(); Carrying(); PlacesAndCannon(); Art(); Sounds();
 	std::printf("%d checks, %d failed\n", Checks, Failures);
 	return Failures ? 1 : 0;
 }

@@ -6,6 +6,8 @@
 #include "LPLayout.h"
 #include "People/LPCharacter.h"
 #include "People/LPCustomer.h"
+#include "People/LPThief.h"
+#include "World/LPCannon.h"
 #include "World/LPFixtures.h"
 #include "World/LPStation.h"
 #include "Components/ShapeComponent.h"
@@ -65,15 +67,41 @@ void ALPGameMode::BeginPlay()
 	SpawnAt<ALPScale>(GetWorld(), S::Scale);
 	Breaker = SpawnAt<ALPBreaker>(GetWorld(), S::Breaker);
 	for (const lp::Spot& Spot : S::Shelves) { Shelves.Add(SpawnAt<ALPShelf>(GetWorld(), Spot)); }
+	SpawnAt<ALPCannon>(GetWorld(), lp::Cannon::At);
 	PlaceEquipment();
 	ShowBank();
 	State()->BeltSpeed = NormalBelt;
+	PutOutToys();
+}
+
+void ALPGameMode::PutOutToys()
+{
 	// Something to play with while waiting for friends.
 	for (int32 Index = 0; Index < 4; ++Index)
 	{
 		static const char* const Toys[] = {"rubber_duck", "bowling_ball", "umbrella", "teapot"};
 		ALPItem::Spawn(GetWorld(), {lp::FindItem(Toys[Index]), static_cast<lp::Colour>(Index)}, FTransform(FVector(300 + 70 * Index, 200, 40)));
 	}
+}
+
+void ALPGameMode::MoveTo(int32 Place)
+{
+	ALPGameState* Out = State();
+	if (Out->Phase == ELPPhase::Open || Place == Bank.Place || !lp::PlaceIsOpen(Place, Bank.Day)) { return; }
+	Bank.Place = Place;
+	ShowBank();
+	ClearRoom();
+	PutOutToys();
+	Tannoy(UTF8_TO_TCHAR(lp::GetPlace(Place).Welcome));
+}
+
+void ALPGameMode::NoteStolen(ALPItem* Item)
+{
+	if (!IsValid(Item)) { return; }
+	if (!Item->bVisitor) { Stolen.Add(Item->Key()); }
+	Item->LetEveryoneGo();
+	Item->Destroy();
+	Tannoy(TEXT("The raccoon would like it known that it found that fairly."));
 }
 
 void ALPGameMode::RestartPlayer(AController* NewPlayer)
@@ -117,6 +145,7 @@ void ALPGameMode::ShowBank()
 	Out->Money = Bank.Money;
 	Out->Reputation = Bank.Reputation;
 	Out->Owned = static_cast<int32>(Bank.Owned);
+	Out->Place = static_cast<uint8>(Bank.Place);
 	if (ULPGameInstance* Game = GetGameInstance<ULPGameInstance>())
 	{
 		Bank.Hat = Game->Profile.Hat;
@@ -142,6 +171,7 @@ void ALPGameMode::ClearRoom()
 		It->Destroy();
 	}
 	for (TActorIterator<ALPPuddle> It(GetWorld()); It; ++It) { It->Destroy(); }
+	for (TActorIterator<ALPThief> It(GetWorld()); It; ++It) { It->Destroy(); }
 }
 
 void ALPGameMode::OpenUp()
@@ -156,6 +186,7 @@ void ALPGameMode::OpenUp()
 	NextBeat = 0;
 	OpenedAt = Now();
 	OnTrain.Reset();
+	Stolen.Reset();
 	TrainDueAt = -1;
 	bNextTrainWrapped = false;
 	PeopleOutside = 0;
@@ -284,6 +315,7 @@ void ALPGameMode::TakeOrder(int32 Window)
 		if (!bWanted && !It->bVisitor) { Free.push_back(Key); }
 	}
 	for (const FWaiting& Waiting : OnTrain) { Around.push_back(Waiting.Key); }
+	for (const lp::ItemKey& Key : Stolen) { Around.push_back(Key); }
 	if (Free.empty()) { return; } // nothing for them yet. They'll wait and nobody is charged for it
 	ALPCustomer* Who = AtWindow[Window];
 	const lp::Request Request = lp::MakeRequest(Dice, ++Tickets, Free[static_cast<size_t>(Dice.Below(static_cast<int>(Free.size())))], Around, Bank.Day, Plan.Players, Who->Persona);
@@ -338,7 +370,7 @@ void ALPGameMode::CheckTrays(float DeltaSeconds)
 		{
 			Who->SetMood(ELPMood::Waiting);
 			Who->Say(Pick(Person.Wrong), TEXT("huff"));
-			State()->MulticastServed(static_cast<uint8>(Window), false, 0, 0);
+			State()->MulticastServed(static_cast<uint8>(Window), false, 0, 0, false);
 			Refuse(Item, Window);
 			return;
 		}
@@ -346,7 +378,9 @@ void ALPGameMode::CheckTrays(float DeltaSeconds)
 		Who->SetMood(bBroken ? ELPMood::Cross : ELPMood::Happy);
 		Who->Say(bBroken ? FString(TEXT("It was... in one piece when I lost it.")) : Pick(Person.Happy), bBroken ? TEXT("huff") : TEXT("hooray"));
 		Who->Leave(2.4f);
-		State()->MulticastServed(static_cast<uint8>(Window), true, Ledger.SoFar().Fees + Ledger.SoFar().Tips - Before, Ledger.InARow());
+		const bool bAirMail = bThrownAtThem && Item->Speed().Size() > 200;
+		if (bAirMail && !bBroken) { Ledger.NoteTip(lp::Ledger::AirMailTip); }
+		State()->MulticastServed(static_cast<uint8>(Window), true, Ledger.SoFar().Fees + Ledger.SoFar().Tips - Before, Ledger.InARow(), bAirMail);
 		AtWindow[Window] = nullptr;
 		Ordered[Window] = false;
 		Item->LetEveryoneGo();
@@ -440,6 +474,7 @@ void ALPGameMode::Begin(lp::EventId Id)
 		Inspector->SendInspector();
 		Inspector->Say(TEXT("Don't mind me. I'm counting the floor."), TEXT("mumble_c"));
 		break;
+	case lp::EventId::Raccoon: RaccoonClock = 0; break;
 	case lp::EventId::WetFloor: break; // everybody's feet read the event for themselves
 	case lp::EventId::Ducks:
 		DucksToCome = FMath::Clamp(lp::MaxLiveItems - CountItems() - OnTrain.Num() - 4, 3, 10);
@@ -453,6 +488,18 @@ void ALPGameMode::Begin(lp::EventId Id)
 void ALPGameMode::RunEvent(float DeltaSeconds)
 {
 	if (Coming != lp::EventId::Count && Now() >= EventAt) { Begin(Coming); }
+	if (Running == lp::EventId::Raccoon && EventEnds - Now() > 6)
+	{
+		// One at a time, but it does keep coming back.
+		if (TActorIterator<ALPThief>(GetWorld())) { RaccoonClock = 2.5f; }
+		else if ((RaccoonClock -= DeltaSeconds) <= 0) { SpawnAt<ALPThief>(GetWorld(), {S::BeltFrom - 40, S::BeltY, S::BeltTop, 0}); }
+	}
+	// What it took comes back once it has lost interest. It always does.
+	if (Running != lp::EventId::Raccoon && Stolen.Num() > 0)
+	{
+		for (const lp::ItemKey& Key : Stolen) { OnTrain.Add({Key, false}); }
+		Stolen.Reset();
+	}
 	if (Running == lp::EventId::Ducks && DucksToCome > 0)
 	{
 		DuckClock -= DeltaSeconds;
@@ -555,6 +602,7 @@ void ALPGameMode::CloseDown()
 {
 	if (Running != lp::EventId::Count) { End(); }
 	Coming = lp::EventId::Count;
+	if (Ledger.SoFar().Served >= 3) { Ledger.NoteBonus(lp::GetPlace(Bank.Place).Danger); }
 	const lp::Report Final = Ledger.Close(Clutter());
 	lp::BankShift(Bank, Final);
 	ALPGameState* Out = State();

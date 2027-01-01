@@ -62,11 +62,13 @@ public:
 	bool AskMore(int Window);
 	void NoteBroken() { ++Books.Broken; }
 	void NoteFine(int Pounds) { Books.Fines += Pounds; }
+	void NoteTip(int Pounds) { Books.Tips += Pounds; }
 	void NoteBonus(int Pounds) { Books.Bonus += Pounds; }
 	/** Closes up. Anyone still waiting goes home unhappy. */
 	Report Close(int ItemsOnFloor);
 	const Report& SoFar() const { return Books; }
 	/** How many have been right since the last mistake, breakage handed over, or customer lost. */
+	static constexpr int AirMailTip = 6; // for anything that reaches a customer without touching the counter
 	int InARow() const { return Run; }
 	/** Extra tip for the next one, given how many are already in a row. */
 	static int RunBonus(int Already) { return Already < 2 ? 0 : Already > 6 ? 10 : 2 * (Already - 1); }

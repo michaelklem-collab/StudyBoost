@@ -28,7 +28,7 @@ constexpr float SnapDistance = 260.0f; // let go when it's stuck this far away
  * Velocity change for one holder this step. Works on velocity, not on a stiff spring, so it can't blow up at low frame
  * rates. Weight is shared: with N holders each asks for 1/N of the change.
  */
-inline Vec3 Pull(const Vec3& At, const Vec3& Goal, const Vec3& Velocity, float MassKg, int Holders, float Dt)
+inline Vec3 Pull(const Vec3& At, const Vec3& Goal, const Vec3& Velocity, float MassKg, int Holders, float Dt, float Weight = Gravity)
 {
 	if (Dt <= 0 || MassKg <= 0) { return {}; }
 	const float Share = 1.0f / static_cast<float>(std::max(1, Holders));
@@ -36,7 +36,7 @@ inline Vec3 Pull(const Vec3& At, const Vec3& Goal, const Vec3& Velocity, float M
 	const float Speed = Wanted.Size();
 	if (Speed > MaxCarrySpeed) { Wanted = Wanted * (MaxCarrySpeed / Speed); }
 	Vec3 Change = (Wanted - Velocity) * (std::min(1.0f, 18.0f * Dt) * Share);
-	Change.Z += Gravity * Dt * Share; // hold its weight
+	Change.Z += Weight * Dt * Share; // hold its weight
 	const float Limit = Strength / MassKg * Dt;
 	const float Asked = Change.Size();
 	return Asked > Limit ? Change * (Limit / Asked) : Change;

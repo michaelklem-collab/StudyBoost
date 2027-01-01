@@ -4,6 +4,11 @@ A first-person co-op comedy for one to four players, in Unreal Engine 5.9. You r
 
 ![The office](Docs/images/room.png)
 
+The Night Express and Moonbase Halt, where the same job is harder:
+
+![The Night Express](Docs/images/train.png)
+![Moonbase Halt](Docs/images/moon.png)
+
 *Rendered in Blender from the game's own models and room layout. It is not a screenshot from Unreal.*
 
 ## Where this stands
@@ -13,7 +18,7 @@ A first-person co-op comedy for one to four players, in Unreal Engine 5.9. You r
 | Part | State |
 |---|---|
 | Rules: objects, clues, customers, shift plans, money, unlocks | Tested with two compilers |
-| 100 models, 54 sounds, room layout | Tested for damage, size, direction and fit. Nobody has listened to the sounds yet |
+| 116 models, 56 sounds, three places | Tested for damage, size, direction and fit. Nobody has listened to the sounds yet |
 | Difficulty and prices | Tuned with simulated players only |
 | Unreal code: physics, people, events, networking, screens | Written. Checked against a stand-in for Unreal's API, which can't prove it compiles |
 | Steam, voice chat, dedicated servers | Not started |
@@ -86,6 +91,8 @@ The tests fail if it can't be told apart from another object, or if its model do
 **A customer:** add a row to `Personas()` in the same file, plus models named `body_<id>` and `head_<id>`.
 
 **An event:** add a row to `Events()`, then say what happens in `Begin` and `End` in `Game/LPGameMode.cpp`.
+
+**A place:** add a row to `Places()` in `Source/LostProperty/Core/LPPlace.cpp`, with its walls, view and colours in the same file and its light in `LightAt` in `World/LPStation.cpp`. Every place shares one floor plan.
 
 **Equipment or a hat:** add a row to `Upgrades()`. Equipment is placed in `ALPGameMode::PlaceEquipment`.
 

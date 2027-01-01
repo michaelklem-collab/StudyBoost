@@ -6,6 +6,7 @@
 #include "Game/LPPlayerController.h"
 #include "Items/LPItem.h"
 #include "LPGrab.h"
+#include "LPPlace.h"
 #include "LPLayout.h"
 #include "People/LPFigure.h"
 #include "People/LPUsable.h"
@@ -208,12 +209,17 @@ void ALPCharacter::Tick(float DeltaSeconds)
 	Move->MaxWalkSpeed = bBonked ? 0 : Walk * Load;
 	Move->GravityScale = Item && Item->IsActive() && Item->Def().Acts == lp::Behaviour::Floaty ? .22f : 1.25f;
 	const ALPGameState* Station = GetWorld()->GetGameState<ALPGameState>();
+	// Low gravity jumps are longer, but shouldn't be all ceiling.
+	Move->JumpZVelocity = 590 * FMath::Pow(Station ? lp::GetPlace(Station->Place).Gravity : 1.0f, .28f);
 	const bool bPolished = Station && Station->Event == static_cast<uint8>(lp::EventId::WetFloor);
 	Move->GroundFriction = PuddlesUnderfoot > 0 ? .35f : bPolished ? .9f : 8;
 	Move->BrakingDecelerationWalking = PuddlesUnderfoot > 0 ? 90 : bPolished ? 220 : 2600;
 
 	if (IsLocallyControlled())
 	{
+		// Everybody leans on a bend. Sent as walking, so the server never disagrees about it.
+		const float Lean = Station ? Station->LeanNow() : 0;
+		if (FMath::Abs(Lean) > .05f && !bBonked) { AddMovementInput(FVector(1, 0, 0), Lean * .38f); }
 		Look();
 		PoseClock += DeltaSeconds;
 		if (bPoseChanged && PoseClock > .05f)

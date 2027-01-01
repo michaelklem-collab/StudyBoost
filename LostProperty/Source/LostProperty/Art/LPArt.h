@@ -3,6 +3,7 @@
 #pragma once
 #include "LostProperty.h"
 #include "LPMesh.h"
+#include "LPPlace.h"
 #include "LPTypes.h"
 #include "Art/LPBits.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -58,6 +59,9 @@ public:
 
 	static FLinearColor Hue(lp::Colour Colour);
 	static FLinearColor SkinTone(int32 Index);
+
+	/** Set while dressing a place's own walls and floor, so they come out in its colours. */
+	lp::PlaceId Theme = lp::PlaceId::Central;
 
 	float EffectsVolume = 1;
 	float MusicVolume = .7f;

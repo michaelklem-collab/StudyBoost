@@ -3,7 +3,7 @@
 #include "Game/LPGameMode.h"
 #include "Game/LPGameState.h"
 #include "Items/LPItemBehaviour.h"
-#include "LPLayout.h"
+#include "LPPlace.h"
 #include "People/LPCharacter.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -178,6 +178,14 @@ void ALPItem::Tick(float DeltaSeconds)
 	{
 		Body->SetEnableGravity(bFalls);
 		Body->WakeAllRigidBodies();
+	}
+	const float Lean = State ? State->LeanNow() : 0;
+	if (HasAuthority() && FMath::Abs(Lean) > .05f && !IsHeld() && !IsMuffled() && RestingOnTray <= 0)
+	{
+		// The trays have a rubber mat and the shelves have a lip at each end, or nobody would ever finish a shift on the train.
+		const FVector At = GetActorLocation();
+		const bool bShelved = FMath::Abs(At.X) > 690 && At.Z > S::FloorHeight;
+		if (!bShelved) { Shove(FVector(lp::LeanPush * Lean * DeltaSeconds, 0, 0)); }
 	}
 	if (bActive && !bWrapped && !bBroken && (Def().Acts == lp::Behaviour::Jet || Def().Acts == lp::Behaviour::Party))
 	{

@@ -48,6 +48,7 @@ public:
 	bool OpensScreen(const AActor* What);
 
 	UFUNCTION(Server, Reliable) void ServerBuy(uint8 Upgrade);
+	UFUNCTION(Server, Reliable) void ServerGo(uint8 Place);
 	void Wear(int32 Upgrade);
 
 private:

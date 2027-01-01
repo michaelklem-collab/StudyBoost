@@ -27,6 +27,11 @@ public:
 
 	void OpenUp();
 	bool Buy(lp::UpgradeId Id);
+	/** Packs up and goes somewhere else. Only between shifts. */
+	void MoveTo(int32 Place);
+	/** The raccoon got away with it. It'll turn up again. */
+	void NoteStolen(ALPItem* Item);
+	void NoteRescue() { Ledger.NoteTip(5); }
 	void AskMore(int32 Window);
 	void NoteBroken() { Ledger.NoteBroken(); }
 	void SendRoundAgain(ALPItem* Item);
@@ -38,6 +43,7 @@ private:
 	void CloseDown();
 	void ClearRoom();
 	void PlaceEquipment();
+	void PutOutToys();
 	void RunBeats(float ShiftTime);
 	void UnloadBelt(float DeltaSeconds);
 	void BringCustomer();
@@ -70,6 +76,8 @@ private:
 	float UnloadClock = 0;
 	int32 DucksToCome = 0;
 	float DuckClock = 0;
+	float RaccoonClock = 0;
+	TArray<lp::ItemKey> Stolen;
 	float TrainDueAt = -1;
 	int32 TrainLoad = 0;
 	bool bNextTrainWrapped = false;

@@ -194,6 +194,7 @@ const std::vector<EventDef>& Events()
 		{EventId::Inspection, "Inspection", "An inspector is on the way. Pretend this is normal.", "Get things off the floor", 5, 45, 8, 3},
 		{EventId::WetFloor, "Wet floor", "The floor has been polished. Nobody asked for this.", "Slide. It dries", 5, 20, 8, 2},
 		{EventId::Ducks, "Ducks", "A crate of ducks has come open. All of them are fine. All of them are coming here.", "Catch the ducks", 6, 14, 7, 2},
+		{EventId::Raccoon, "Raccoon", "A raccoon has been seen near the belt. It has been seen everywhere. It is quick.", "Hit it or grab your things back", 5, 26, 9, 1},
 	};
 	return List;
 }

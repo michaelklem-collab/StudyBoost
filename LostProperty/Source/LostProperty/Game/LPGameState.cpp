@@ -5,6 +5,7 @@
 #include "LPLayout.h"
 #include "World/LPStation.h"
 #include "Engine/World.h"
+#include "LPPlace.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 
@@ -23,6 +24,7 @@ void ALPGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(ALPGameState, Reputation);
 	DOREPLIFETIME(ALPGameState, Owned);
 	DOREPLIFETIME(ALPGameState, Takings);
+	DOREPLIFETIME(ALPGameState, Place);
 	DOREPLIFETIME(ALPGameState, bPower);
 	DOREPLIFETIME(ALPGameState, bFlicker);
 	DOREPLIFETIME(ALPGameState, BeltSpeed);
@@ -30,6 +32,7 @@ void ALPGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 }
 
 float ALPGameState::SecondsLeft() const { return Phase == ELPPhase::Open ? FMath::Max(0.0f, ClosesAt - static_cast<float>(GetServerWorldTimeSeconds())) : 0; }
+float ALPGameState::LeanNow() const { return lp::GetPlace(Place).bSways ? lp::Lean(GetServerWorldTimeSeconds()) : 0; }
 float ALPGameState::ShiftFraction() const { return Phase == ELPPhase::Open ? 1 - SecondsLeft() / FMath::Max(1.0f, ShiftLength) : 0; }
 
 ELPMatch ALPGameState::Compare(const FLPClue& Clue, const ALPItem* Item)
@@ -56,12 +59,13 @@ void ALPGameState::MulticastTrain_Implementation()
 	for (TActorIterator<ALPStation> It(GetWorld()); It; ++It) { It->TrainArrives(); }
 }
 
-void ALPGameState::MulticastServed_Implementation(uint8 Window, bool bRight, int32 Earned, int32 InARow)
+void ALPGameState::MulticastServed_Implementation(uint8 Window, bool bRight, int32 Earned, int32 InARow, bool bAirMail)
 {
 	LastPayout.Window = Window;
 	LastPayout.bRight = bRight;
 	LastPayout.Earned = Earned;
 	LastPayout.InARow = InARow;
+	LastPayout.bAirMail = bAirMail;
 	LastPayout.At = GetWorld()->GetTimeSeconds();
 	if (ULPArt* Art = ULPArt::Get(this))
 	{

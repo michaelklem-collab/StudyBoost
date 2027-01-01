@@ -135,7 +135,7 @@ template <class T> concept AFloat = std::is_floating_point_v<T>;
 struct FMath
 {
 	template <class T> static T Min(T, T); template <AFloat A, AFloat B> static double Min(A, B); template <class T> static T Max(T, T); template <AFloat A, AFloat B> static double Max(A, B);
-	template <class T> static T Clamp(T, T, T); template <class T> static T Abs(T); template <class T> static T Square(T); template <AFloat T> static T Sin(T); template <AFloat T> static T Cos(T); template <AFloat T> static T Loge(T);
+	template <class T> static T Clamp(T, T, T); template <class T> static T Abs(T); template <class T> static T Square(T); template <AFloat T> static T Sqrt(T); template <AFloat T> static T Sin(T); template <AFloat T> static T Cos(T); template <AFloat T> static T Loge(T);
 	static float FRand(); template <AFloat T> static T FRandRange(T, T); static int32 RandHelper(int32); static int32 Rand(); static FVector VRand(); template <AFloat T> static T Pow(T, T); template <AFloat T> static T Fmod(T, T); template <AFloat T> static T DegreesToRadians(T);
 	template <class T, AFloat U> static T Lerp(const T&, const T&, U); template <AFloat T> static T FInterpTo(T, T, float, float); static FVector VInterpTo(const FVector&, const FVector&, float, float); static FRotator RInterpTo(const FRotator&, const FRotator&, float, float); template <AFloat T> static T InterpEaseOut(const T&, const T&, float, float);
 	template <class T> static T GetMappedRangeValueClamped(const TVec2<T>&, const TVec2<T>&, T); static int32 CeilToInt32(float);
@@ -198,7 +198,7 @@ enum ECollisionChannel { ECC_WorldStatic, ECC_WorldDynamic, ECC_Pawn, ECC_Visibi
 enum class ETeleportType : uint8 { None, TeleportPhysics }; enum class EPhysicsReplicationMode : uint8 { Default, PredictiveInterpolation, Resimulation };
 struct FHitResult { FVector ImpactPoint; AActor* GetActor() const; }; struct FCollisionShape { static FCollisionShape MakeSphere(float); };
 #define SCENE_QUERY_STAT(N) FName(TEXT(#N))
-struct FCollisionQueryParams { FCollisionQueryParams(FName, bool = false, const AActor* = nullptr); void AddIgnoredActor(const AActor*); }; struct FCollisionObjectQueryParams { FCollisionObjectQueryParams(ECollisionChannel); };
+struct FCollisionQueryParams { FCollisionQueryParams(FName, bool = false, const AActor* = nullptr); void AddIgnoredActor(const AActor*); }; struct FCollisionObjectQueryParams { FCollisionObjectQueryParams(ECollisionChannel); void AddObjectTypesToQuery(ECollisionChannel); };
 struct UPhysicalMaterial : UObject { float Friction, Restitution; }; struct FBodyInstance { uint8 bUseCCD : 1, bLockZTranslation : 1, bLockXRotation : 1, bLockYRotation : 1; };
 
 // Components
@@ -257,9 +257,10 @@ struct ACameraActor : AActor { static UClass* StaticClass(); UCameraComponent* G
 struct AGameStateBase : AActor { double GetServerWorldTimeSeconds() const; TArray<TObjectPtr<APlayerState>> PlayerArray; }; struct FUniqueNetIdRepl; struct AGameSession;
 struct AGameModeBase : AActor { TSubclassOf<APawn> DefaultPawnClass; TSubclassOf<APlayerController> PlayerControllerClass; TSubclassOf<AGameStateBase> GameStateClass; uint8 bStartPlayersAsSpectators : 1; template <class T> T* GetGameState() const; virtual void InitGame(const FString&, const FString&, FString&); virtual void PreLogin(const FString&, const FString&, const FUniqueNetIdRepl&, FString&); virtual void RestartPlayer(AController*); virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController*, const FTransform&); virtual void RestartPlayerAtTransform(AController*, const FTransform&); virtual int32 GetNumPlayers(); TObjectPtr<AGameSession> GameSession; TObjectPtr<AGameStateBase> GameState; FString OptionsString; };
 template <class T> struct TActorIterator { TActorIterator(const UWorld*, TSubclassOf<AActor> = {}); T* operator*() const; T* operator->() const; TActorIterator& operator++(); explicit operator bool() const; };
+struct AWorldSettings : AActor { uint8 bGlobalGravitySet : 1, bWorldGravitySet : 1; float GlobalGravityZ, WorldGravityZ; };
 struct UWorld : UObject
 {
-	uint8 bIsTearingDown : 1; 	ENetMode GetNetMode() const; UGameInstance* GetGameInstance() const; double GetTimeSeconds() const; float GetDeltaSeconds() const; AGameStateBase* GetGameState() const; template <class T> T* GetGameState() const; template <class T> T* GetAuthGameMode() const; struct UGameViewportClient* GetGameViewport() const;
+	uint8 bIsTearingDown : 1; struct AWorldSettings* GetWorldSettings(bool = false, bool = true) const; float GetGravityZ() const; 	ENetMode GetNetMode() const; UGameInstance* GetGameInstance() const; double GetTimeSeconds() const; float GetDeltaSeconds() const; AGameStateBase* GetGameState() const; template <class T> T* GetGameState() const; template <class T> T* GetAuthGameMode() const; struct UGameViewportClient* GetGameViewport() const;
 	template <class T> T* SpawnActor(UClass*, const FTransform&, const FActorSpawnParameters& = {}); template <class T> T* SpawnActor(UClass*, const FVector&, const FRotator&, const FActorSpawnParameters& = {}); template <class T> T* SpawnActorDeferred(UClass*, const FTransform&, AActor* = nullptr, APawn* = nullptr, ESpawnActorCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::Undefined);
 	bool LineTraceSingleByObjectType(FHitResult&, const FVector&, const FVector&, const FCollisionObjectQueryParams&, const FCollisionQueryParams&) const; bool SweepSingleByChannel(FHitResult&, const FVector&, const FVector&, const FQuat&, ECollisionChannel, const FCollisionShape&, const FCollisionQueryParams&) const;
 };

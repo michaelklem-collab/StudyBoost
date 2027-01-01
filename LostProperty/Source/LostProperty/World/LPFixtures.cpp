@@ -79,7 +79,7 @@ ALPBoard::ALPBoard()
 	AddBox(TEXT("Box"), FVector::ZeroVector, FVector(8, 60, 66));
 }
 void ALPBoard::BeginPlay() { Super::BeginPlay(); Dress(Model, TEXT("board")); }
-FText ALPBoard::Prompt(const ALPCharacter* By) const { return NSLOCTEXT("LP", "Board", "Read the catalogue"); }
+FText ALPBoard::Prompt(const ALPCharacter* By) const { return NSLOCTEXT("LP", "Board", "Choose a place, or spend your pay"); }
 
 // Breaker
 ALPBreaker::ALPBreaker()

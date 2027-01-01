@@ -72,6 +72,8 @@ public:
 	float SecondsLeft() const;
 	float ShiftFraction() const;
 	float BeltSpeedNow() const { return bPower ? BeltSpeed : 0; }
+	/** How far the floor is leaning just now. Always 0 in places that keep still. */
+	float LeanNow() const;
 	bool Owns(lp::UpgradeId Id) const { return (Owned & (1 << static_cast<int32>(Id))) != 0; }
 	static ELPMatch Compare(const FLPClue& Clue, const ALPItem* Item);
 
@@ -79,7 +81,7 @@ public:
 	UFUNCTION(NetMulticast, Reliable) void MulticastTannoy(const FString& Words);
 	UFUNCTION(NetMulticast, Reliable) void MulticastTrain();
 	/** Yes or no at a window, for everyone to hear. */
-	UFUNCTION(NetMulticast, Reliable) void MulticastServed(uint8 Window, bool bRight, int32 Earned, int32 InARow);
+	UFUNCTION(NetMulticast, Reliable) void MulticastServed(uint8 Window, bool bRight, int32 Earned, int32 InARow, bool bAirMail);
 
 	UPROPERTY(Replicated) ELPPhase Phase = ELPPhase::Waiting;
 	UPROPERTY(Replicated) float ClosesAt = 0;
@@ -91,6 +93,8 @@ public:
 	UPROPERTY(Replicated) int32 Reputation = 0;
 	UPROPERTY(Replicated) int32 Owned = 0;
 	UPROPERTY(Replicated) int32 Takings = 0;
+	/** An lp::PlaceId. */
+	UPROPERTY(Replicated) uint8 Place = 0;
 	UPROPERTY(Replicated) bool bPower = true;
 	UPROPERTY(Replicated) bool bFlicker = false;
 	UPROPERTY(Replicated) float BeltSpeed = 0;
@@ -100,6 +104,6 @@ public:
 	// For the screen. Filled in on each machine.
 	FString Tannoy;
 	float TannoyUntil = 0;
-	struct FPayout { int32 Window = 0; bool bRight = false; int32 Earned = 0; int32 InARow = 0; float At = -10; };
+	struct FPayout { int32 Window = 0; bool bRight = false; int32 Earned = 0; int32 InARow = 0; bool bAirMail = false; float At = -10; };
 	FPayout LastPayout;
 };
