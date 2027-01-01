@@ -1,0 +1,11 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "Games",
+	"Description": "A co-op game about returning things that would rather not be returned.",
+	"Modules": [{ "Name": "FlightFromHell", "Type": "Runtime", "LoadingPhase": "Default" }],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "Optional": true, "TargetAllowList": ["Editor"] }
+	]
+}

@@ -1,0 +1,15 @@
+# Unreal
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+*.sln
+*.slnx
+*.VC.db
+*.opensdf
+# Tests and tools
+Tests/build*/
+__pycache__/
+SEND THIS BACK.txt
